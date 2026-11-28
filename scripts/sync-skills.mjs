@@ -746,6 +746,7 @@ export interface ErrorBannerContract extends IdentifiableComponent {
     'src/contracts/api-client.contract.ts',
     'src/contracts/flow.contract.ts',
     'src/contracts/state-seeder.contract.ts',
+    'src/contracts/stateless-helper.contract.ts',
     'src/contracts/wizard-step.contract.ts',
     'src/data/nfr-budget.builder.ts',
   ]) {
@@ -1600,6 +1601,7 @@ if (command === 'init') {
     'src/contracts/api-client.contract.ts',
     'src/contracts/flow.contract.ts',
     'src/contracts/state-seeder.contract.ts',
+    'src/contracts/stateless-helper.contract.ts',
     'src/contracts/catalog-list.contract.ts',
     'src/contracts/wizard-step.contract.ts',
     'src/data/nfr-budget.builder.ts',
