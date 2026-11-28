@@ -4,7 +4,13 @@ import { InventoryPage } from '@pages/inventory.page';
 import { CheckoutPage } from '@pages/checkout.page';
 import { registerOverlayHandlers } from '@shared/ui/overlay-handler';
 import { holdForExplore } from '@shared/ui/explore-handshake';
-import { AccessibilityCollector, PerformanceCollector, SecurityHygieneCollector } from '@shared/nfr';
+import {
+  AccessibilityCollector,
+  PerformanceCollector,
+  SecurityHygieneCollector,
+  attachRuntimeGuard,
+} from '@shared/nfr';
+import { NfrBudgetBuilder } from '@data/nfr-budget.builder';
 
 /**
  * Segregated Fixture Contract (OCP & ISP).
@@ -17,6 +23,7 @@ export interface AppFixtures {
   a11yCollector: AccessibilityCollector;
   perfCollector: PerformanceCollector;
   securityCollector: SecurityHygieneCollector;
+  runtimeGuard: void;
   explorePause: void;
 }
 
@@ -43,6 +50,18 @@ export const test = base.extend<AppFixtures>({
   securityCollector: async ({}, use) => {
     await use(new SecurityHygieneCollector());
   },
+  runtimeGuard: [
+    async ({ page }, use, testInfo) => {
+      const guard = attachRuntimeGuard(page, NfrBudgetBuilder.runtimeGuard());
+      try {
+        await use();
+      } finally {
+        guard.detach();
+        await guard.attachReport(testInfo);
+      }
+    },
+    { auto: true },
+  ],
   explorePause: [
     async ({ page, context }, use, testInfo) => {
       await registerOverlayHandlers(page);

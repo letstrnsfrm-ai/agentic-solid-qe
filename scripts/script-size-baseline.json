@@ -21,7 +21,7 @@
     "scripts/report-cloud.mjs": 683,
     "scripts/runner-daemon.mjs": 539,
     "scripts/self-test.mjs": 7957,
-    "scripts/sync-skills.mjs": 1839,
+    "scripts/sync-skills.mjs": 1759,
     "scripts/tape-cli.mjs": 680,
     "scripts/upgrade-framework.mjs": 1075,
     "scripts/validate-tapes.mjs": 786,

@@ -85,3 +85,194 @@ export function extractSpecMagicStringLiterals(specBodyOnly) {
     [...sanitized.matchAll(/(['"`])((?:\\.|(?!\1)[^\\])+)\1/g)].map((m) => m[2].trim())
   );
 }
+
+const TRACEABILITY_MARKER_RE =
+  /(?:defects\/DEFECT-[A-Za-z0-9_.-]+|\bDEFECT-[A-Za-z0-9_.-]+|\b(?:ISSUE|BUG|JIRA)-[A-Za-z0-9_.-]+|#[0-9]{2,}|@skip-reason\s*:)/i;
+
+/**
+ * Replaces JS/TS line and block comments with spaces while preserving line breaks
+ * and string literals, so regex positions map 1-to-1 to original line numbers.
+ */
+function blankCommentsPreserveLines(source) {
+  let out = '';
+  let i = 0;
+  while (i < source.length) {
+    const ch = source[i];
+    const next = source[i + 1];
+    if (ch === "'" || ch === '"' || ch === '`') {
+      const quote = ch;
+      out += ch;
+      i += 1;
+      while (i < source.length) {
+        const c = source[i];
+        out += c;
+        i += 1;
+        if (c === '\\' && i < source.length) {
+          out += source[i];
+          i += 1;
+        } else if (c === quote) {
+          break;
+        }
+      }
+      continue;
+    }
+    if (ch === '/' && next === '/') {
+      while (i < source.length && source[i] !== '\n') {
+        out += ' ';
+        i += 1;
+      }
+      continue;
+    }
+    if (ch === '/' && next === '*') {
+      out += '  ';
+      i += 2;
+      while (i < source.length && !(source[i] === '*' && source[i + 1] === '/')) {
+        out += source[i] === '\n' ? '\n' : ' ';
+        i += 1;
+      }
+      if (i < source.length) {
+        out += '  ';
+        i += 2;
+      }
+      continue;
+    }
+    out += ch;
+    i += 1;
+  }
+  return out;
+}
+
+/**
+ * Extracts the balanced parenthesized argument content starting at `openParenIdx`.
+ */
+function extractBalancedArgs(code, openParenIdx) {
+  let depth = 0;
+  let i = openParenIdx;
+  while (i < code.length) {
+    const ch = code[i];
+    if (ch === "'" || ch === '"' || ch === '`') {
+      const quote = ch;
+      i += 1;
+      while (i < code.length) {
+        if (code[i] === '\\') {
+          i += 2;
+          continue;
+        }
+        if (code[i] === quote) {
+          i += 1;
+          break;
+        }
+        i += 1;
+      }
+      continue;
+    }
+    if (ch === '(') depth += 1;
+    else if (ch === ')') {
+      depth -= 1;
+      if (depth === 0) return code.slice(openParenIdx + 1, i);
+    }
+    i += 1;
+  }
+  return code.slice(openParenIdx + 1);
+}
+
+/**
+ * Flags bare `test.skip(...)` / `test.fixme(...)` declarations in specs that lack
+ * defect or issue traceability (`defects/DEFECT-...`, `#123`, `ISSUE-...`, or `@skip-reason:`).
+ * Single-line and multi-line conditional runtime guards `test.skip(condition, 'reason')` are allowed.
+ */
+export function auditSkipTraceability(specRel, rawContent) {
+  const findings = [];
+  const rawLines = rawContent.split(/\r?\n/);
+  const codeOnly = blankCommentsPreserveLines(rawContent);
+
+  const callRe = /\btest\.(skip|fixme)\s*\(/g;
+  let match;
+  while ((match = callRe.exec(codeOnly)) !== null) {
+    const kind = match[1];
+    const openParenIdx = match.index + match[0].length - 1;
+    const argsText = extractBalancedArgs(codeOnly, openParenIdx);
+
+    // Allow conditional runtime skip guards (single- or multi-line): test.skip(cond, 'non-empty reason')
+    if (kind === 'skip' && !/^\s*['"`]/.test(argsText) && !/^\s*$/.test(argsText)) {
+      if (/,\s*(['"`])[^'"`]*\S[^'"`]*\1\s*,?\s*$/.test(argsText)) continue;
+    }
+
+    const lineIdx = codeOnly.slice(0, match.index).split('\n').length - 1;
+    const windowStart = Math.max(0, lineIdx - 5);
+    const windowEnd = Math.min(rawLines.length - 1, lineIdx + 5);
+    const surrounding = rawLines.slice(windowStart, windowEnd + 1).join('\n');
+    if (!TRACEABILITY_MARKER_RE.test(surrounding)) {
+      findings.push(
+        `[Defect Traceability] ${specRel}:${lineIdx + 1} uses \`test.${kind}(...)\` without a defect or reason reference. File a report in defects/DEFECT-<id>.md (or add an issue/#id or \`@skip-reason:\` comment) instead of silently skipping.`
+      );
+    }
+  }
+
+  return findings;
+}
+
+/**
+ * Flags direct `new <Name>Page(page)` or `new <Name>Component(page)` instantiation
+ * inside `tests/**\/*.spec.ts` — specs must receive Page/Component objects via
+ * `src/fixtures/app.fixture.ts` (or domain `mergeTests` fixtures) for OCP/ISP DI.
+ */
+export function auditSpecFixtureDI(specRel, codeWithoutComments) {
+  if (/\.setup\.ts$/.test(specRel)) return [];
+  const matches = [
+    ...codeWithoutComments.matchAll(/\bnew\s+([A-Z][A-Za-z0-9_]*(?:Page|Component))\s*\(/g),
+  ];
+  if (matches.length === 0) return [];
+  const uniqueTypes = [...new Set(matches.map((m) => m[1]))];
+  return [
+    `[OCP/ISP Fixture DI] ${specRel} directly instantiates ${uniqueTypes.join(', ')} with \`new\`. Register Page/Component objects in src/fixtures/app.fixture.ts (or a domain mergeTests fixture) and inject them via test fixtures.`,
+  ];
+}
+
+/**
+ * Orchestrates pit-of-success spec & scaling checks from a single hook in `audit-solid.mjs`.
+ */
+export function auditPitOfSuccess({
+  root,
+  fs,
+  path,
+  stripComments,
+  specFiles,
+  apiFilesCount,
+  seederFilesCount,
+  totalShards,
+  violations,
+  warnings,
+}) {
+  let totalTests = 0;
+
+  for (const file of specFiles) {
+    const specRel = path.relative(root, file).replace(/\\/g, '/');
+    const raw = fs.readFileSync(file, 'utf8');
+    const codeOnly = stripComments(raw);
+    totalTests += (codeOnly.match(/\btest(?:\.(?:skip|fixme|only))?\s*\(\s*['"`]/g) || []).length;
+
+    violations.push(...auditSpecFixtureDI(specRel, codeOnly));
+    violations.push(...auditSkipTraceability(specRel, raw));
+  }
+
+  if (totalTests >= 20 || specFiles.length >= 4) {
+    if (apiFilesCount === 0 && seederFilesCount === 0) {
+      warnings.push(
+        `[API/Seeder Advisory] Suite has ${totalTests} tests across ${specFiles.length} specs with 0 API clients or seeders in src/api/ or src/seeders/. Use API-backed state reading/seeding instead of hardcoding shared UI state to prevent environment churn.`
+      );
+    }
+
+    const tapesDir = path.join(root, '.exploratory', 'tapes');
+    let tapeCount = 0;
+    if (fs.existsSync(tapesDir)) {
+      tapeCount = fs.readdirSync(tapesDir).filter((f) => f.endsWith('.json')).length;
+    }
+    if (tapeCount === 0 && totalShards === 0) {
+      warnings.push(
+        `[Workflow Adherence Advisory] Suite has ${totalTests} tests with 0 Session Tapes (.exploratory/tapes/) and 0 domain shards (.agents/domain/). Use \`npx cortex orchestrate --explore\` and domain shards to maintain traceability and avoid component duplication.`
+      );
+    }
+  }
+}
+
