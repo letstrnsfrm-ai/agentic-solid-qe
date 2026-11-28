@@ -1,6 +1,5 @@
 import { test, expect } from '@fixtures/app.fixture';
 import type { Page } from '@playwright/test';
-import { TimePage } from '@pages/time.page';
 import { SideNav } from '@components/side-nav.component';
 
 /**
@@ -32,8 +31,7 @@ test.describe('Timesheets @smoke', () => {
   test.setTimeout(120_000);
   test.describe.configure({ retries: 2 });
 
-  test('Timesheets page loads with records @p0', async ({ page }) => {
-    const time = new TimePage(page);
+  test('Timesheets page loads with records @p0', async ({ page, timePage: time }) => {
     await test.step('Open Time via the side navigation', async () => {
       await openTimeModule(page);
       await expect(time.heading).toBeVisible();
@@ -50,8 +48,7 @@ test.describe('Timesheets @smoke', () => {
     });
   });
 
-  test('View a timesheet opens its detail page @smoke', async ({ page }) => {
-    const time = new TimePage(page);
+  test('View a timesheet opens its detail page @smoke', async ({ page, timePage: time }) => {
     await test.step('Open Employee Timesheets', async () => {
       await openTimeModule(page);
       await expect(time.heading).toBeVisible();
@@ -69,8 +66,7 @@ test.describe('Timesheets @smoke', () => {
     });
   });
 
-  test('Attendance Punch In/Out page loads @smoke', async ({ page }) => {
-    const time = new TimePage(page);
+  test('Attendance Punch In/Out page loads @smoke', async ({ page, timePage: time }) => {
     await test.step('Open Time via the side navigation', async () => {
       await openTimeModule(page);
       await expect(time.heading).toBeVisible();
@@ -92,8 +88,7 @@ test.describe('Timesheets @smoke', () => {
     });
   });
 
-  test('My Timesheet page loads @p0', async ({ page }) => {
-    const time = new TimePage(page);
+  test('My Timesheet page loads @p0', async ({ page, timePage: time }) => {
     await test.step('Open Time via the side navigation', async () => {
       await openTimeModule(page);
       await expect(time.heading).toBeVisible();
@@ -114,8 +109,7 @@ test.describe('Time project info and reports @regression', () => {
   test.setTimeout(120_000);
   test.describe.configure({ retries: 2 });
 
-  test('Project Info Customers page loads with records @smoke', async ({ page }) => {
-    const time = new TimePage(page);
+  test('Project Info Customers page loads with records @smoke', async ({ page, timePage: time }) => {
     await test.step('Open Time via the side navigation', async () => {
       await openTimeModule(page);
       await expect(time.heading).toBeVisible();
@@ -133,8 +127,7 @@ test.describe('Time project info and reports @regression', () => {
     });
   });
 
-  test('Project Info Projects page loads with records @smoke', async ({ page }) => {
-    const time = new TimePage(page);
+  test('Project Info Projects page loads with records @smoke', async ({ page, timePage: time }) => {
     await test.step('Open Time via the side navigation', async () => {
       await openTimeModule(page);
       await expect(time.heading).toBeVisible();
@@ -155,8 +148,7 @@ test.describe('Time project info and reports @regression', () => {
     });
   });
 
-  test('Reports page loads with its criteria form @regression', async ({ page }) => {
-    const time = new TimePage(page);
+  test('Reports page loads with its criteria form @regression', async ({ page, timePage: time }) => {
     await test.step('Open Time via the side navigation', async () => {
       await openTimeModule(page);
       await expect(time.heading).toBeVisible();
@@ -172,8 +164,7 @@ test.describe('Time project info and reports @regression', () => {
     });
   });
 
-  test('Timesheets can be searched by employee name @regression', async ({ page }) => {
-    const time = new TimePage(page);
+  test('Timesheets can be searched by employee name @regression', async ({ page, timePage: time }) => {
     let employeeName = '';
     let picked = '';
     await test.step('Open Employee Timesheets', async () => {

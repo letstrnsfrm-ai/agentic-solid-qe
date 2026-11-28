@@ -1,6 +1,4 @@
 import { test, expect } from '@fixtures/app.fixture';
-import type { Page } from '@playwright/test';
-import { AdminPage } from '@pages/admin.page';
 import { DashboardPage } from '@pages/dashboard.page';
 import { SideNav } from '@components/side-nav.component';
 
@@ -9,18 +7,15 @@ import { SideNav } from '@components/side-nav.component';
 // budgets. File-scoped budgets only — assertions are unchanged.
 test.use({ actionTimeout: 30000, navigationTimeout: 60000 });
 
-async function openAdmin(page: Page): Promise<AdminPage> {
-  const dashboard = new DashboardPage(page);
-  const nav = new SideNav(page);
-  await dashboard.open();
-  await nav.goTo('Admin');
-  return new AdminPage(page);
+async function openAdmin(dashboardPage: DashboardPage, sideNav: SideNav): Promise<void> {
+  await dashboardPage.open();
+  await sideNav.goTo('Admin');
 }
 
 test.describe('Admin — lookup pages @regression', () => {
   test.describe.configure({ timeout: 180000 });
-  test('Job Titles page loads with a non-empty list @regression', async ({ page }) => {
-    const admin = await openAdmin(page);
+  test('Job Titles page loads with a non-empty list @regression', async ({ page, dashboardPage, sideNav, adminPage: admin }) => {
+    await openAdmin(dashboardPage, sideNav);
     await test.step('Open Job Titles from the Job menu', async () => {
       await admin.openJobTitles();
       await expect(admin.jobTitlesHeading).toBeVisible();
@@ -32,8 +27,8 @@ test.describe('Admin — lookup pages @regression', () => {
     });
   });
 
-  test('Organization Locations page loads @regression', async ({ page }) => {
-    const admin = await openAdmin(page);
+  test('Organization Locations page loads @regression', async ({ page, dashboardPage, sideNav, adminPage: admin }) => {
+    await openAdmin(dashboardPage, sideNav);
     await test.step('Open Locations from the Organization menu', async () => {
       await admin.openLocations();
       await expect(admin.locationsHeading).toBeVisible();
@@ -45,8 +40,8 @@ test.describe('Admin — lookup pages @regression', () => {
     });
   });
 
-  test('Qualifications Skills page loads @regression', async ({ page }) => {
-    const admin = await openAdmin(page);
+  test('Qualifications Skills page loads @regression', async ({ page, dashboardPage, sideNav, adminPage: admin }) => {
+    await openAdmin(dashboardPage, sideNav);
     await test.step('Open Skills from the Qualifications menu', async () => {
       await admin.openSkills();
       await expect(admin.skillsHeading).toBeVisible();
@@ -58,8 +53,8 @@ test.describe('Admin — lookup pages @regression', () => {
     });
   });
 
-  test('Nationalities page loads @regression', async ({ page }) => {
-    const admin = await openAdmin(page);
+  test('Nationalities page loads @regression', async ({ page, dashboardPage, sideNav, adminPage: admin }) => {
+    await openAdmin(dashboardPage, sideNav);
     await test.step('Open Nationalities', async () => {
       await admin.openNationalities();
       await expect(admin.nationalitiesHeading).toBeVisible();
@@ -71,8 +66,8 @@ test.describe('Admin — lookup pages @regression', () => {
     });
   });
 
-  test('Nationalities pagination page 2 changes the listed rows @regression', async ({ page }) => {
-    const admin = await openAdmin(page);
+  test('Nationalities pagination page 2 changes the listed rows @regression', async ({ dashboardPage, sideNav, adminPage: admin }) => {
+    await openAdmin(dashboardPage, sideNav);
     let pageOneFirstRow = '';
     await test.step('Open Nationalities and note the first row on page 1', async () => {
       await admin.openNationalities();

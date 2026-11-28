@@ -1,7 +1,4 @@
 import { test, expect } from '@fixtures/app.fixture';
-import { DashboardPage } from '@pages/dashboard.page';
-import { BuzzPage } from '@pages/buzz.page';
-import { SideNav } from '@components/side-nav.component';
 
 // Page loads through the sandbox egress proxy take ~8-12s each, so tests
 // exceed Playwright's 30s default test timeout under parallel load. 60s
@@ -9,10 +6,7 @@ import { SideNav } from '@components/side-nav.component';
 test.setTimeout(60_000);
 
 test.describe('Buzz @smoke', () => {
-  test('newsfeed loads @p0', async ({ page }) => {
-    const dashboard = new DashboardPage(page);
-    const nav = new SideNav(page);
-    const buzz = new BuzzPage(page);
+  test('newsfeed loads @p0', async ({ dashboardPage: dashboard, sideNav: nav, buzzPage: buzz }) => {
     await test.step('Open Buzz from the side navigation', async () => {
       await dashboard.open();
       await nav.goTo('Buzz');
@@ -28,10 +22,7 @@ test.describe('Buzz @smoke', () => {
     });
   });
 
-  test('Most Recent Posts filter activates @smoke', async ({ page }) => {
-    const dashboard = new DashboardPage(page);
-    const nav = new SideNav(page);
-    const buzz = new BuzzPage(page);
+  test('Most Recent Posts filter activates @smoke', async ({ dashboardPage: dashboard, sideNav: nav, buzzPage: buzz }) => {
     await test.step('Open Buzz from the side navigation', async () => {
       await dashboard.open();
       await nav.goTo('Buzz');
@@ -46,10 +37,7 @@ test.describe('Buzz @smoke', () => {
     });
   });
 
-  test('Most Liked Posts filter activates @smoke', async ({ page }) => {
-    const dashboard = new DashboardPage(page);
-    const nav = new SideNav(page);
-    const buzz = new BuzzPage(page);
+  test('Most Liked Posts filter activates @smoke', async ({ dashboardPage: dashboard, sideNav: nav, buzzPage: buzz }) => {
     await test.step('Open Buzz from the side navigation', async () => {
       await dashboard.open();
       await nav.goTo('Buzz');
@@ -65,6 +53,7 @@ test.describe('Buzz @smoke', () => {
     });
   });
 
+  // See defects/DEFECT-20261128-buzz-post-button-remains-enabled-when-composer-t.md
   test.skip('composer opens and Post is disabled with empty text @regression', async () => {
     // NOT AUTOMATED (28 Nov 2026): the live composer does NOT disable the
     // Post button with empty text. DOM probe: the button has no `disabled`

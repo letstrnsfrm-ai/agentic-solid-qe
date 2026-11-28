@@ -1,11 +1,13 @@
 import type { Locator, Page } from '@playwright/test';
+import type { StatelessHelperContract } from '@contracts/stateless-helper.contract';
 
 /**
  * Shared OrangeHRM form controls: the custom oxd dropdowns and the employee
  * autocomplete ("Type for hints..."). Locators and actions only — no
  * assertions (framework rule: zero expect() in src/).
  */
-export class Dropdown {
+export class Dropdown implements StatelessHelperContract {
+  readonly stateless = true as const;
   constructor(private readonly page: Page) {}
 
   /** Pick an option from a custom oxd dropdown. */

@@ -1,8 +1,5 @@
 import { test, expect } from '@fixtures/app.fixture';
-import { PimPage } from '@pages/pim.page';
-import { DashboardPage } from '@pages/dashboard.page';
 import { EmployeeSearch } from '@components/employee-search.component';
-import { SideNav } from '@components/side-nav.component';
 import { EmployeeBuilder } from '@data/employee.builder';
 
 // The shared demo is heavily loaded by parallel batches; give each test a
@@ -12,10 +9,7 @@ test.beforeEach(async () => {
 });
 
 test.describe('PIM employee list @smoke', () => {
-  test('employee list loads with a record count @p0', async ({ page }) => {
-    const pim = new PimPage(page);
-    const dashboard = new DashboardPage(page);
-    const nav = new SideNav(page);
+  test('employee list loads with a record count @p0', async ({ page, pimPage: pim, dashboardPage: dashboard, sideNav: nav }) => {
     await test.step('Open PIM from the side navigation', async () => {
       // The side nav only exists once an app page has loaded.
       await dashboard.open();
@@ -29,8 +23,7 @@ test.describe('PIM employee list @smoke', () => {
     });
   });
 
-  test('search by employee name returns the matching employee @smoke', async ({ page }) => {
-    const pim = new PimPage(page);
+  test('search by employee name returns the matching employee @smoke', async ({ page, pimPage: pim }) => {
     const search = new EmployeeSearch(page);
     const seed = EmployeeBuilder.seedEmployee();
     await test.step('Open the Employee List', async () => {
@@ -50,8 +43,7 @@ test.describe('PIM employee list @smoke', () => {
     });
   });
 
-  test('search by employee id returns the matching employee @smoke', async ({ page }) => {
-    const pim = new PimPage(page);
+  test('search by employee id returns the matching employee @smoke', async ({ page, pimPage: pim }) => {
     const search = new EmployeeSearch(page);
     const seed = EmployeeBuilder.seedEmployee();
     await test.step('Open the Employee List', async () => {
@@ -70,8 +62,7 @@ test.describe('PIM employee list @smoke', () => {
     });
   });
 
-  test('search with no match shows No Records Found @regression', async ({ page }) => {
-    const pim = new PimPage(page);
+  test('search with no match shows No Records Found @regression', async ({ page, pimPage: pim }) => {
     const search = new EmployeeSearch(page);
     await test.step('Open the Employee List', async () => {
       await pim.open();
@@ -85,8 +76,7 @@ test.describe('PIM employee list @smoke', () => {
     });
   });
 
-  test('Employment Status filter narrows results to that status @regression', async ({ page }) => {
-    const pim = new PimPage(page);
+  test('Employment Status filter narrows results to that status @regression', async ({ page, pimPage: pim }) => {
     const search = new EmployeeSearch(page);
     await test.step('Open the Employee List', async () => {
       await pim.open();
@@ -104,8 +94,7 @@ test.describe('PIM employee list @smoke', () => {
     });
   });
 
-  test('Job Title filter narrows results to that job title @regression', async ({ page }) => {
-    const pim = new PimPage(page);
+  test('Job Title filter narrows results to that job title @regression', async ({ page, pimPage: pim }) => {
     const search = new EmployeeSearch(page);
     await test.step('Open the Employee List', async () => {
       await pim.open();
@@ -123,8 +112,7 @@ test.describe('PIM employee list @smoke', () => {
     });
   });
 
-  test('Supervisor Name filter returns no records for a supervisor with no reports @regression', async ({ page }) => {
-    const pim = new PimPage(page);
+  test('Supervisor Name filter returns no records for a supervisor with no reports @regression', async ({ page, pimPage: pim }) => {
     const search = new EmployeeSearch(page);
     const seed = EmployeeBuilder.seedEmployee();
     await test.step('Open the Employee List', async () => {
@@ -145,14 +133,13 @@ test.describe('PIM employee list @smoke', () => {
 });
 
 test.describe('PIM navigation @regression', () => {
-  test('pagination changes the listed rows @regression', async ({ page }) => {
+  // See defects/DEFECT-20261128-pim-employee-list-renders-147-172-rows-on-one-pa.md
+  test('pagination changes the listed rows @regression', async ({ pimPage: pim, sideNav: nav }) => {
     // NOT AUTOMATED: the employee list renders all rows on a single page
     // with no pagination controls — verified live at 147 records (28 Nov
     // 2026): no .oxd-pagination element, no page buttons. The intended
     // steps below run if the demo ever paginates the list.
     test.skip(true, 'Employee list has no pagination controls even at 147 records');
-    const pim = new PimPage(page);
-    const nav = new SideNav(page);
     await test.step('Open the Employee List', async () => {
       await nav.goTo('PIM');
       await expect(pim.heading).toBeVisible({ timeout: 30000 });
@@ -168,8 +155,7 @@ test.describe('PIM navigation @regression', () => {
     });
   });
 
-  test('Reports page loads from the PIM top menu @regression', async ({ page }) => {
-    const pim = new PimPage(page);
+  test('Reports page loads from the PIM top menu @regression', async ({ page, pimPage: pim }) => {
     await test.step('Open the Employee List', async () => {
       await pim.open();
       await expect(pim.heading).toBeVisible({ timeout: 30000 });
@@ -184,8 +170,7 @@ test.describe('PIM navigation @regression', () => {
     });
   });
 
-  test('Configuration page loads from the PIM top menu @regression', async ({ page }) => {
-    const pim = new PimPage(page);
+  test('Configuration page loads from the PIM top menu @regression', async ({ page, pimPage: pim }) => {
     await test.step('Open the Employee List', async () => {
       await pim.open();
       await expect(pim.heading).toBeVisible({ timeout: 30000 });

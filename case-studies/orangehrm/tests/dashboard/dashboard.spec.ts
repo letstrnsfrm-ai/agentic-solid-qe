@@ -1,10 +1,8 @@
 import { test, expect } from '@fixtures/app.fixture';
-import { DashboardPage } from '@pages/dashboard.page';
 import { SideNav } from '@components/side-nav.component';
 
 test.describe('Dashboard @smoke', () => {
-  test('dashboard heading and widgets load for the Admin persona @p0', async ({ page }) => {
-    const dashboard = new DashboardPage(page);
+  test('dashboard heading and widgets load for the Admin persona @p0', async ({ dashboardPage: dashboard }) => {
     await test.step('Open the Dashboard', async () => {
       await dashboard.open();
       await expect(dashboard.heading).toBeVisible();
@@ -17,8 +15,7 @@ test.describe('Dashboard @smoke', () => {
     });
   });
 
-  test('Time at Work widget shows the punched-out state @smoke', async ({ page }) => {
-    const dashboard = new DashboardPage(page);
+  test('Time at Work widget shows the punched-out state @smoke', async ({ dashboardPage: dashboard }) => {
     await test.step('Open the Dashboard', async () => {
       await dashboard.open();
     });
@@ -27,8 +24,7 @@ test.describe('Dashboard @smoke', () => {
     });
   });
 
-  test('My Actions widget lists pending items @smoke', async ({ page }) => {
-    const dashboard = new DashboardPage(page);
+  test('My Actions widget lists pending items @smoke', async ({ dashboardPage: dashboard }) => {
     await test.step('Open the Dashboard', async () => {
       await dashboard.open();
     });
@@ -40,8 +36,7 @@ test.describe('Dashboard @smoke', () => {
     });
   });
 
-  test('Quick Launch offers the expected shortcuts @smoke', async ({ page }) => {
-    const dashboard = new DashboardPage(page);
+  test('Quick Launch offers the expected shortcuts @smoke', async ({ dashboardPage: dashboard }) => {
     await test.step('Open the Dashboard', async () => {
       await dashboard.open();
     });
@@ -52,8 +47,7 @@ test.describe('Dashboard @smoke', () => {
     });
   });
 
-  test('user menu shows the logged-in persona name @smoke', async ({ page }) => {
-    const dashboard = new DashboardPage(page);
+  test('user menu shows the logged-in persona name @smoke', async ({ dashboardPage: dashboard }) => {
     await test.step('Open the Dashboard', async () => {
       await dashboard.open();
     });
@@ -65,22 +59,19 @@ test.describe('Dashboard @smoke', () => {
 });
 
 test.describe('Dashboard navigation @regression', () => {
-  test('side navigation lists all twelve modules @regression', async ({ page }) => {
-    const dashboard = new DashboardPage(page);
-    const nav = new SideNav(page);
+  test('side navigation lists all twelve modules @regression', async ({ dashboardPage: dashboard, sideNav: nav }) => {
     await test.step('Open the Dashboard', async () => {
       await dashboard.open();
     });
     await test.step('All modules are listed', async () => {
       const names = await nav.moduleNames();
-      for (const mod of ['Admin', 'PIM', 'Leave', 'Time', 'Recruitment', 'My Info', 'Performance', 'Dashboard', 'Directory', 'Maintenance', 'Claim', 'Buzz']) {
+      for (const mod of SideNav.EXPECTED_MODULES) {
         expect(names).toContain(mod);
       }
     });
   });
 
-  test('Quick Launch Assign Leave navigates to the Assign Leave page @regression', async ({ page }) => {
-    const dashboard = new DashboardPage(page);
+  test('Quick Launch Assign Leave navigates to the Assign Leave page @regression', async ({ page, dashboardPage: dashboard }) => {
     await test.step('Open the Dashboard', async () => {
       await dashboard.open();
     });
@@ -93,9 +84,7 @@ test.describe('Dashboard navigation @regression', () => {
     });
   });
 
-  test('side navigation search filters the module list @regression', async ({ page }) => {
-    const dashboard = new DashboardPage(page);
-    const nav = new SideNav(page);
+  test('side navigation search filters the module list @regression', async ({ dashboardPage: dashboard, sideNav: nav }) => {
     await test.step('Open the Dashboard', async () => {
       await dashboard.open();
     });

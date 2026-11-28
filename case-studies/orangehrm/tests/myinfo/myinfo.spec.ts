@@ -1,7 +1,4 @@
 import { test, expect } from '@fixtures/app.fixture';
-import { DashboardPage } from '@pages/dashboard.page';
-import { MyInfoPage } from '@pages/my-info.page';
-import { SideNav } from '@components/side-nav.component';
 import { uniqueSuffix } from '@shared/unique';
 
 test.describe('My Info @smoke', () => {
@@ -11,10 +8,7 @@ test.describe('My Info @smoke', () => {
   // action/navigation timeouts are unchanged.
   test.setTimeout(120_000);
 
-  test('Personal Details load for the Admin persona (John Doe) @p0', async ({ page }) => {
-    const dashboard = new DashboardPage(page);
-    const nav = new SideNav(page);
-    const myInfo = new MyInfoPage(page);
+  test('Personal Details load for the Admin persona (John Doe) @p0', async ({ dashboardPage: dashboard, sideNav: nav, myInfoPage: myInfo }) => {
     await test.step('Open My Info from the side navigation', async () => {
       await dashboard.open();
       await nav.goTo('My Info');
@@ -26,10 +20,7 @@ test.describe('My Info @smoke', () => {
     });
   });
 
-  test('Contact Details tab loads @smoke', async ({ page }) => {
-    const dashboard = new DashboardPage(page);
-    const nav = new SideNav(page);
-    const myInfo = new MyInfoPage(page);
+  test('Contact Details tab loads @smoke', async ({ dashboardPage: dashboard, sideNav: nav, myInfoPage: myInfo }) => {
     await test.step('Open My Info', async () => {
       await dashboard.open();
       await nav.goTo('My Info');
@@ -45,10 +36,7 @@ test.describe('My Info @smoke', () => {
     });
   });
 
-  test('Emergency Contacts tab loads @smoke', async ({ page }) => {
-    const dashboard = new DashboardPage(page);
-    const nav = new SideNav(page);
-    const myInfo = new MyInfoPage(page);
+  test('Emergency Contacts tab loads @smoke', async ({ page, dashboardPage: dashboard, sideNav: nav, myInfoPage: myInfo }) => {
     await test.step('Open My Info', async () => {
       await dashboard.open();
       await nav.goTo('My Info');
@@ -62,10 +50,7 @@ test.describe('My Info @smoke', () => {
     });
   });
 
-  test('Dependents tab loads @smoke', async ({ page }) => {
-    const dashboard = new DashboardPage(page);
-    const nav = new SideNav(page);
-    const myInfo = new MyInfoPage(page);
+  test('Dependents tab loads @smoke', async ({ page, dashboardPage: dashboard, sideNav: nav, myInfoPage: myInfo }) => {
     await test.step('Open My Info', async () => {
       await dashboard.open();
       await nav.goTo('My Info');
@@ -79,10 +64,7 @@ test.describe('My Info @smoke', () => {
     });
   });
 
-  test('Job tab loads @smoke', async ({ page }) => {
-    const dashboard = new DashboardPage(page);
-    const nav = new SideNav(page);
-    const myInfo = new MyInfoPage(page);
+  test('Job tab loads @smoke', async ({ page, dashboardPage: dashboard, sideNav: nav, myInfoPage: myInfo }) => {
     await test.step('Open My Info', async () => {
       await dashboard.open();
       await nav.goTo('My Info');
@@ -97,10 +79,7 @@ test.describe('My Info @smoke', () => {
     });
   });
 
-  test('Qualifications tab loads @regression', async ({ page }) => {
-    const dashboard = new DashboardPage(page);
-    const nav = new SideNav(page);
-    const myInfo = new MyInfoPage(page);
+  test('Qualifications tab loads @regression', async ({ dashboardPage: dashboard, sideNav: nav, myInfoPage: myInfo }) => {
     await test.step('Open My Info', async () => {
       await dashboard.open();
       await nav.goTo('My Info');
@@ -116,10 +95,7 @@ test.describe('My Info @smoke', () => {
     });
   });
 
-  test('save a harmless middle-name edit and revert it in the same test @regression', async ({ page }) => {
-    const dashboard = new DashboardPage(page);
-    const nav = new SideNav(page);
-    const myInfo = new MyInfoPage(page);
+  test('save a harmless middle-name edit and revert it in the same test @regression', async ({ dashboardPage: dashboard, sideNav: nav, myInfoPage: myInfo }) => {
     const tempName = `Tmp${uniqueSuffix()}`;
     let originalName = '';
     let savedTemp = false;
@@ -151,10 +127,7 @@ test.describe('My Info @smoke', () => {
     }
   });
 
-  test('Attachments section is visible on Personal Details @regression', async ({ page }) => {
-    const dashboard = new DashboardPage(page);
-    const nav = new SideNav(page);
-    const myInfo = new MyInfoPage(page);
+  test('Attachments section is visible on Personal Details @regression', async ({ dashboardPage: dashboard, sideNav: nav, myInfoPage: myInfo }) => {
     await test.step('Open My Info', async () => {
       await dashboard.open();
       await nav.goTo('My Info');

@@ -1,11 +1,13 @@
 import type { Page } from '@playwright/test';
+import type { StatelessHelperContract } from '@contracts/stateless-helper.contract';
 
 /**
  * OrangeHRM custom dropdown (oxd-select) helper. OrangeHRM dropdowns are not
  * native <select> elements: click the select box, then click the option text
  * in the dropdown list. Shared by every list-filter page object.
  */
-export class SelectDropdown {
+export class SelectDropdown implements StatelessHelperContract {
+  readonly stateless = true as const;
   constructor(private readonly page: Page) {}
 
   /** Open the dropdown for the filter group labelled `groupLabel` and pick `optionText`. */

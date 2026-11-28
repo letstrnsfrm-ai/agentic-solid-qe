@@ -1,7 +1,4 @@
 import { test, expect } from '@fixtures/app.fixture';
-import { DashboardPage } from '@pages/dashboard.page';
-import { RecruitmentPage } from '@pages/recruitment.page';
-import { SideNav } from '@components/side-nav.component';
 import { CandidateBuilder } from '@data/candidate.builder';
 
 // Page loads through the sandbox egress proxy take ~8-12s each, so the
@@ -11,10 +8,7 @@ import { CandidateBuilder } from '@data/candidate.builder';
 test.setTimeout(60_000);
 
 test.describe('Recruitment @smoke', () => {
-  test('candidates list loads with a record count @p0', async ({ page }) => {
-    const dashboard = new DashboardPage(page);
-    const nav = new SideNav(page);
-    const recruitment = new RecruitmentPage(page);
+  test('candidates list loads with a record count @p0', async ({ dashboardPage: dashboard, sideNav: nav, recruitmentPage: recruitment }) => {
     await test.step('Open Recruitment from the side navigation', async () => {
       await dashboard.open();
       await nav.goTo('Recruitment');
@@ -26,10 +20,7 @@ test.describe('Recruitment @smoke', () => {
     });
   });
 
-  test('search by candidate name narrows the list to that candidate @smoke', async ({ page }) => {
-    const dashboard = new DashboardPage(page);
-    const nav = new SideNav(page);
-    const recruitment = new RecruitmentPage(page);
+  test('search by candidate name narrows the list to that candidate @smoke', async ({ dashboardPage: dashboard, sideNav: nav, recruitmentPage: recruitment }) => {
     let candidateName = '';
     await test.step('Read the first candidate name from the list', async () => {
       await dashboard.open();
@@ -48,6 +39,7 @@ test.describe('Recruitment @smoke', () => {
     });
   });
 
+  // See defects/DEFECT-20261128-recruitment-vacancy-filter-dropdown-shows-no-rec.md
   test.skip('filter by Vacancy narrows the list @regression', async () => {
     // NOT AUTOMATED (28 Nov 2026): the Vacancy dropdown on the shared demo
     // offers only "No Records Found", so no vacancy can be selected to
@@ -56,10 +48,7 @@ test.describe('Recruitment @smoke', () => {
     // the API disagree; re-enable once the dropdown offers a vacancy.
   });
 
-  test('filter by Status narrows the list @regression', async ({ page }) => {
-    const dashboard = new DashboardPage(page);
-    const nav = new SideNav(page);
-    const recruitment = new RecruitmentPage(page);
+  test('filter by Status narrows the list @regression', async ({ dashboardPage: dashboard, sideNav: nav, recruitmentPage: recruitment }) => {
     let beforeCount = 0;
     await test.step('Open Recruitment from the side navigation', async () => {
       await dashboard.open();
@@ -79,13 +68,10 @@ test.describe('Recruitment @smoke', () => {
     });
   });
 
-  test('filter by Hiring Manager narrows the list @regression', async ({ page }) => {
+  test('filter by Hiring Manager narrows the list @regression', async ({ page, dashboardPage: dashboard, sideNav: nav, recruitmentPage: recruitment }) => {
     // Data-dependent: the shared demo's hiring managers come and go (zero
     // at build time on 28 Nov 2026, one — "A8DCo 010Z" — at audit time).
     // The test reads the live options and skips cleanly when none exist.
-    const dashboard = new DashboardPage(page);
-    const nav = new SideNav(page);
-    const recruitment = new RecruitmentPage(page);
     let beforeCount = 0;
     let manager = '';
     await test.step('Open Recruitment from the side navigation', async () => {
@@ -119,10 +105,7 @@ test.describe('Recruitment @smoke', () => {
     });
   });
 
-  test('Add Candidate form opens @smoke', async ({ page }) => {
-    const dashboard = new DashboardPage(page);
-    const nav = new SideNav(page);
-    const recruitment = new RecruitmentPage(page);
+  test('Add Candidate form opens @smoke', async ({ page, dashboardPage: dashboard, sideNav: nav, recruitmentPage: recruitment }) => {
     await test.step('Open the Add Candidate form', async () => {
       await dashboard.open();
       await nav.goTo('Recruitment');
@@ -139,10 +122,7 @@ test.describe('Recruitment @smoke', () => {
     });
   });
 
-  test('Add Candidate validation requires first name, last name and email @regression', async ({ page }) => {
-    const dashboard = new DashboardPage(page);
-    const nav = new SideNav(page);
-    const recruitment = new RecruitmentPage(page);
+  test('Add Candidate validation requires first name, last name and email @regression', async ({ page, dashboardPage: dashboard, sideNav: nav, recruitmentPage: recruitment }) => {
     await test.step('Open the Add Candidate form', async () => {
       await dashboard.open();
       await nav.goTo('Recruitment');
@@ -159,11 +139,8 @@ test.describe('Recruitment @smoke', () => {
     });
   });
 
-  test('create candidate with unique data appears in the candidate list @p0', async ({ page }) => {
+  test('create candidate with unique data appears in the candidate list @p0', async ({ page, dashboardPage: dashboard, sideNav: nav, recruitmentPage: recruitment }) => {
     const candidate = CandidateBuilder.newCandidate();
-    const dashboard = new DashboardPage(page);
-    const nav = new SideNav(page);
-    const recruitment = new RecruitmentPage(page);
     await test.step('Open the Add Candidate form', async () => {
       await dashboard.open();
       await nav.goTo('Recruitment');
@@ -187,10 +164,7 @@ test.describe('Recruitment @smoke', () => {
     });
   });
 
-  test('Vacancies page loads @regression', async ({ page }) => {
-    const dashboard = new DashboardPage(page);
-    const nav = new SideNav(page);
-    const recruitment = new RecruitmentPage(page);
+  test('Vacancies page loads @regression', async ({ page, dashboardPage: dashboard, sideNav: nav, recruitmentPage: recruitment }) => {
     await test.step('Open the Vacancies page', async () => {
       await dashboard.open();
       await nav.goTo('Recruitment');
@@ -208,10 +182,7 @@ test.describe('Recruitment @smoke', () => {
     });
   });
 
-  test('candidate row View opens the candidate details @regression', async ({ page }) => {
-    const dashboard = new DashboardPage(page);
-    const nav = new SideNav(page);
-    const recruitment = new RecruitmentPage(page);
+  test('candidate row View opens the candidate details @regression', async ({ page, dashboardPage: dashboard, sideNav: nav, recruitmentPage: recruitment }) => {
     await test.step('Open Recruitment from the side navigation', async () => {
       await dashboard.open();
       await nav.goTo('Recruitment');

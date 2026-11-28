@@ -1,8 +1,5 @@
 import { test, expect } from '@fixtures/app.fixture';
-import { PimPage } from '@pages/pim.page';
-import { AddEmployeePage } from '@pages/add-employee.page';
 import { EmployeeSearch } from '@components/employee-search.component';
-import { SideNav } from '@components/side-nav.component';
 import { EmployeeBuilder } from '@data/employee.builder';
 
 // The shared demo is heavily loaded by parallel batches; give each test a
@@ -12,9 +9,7 @@ test.beforeEach(async () => {
 });
 
 test.describe('Add Employee @smoke', () => {
-  test('Add Employee form opens from the employee list @p0', async ({ page }) => {
-    const pim = new PimPage(page);
-    const add = new AddEmployeePage(page);
+  test('Add Employee form opens from the employee list @p0', async ({ page, pimPage: pim, addEmployeePage: add }) => {
     await test.step('Open the Employee List', async () => {
       await pim.open();
       await expect(pim.heading).toBeVisible();
@@ -32,8 +27,7 @@ test.describe('Add Employee @smoke', () => {
     });
   });
 
-  test('empty submit shows Required for first and last name @smoke', async ({ page }) => {
-    const add = new AddEmployeePage(page);
+  test('empty submit shows Required for first and last name @smoke', async ({ page, addEmployeePage: add }) => {
     await test.step('Open the Add Employee form', async () => {
       await add.open();
       await expect(add.firstNameInput).toBeVisible({ timeout: 30000 });
@@ -51,12 +45,9 @@ test.describe('Add Employee @smoke', () => {
     });
   });
 
-  test('create with unique data shows a success toast and the employee appears in the list @p0', async ({ page }) => {
+  test('create with unique data shows a success toast and the employee appears in the list @p0', async ({ page, pimPage: pim, addEmployeePage: add, sideNav: nav }) => {
     const employee = EmployeeBuilder.newEmployee();
-    const pim = new PimPage(page);
-    const add = new AddEmployeePage(page);
     const search = new EmployeeSearch(page);
-    const nav = new SideNav(page);
     await test.step('Create an employee with unique data', async () => {
       await add.open();
       await add.createEmployee(employee);
@@ -73,12 +64,9 @@ test.describe('Add Employee @smoke', () => {
     });
   });
 
-  test('create with a unique employee ID stores that ID @smoke', async ({ page }) => {
+  test('create with a unique employee ID stores that ID @smoke', async ({ page, pimPage: pim, addEmployeePage: add, sideNav: nav }) => {
     const employee = EmployeeBuilder.newEmployee();
-    const pim = new PimPage(page);
-    const add = new AddEmployeePage(page);
     const search = new EmployeeSearch(page);
-    const nav = new SideNav(page);
     await test.step('Create an employee with a unique employee ID', async () => {
       await add.open();
       await add.createEmployee(employee);
@@ -95,9 +83,8 @@ test.describe('Add Employee @smoke', () => {
     });
   });
 
-  test('employee details tabs are visible after creating an employee @smoke', async ({ page }) => {
+  test('employee details tabs are visible after creating an employee @smoke', async ({ page, addEmployeePage: add }) => {
     const employee = EmployeeBuilder.newEmployee();
-    const add = new AddEmployeePage(page);
     await test.step('Create an employee with unique data', async () => {
       await add.open();
       await add.createEmployee(employee);
@@ -112,12 +99,9 @@ test.describe('Add Employee @smoke', () => {
     });
   });
 
-  test('search finds the newly created employee by name @regression', async ({ page }) => {
+  test('search finds the newly created employee by name @regression', async ({ page, pimPage: pim, addEmployeePage: add, sideNav: nav }) => {
     const employee = EmployeeBuilder.newEmployee();
-    const pim = new PimPage(page);
-    const add = new AddEmployeePage(page);
     const search = new EmployeeSearch(page);
-    const nav = new SideNav(page);
     await test.step('Create an employee with unique data', async () => {
       await add.open();
       await add.createEmployee(employee);

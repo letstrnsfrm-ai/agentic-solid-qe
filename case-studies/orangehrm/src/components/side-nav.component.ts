@@ -6,6 +6,11 @@ import type { IdentifiableComponent } from '@contracts/identifiable-component.co
  * OrangeHRM modules from any page.
  */
 export class SideNav implements IdentifiableComponent {
+  static readonly EXPECTED_MODULES = [
+    'Admin', 'PIM', 'Leave', 'Time', 'Recruitment', 'My Info',
+    'Performance', 'Dashboard', 'Directory', 'Maintenance', 'Claim', 'Buzz',
+  ] as const;
+
   readonly root: Locator;
   readonly menuItems: Locator;
   readonly visibleMenuItems: Locator;

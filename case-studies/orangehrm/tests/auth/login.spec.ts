@@ -1,6 +1,4 @@
 import { test, expect } from '@fixtures/app.fixture';
-import { LoginPage } from '@pages/login.page';
-import { DashboardPage } from '@pages/dashboard.page';
 import { UserBuilder } from '@data/user.builder';
 
 // Login specs run unauthenticated: override the storageState the chromium
@@ -8,9 +6,8 @@ import { UserBuilder } from '@data/user.builder';
 test.use({ storageState: { cookies: [], origins: [] } });
 
 test.describe('Login @smoke', () => {
-  test('valid admin login lands on the Dashboard @p0', async ({ page }) => {
+  test('valid admin login lands on the Dashboard @p0', async ({ page, loginPage: login }) => {
     const admin = UserBuilder.adminUser();
-    const login = new LoginPage(page);
     await test.step('Open the login page', async () => {
       await login.open();
       await expect(login.loginHeading).toContainText('Login');
@@ -24,8 +21,7 @@ test.describe('Login @smoke', () => {
     });
   });
 
-  test('login page shows the OrangeHRM brand and a Login heading @smoke', async ({ page }) => {
-    const login = new LoginPage(page);
+  test('login page shows the OrangeHRM brand and a Login heading @smoke', async ({ page, loginPage: login }) => {
     await test.step('Open the login page', async () => {
       await login.open();
     });
@@ -38,8 +34,7 @@ test.describe('Login @smoke', () => {
     });
   });
 
-  test('forgot-password link leads to the reset page @smoke', async ({ page }) => {
-    const login = new LoginPage(page);
+  test('forgot-password link leads to the reset page @smoke', async ({ page, loginPage: login }) => {
     await test.step('Open the login page', async () => {
       await login.open();
     });
@@ -50,10 +45,8 @@ test.describe('Login @smoke', () => {
     });
   });
 
-  test('logout returns to the login page @smoke', async ({ page }) => {
+  test('logout returns to the login page @smoke', async ({ page, loginPage: login, dashboardPage: dashboard }) => {
     const admin = UserBuilder.adminUser();
-    const login = new LoginPage(page);
-    const dashboard = new DashboardPage(page);
     await test.step('Log in as the Admin persona', async () => {
       await login.open();
       await login.login(admin.username, admin.password);
@@ -70,9 +63,8 @@ test.describe('Login @smoke', () => {
 });
 
 test.describe('Login validation @regression', () => {
-  test('wrong password shows Invalid credentials @regression', async ({ page }) => {
+  test('wrong password shows Invalid credentials @regression', async ({ page, loginPage: login }) => {
     const admin = UserBuilder.adminUser();
-    const login = new LoginPage(page);
     await test.step('Attempt login with a wrong password', async () => {
       await login.open();
       await login.login(admin.username, 'wrong-password-123');
@@ -83,8 +75,7 @@ test.describe('Login validation @regression', () => {
     });
   });
 
-  test('unknown username shows Invalid credentials @regression', async ({ page }) => {
-    const login = new LoginPage(page);
+  test('unknown username shows Invalid credentials @regression', async ({ loginPage: login }) => {
     await test.step('Attempt login with an unknown username', async () => {
       await login.open();
       await login.login('no-such-user-xyz', 'admin123');
@@ -94,8 +85,7 @@ test.describe('Login validation @regression', () => {
     });
   });
 
-  test('empty username shows a Required validation message @regression', async ({ page }) => {
-    const login = new LoginPage(page);
+  test('empty username shows a Required validation message @regression', async ({ page, loginPage: login }) => {
     await test.step('Submit with the username empty', async () => {
       await login.open();
       await login.passwordInput.fill('admin123');
@@ -106,8 +96,7 @@ test.describe('Login validation @regression', () => {
     });
   });
 
-  test('empty password shows a Required validation message @regression', async ({ page }) => {
-    const login = new LoginPage(page);
+  test('empty password shows a Required validation message @regression', async ({ page, loginPage: login }) => {
     await test.step('Submit with the password empty', async () => {
       await login.open();
       await login.usernameInput.fill(UserBuilder.adminUser().username);

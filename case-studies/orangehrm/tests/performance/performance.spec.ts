@@ -1,7 +1,5 @@
 import { test, expect } from '@fixtures/app.fixture';
-import { DashboardPage } from '@pages/dashboard.page';
-import { PerformancePage } from '@pages/performance.page';
-import { SideNav } from '@components/side-nav.component';
+import { EmployeeBuilder } from '@data/employee.builder';
 
 test.describe('Performance @smoke', () => {
   // See My Info spec: shared-demo slowness under concurrent load needs
@@ -9,10 +7,7 @@ test.describe('Performance @smoke', () => {
   // action/navigation timeouts are unchanged.
   test.setTimeout(120_000);
 
-  test('Manage Reviews search page loads @p0', async ({ page }) => {
-    const dashboard = new DashboardPage(page);
-    const nav = new SideNav(page);
-    const performance = new PerformancePage(page);
+  test('Manage Reviews search page loads @p0', async ({ dashboardPage: dashboard, sideNav: nav, performancePage: performance }) => {
     await test.step('Open Performance from the side navigation', async () => {
       await dashboard.open();
       await nav.goTo('Performance');
@@ -25,20 +20,24 @@ test.describe('Performance @smoke', () => {
     });
   });
 
-  test('search Manage Reviews with an employee filter @smoke', async ({ page }) => {
-    const dashboard = new DashboardPage(page);
-    const nav = new SideNav(page);
-    const performance = new PerformancePage(page);
+  test('search Manage Reviews with an employee filter @smoke', async ({
+    dashboardPage: dashboard,
+    sideNav: nav,
+    performancePage: performance,
+    orangeHrmSeeder,
+  }) => {
+    const liveEmployee = await orangeHrmSeeder.seed();
+    test.skip(!liveEmployee.fullName, 'No live employees returned by PIM API on shared demo');
     await test.step('Open Performance', async () => {
       await dashboard.open();
       await nav.goTo('Performance');
     });
-    await test.step('Filter by employee John Mike Doe and search', async () => {
-      await performance.searchByEmployee('John', 'John Mike Doe');
+    await test.step('Filter by live employee from API and search', async () => {
+      await performance.searchByEmployee(liveEmployee.firstName, liveEmployee.fullName);
       await performance.search();
     });
     await test.step('Search runs with the employee filter applied', async () => {
-      expect(await performance.employeeFilterValue()).toBe('John Mike Doe');
+      expect(await performance.employeeFilterValue()).toBe(liveEmployee.fullName);
       // Live demo state (28 Nov 2026): the demo holds zero performance
       // reviews, so every filtered search ends here. The assertion is the
       // search completing with a definitive empty result, not records.
@@ -46,10 +45,7 @@ test.describe('Performance @smoke', () => {
     });
   });
 
-  test('My Trackers page loads @smoke', async ({ page }) => {
-    const dashboard = new DashboardPage(page);
-    const nav = new SideNav(page);
-    const performance = new PerformancePage(page);
+  test('My Trackers page loads @smoke', async ({ dashboardPage: dashboard, sideNav: nav, performancePage: performance }) => {
     await test.step('Open Performance', async () => {
       await dashboard.open();
       await nav.goTo('Performance');
@@ -63,10 +59,7 @@ test.describe('Performance @smoke', () => {
     });
   });
 
-  test('Employee Trackers page loads @smoke', async ({ page }) => {
-    const dashboard = new DashboardPage(page);
-    const nav = new SideNav(page);
-    const performance = new PerformancePage(page);
+  test('Employee Trackers page loads @smoke', async ({ dashboardPage: dashboard, sideNav: nav, performancePage: performance }) => {
     await test.step('Open Performance', async () => {
       await dashboard.open();
       await nav.goTo('Performance');
@@ -81,10 +74,7 @@ test.describe('Performance @smoke', () => {
     });
   });
 
-  test('Configure menu opens the KPIs page @regression', async ({ page }) => {
-    const dashboard = new DashboardPage(page);
-    const nav = new SideNav(page);
-    const performance = new PerformancePage(page);
+  test('Configure menu opens the KPIs page @regression', async ({ page, dashboardPage: dashboard, sideNav: nav, performancePage: performance }) => {
     await test.step('Open Performance', async () => {
       await dashboard.open();
       await nav.goTo('Performance');
@@ -99,16 +89,14 @@ test.describe('Performance @smoke', () => {
     });
   });
 
-  test('search with no-match criteria shows No Records Found @regression', async ({ page }) => {
-    const dashboard = new DashboardPage(page);
-    const nav = new SideNav(page);
-    const performance = new PerformancePage(page);
+  test('search with no-match criteria shows No Records Found @regression', async ({ page, dashboardPage: dashboard, sideNav: nav, performancePage: performance }) => {
+    const missingEmployee = EmployeeBuilder.newEmployee();
     await test.step('Open Performance', async () => {
       await dashboard.open();
       await nav.goTo('Performance');
     });
-    await test.step('Search with a nonsense employee name', async () => {
-      await performance.employeeInput.fill('Zzznomatch Qqq');
+    await test.step('Search with a non-existent unique employee name', async () => {
+      await performance.employeeInput.fill(`${missingEmployee.firstName} ${missingEmployee.lastName}`);
       await page.keyboard.press('Escape');
       await performance.search();
     });

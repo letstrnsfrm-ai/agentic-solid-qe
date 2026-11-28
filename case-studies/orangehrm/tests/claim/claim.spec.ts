@@ -1,7 +1,4 @@
 import { test, expect } from '@fixtures/app.fixture';
-import { DashboardPage } from '@pages/dashboard.page';
-import { ClaimPage } from '@pages/claim.page';
-import { SideNav } from '@components/side-nav.component';
 
 // Page loads through the sandbox egress proxy take ~8-12s each, so tests
 // exceed Playwright's 30s default test timeout under parallel load. 60s
@@ -9,10 +6,7 @@ import { SideNav } from '@components/side-nav.component';
 test.setTimeout(60_000);
 
 test.describe('Claim @smoke', () => {
-  test('Employee Claims list loads with a record count @p0', async ({ page }) => {
-    const dashboard = new DashboardPage(page);
-    const nav = new SideNav(page);
-    const claim = new ClaimPage(page);
+  test('Employee Claims list loads with a record count @p0', async ({ dashboardPage: dashboard, sideNav: nav, claimPage: claim }) => {
     await test.step('Open Claim from the side navigation', async () => {
       await dashboard.open();
       await nav.goTo('Claim');
@@ -26,10 +20,7 @@ test.describe('Claim @smoke', () => {
     });
   });
 
-  test('search by reference id returns the matching claim @smoke', async ({ page }) => {
-    const dashboard = new DashboardPage(page);
-    const nav = new SideNav(page);
-    const claim = new ClaimPage(page);
+  test('search by reference id returns the matching claim @smoke', async ({ dashboardPage: dashboard, sideNav: nav, claimPage: claim }) => {
     let referenceId = '';
     await test.step('Read the first claim reference id from the list', async () => {
       await dashboard.open();
@@ -47,10 +38,7 @@ test.describe('Claim @smoke', () => {
     });
   });
 
-  test('Assign Claim form opens @smoke', async ({ page }) => {
-    const dashboard = new DashboardPage(page);
-    const nav = new SideNav(page);
-    const claim = new ClaimPage(page);
+  test('Assign Claim form opens @smoke', async ({ page, dashboardPage: dashboard, sideNav: nav, claimPage: claim }) => {
     await test.step('Open the Assign Claim form', async () => {
       await dashboard.open();
       await nav.goTo('Claim');
@@ -67,10 +55,7 @@ test.describe('Claim @smoke', () => {
     });
   });
 
-  test('Submit Claim form opens @regression', async ({ page }) => {
-    const dashboard = new DashboardPage(page);
-    const nav = new SideNav(page);
-    const claim = new ClaimPage(page);
+  test('Submit Claim form opens @regression', async ({ page, dashboardPage: dashboard, sideNav: nav, claimPage: claim }) => {
     await test.step('Open the Submit Claim form', async () => {
       await dashboard.open();
       await nav.goTo('Claim');

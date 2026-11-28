@@ -1,6 +1,4 @@
 import { test, expect } from '@fixtures/app.fixture';
-import type { Page } from '@playwright/test';
-import { AdminPage } from '@pages/admin.page';
 import { DashboardPage } from '@pages/dashboard.page';
 import { SideNav } from '@components/side-nav.component';
 import { UserBuilder } from '@data/user.builder';
@@ -10,18 +8,15 @@ import { UserBuilder } from '@data/user.builder';
 // budgets. File-scoped budgets only — assertions are unchanged.
 test.use({ actionTimeout: 30000, navigationTimeout: 60000 });
 
-async function openAdmin(page: Page): Promise<AdminPage> {
-  const dashboard = new DashboardPage(page);
-  const nav = new SideNav(page);
-  await dashboard.open();
-  await nav.goTo('Admin');
-  return new AdminPage(page);
+async function openAdmin(dashboardPage: DashboardPage, sideNav: SideNav): Promise<void> {
+  await dashboardPage.open();
+  await sideNav.goTo('Admin');
 }
 
 test.describe('Admin — System Users @smoke', () => {
   test.describe.configure({ timeout: 180000 });
-  test('System Users list loads with a record count @p0', async ({ page }) => {
-    const admin = await openAdmin(page);
+  test('System Users list loads with a record count @p0', async ({ dashboardPage, sideNav, adminPage: admin }) => {
+    await openAdmin(dashboardPage, sideNav);
     await test.step('System Users list is shown', async () => {
       await expect(admin.systemUsersHeading).toBeVisible();
       await expect(admin.systemUsers.recordCount).toContainText(/\(\d+\) Records Found/);
@@ -31,8 +26,8 @@ test.describe('Admin — System Users @smoke', () => {
     });
   });
 
-  test('search by username Admin returns the matching row @smoke', async ({ page }) => {
-    const admin = await openAdmin(page);
+  test('search by username Admin returns the matching row @smoke', async ({ dashboardPage, sideNav, adminPage: admin }) => {
+    await openAdmin(dashboardPage, sideNav);
     const adminUser = UserBuilder.adminUser();
     await test.step('Search for username Admin', async () => {
       await admin.systemUsers.searchByUsername(adminUser.username);
@@ -44,8 +39,8 @@ test.describe('Admin — System Users @smoke', () => {
     });
   });
 
-  test('filter by User Role Admin returns only Admin-role users @smoke', async ({ page }) => {
-    const admin = await openAdmin(page);
+  test('filter by User Role Admin returns only Admin-role users @smoke', async ({ dashboardPage, sideNav, adminPage: admin }) => {
+    await openAdmin(dashboardPage, sideNav);
     await test.step('Filter by User Role Admin', async () => {
       await admin.systemUsers.filterByRole('Admin');
       await expect(admin.systemUsers.roleDropdown).toContainText('Admin');
@@ -57,8 +52,8 @@ test.describe('Admin — System Users @smoke', () => {
     });
   });
 
-  test('filter by Status Enabled returns only enabled users @smoke', async ({ page }) => {
-    const admin = await openAdmin(page);
+  test('filter by Status Enabled returns only enabled users @smoke', async ({ dashboardPage, sideNav, adminPage: admin }) => {
+    await openAdmin(dashboardPage, sideNav);
     await test.step('Filter by Status Enabled', async () => {
       await admin.systemUsers.filterByStatus('Enabled');
       await expect(admin.systemUsers.statusDropdown).toContainText('Enabled');
@@ -70,8 +65,8 @@ test.describe('Admin — System Users @smoke', () => {
     });
   });
 
-  test('Reset clears filters back to the full list @smoke', async ({ page }) => {
-    const admin = await openAdmin(page);
+  test('Reset clears filters back to the full list @smoke', async ({ dashboardPage, sideNav, adminPage: admin }) => {
+    await openAdmin(dashboardPage, sideNav);
     const adminUser = UserBuilder.adminUser();
     let filteredCount = 0;
     await test.step('Narrow the list to one user first', async () => {
@@ -94,8 +89,8 @@ test.describe('Admin — System Users @smoke', () => {
 
 test.describe('Admin — Add User @regression', () => {
   test.describe.configure({ timeout: 180000 });
-  test('Add User form opens with all fields @regression', async ({ page }) => {
-    const admin = await openAdmin(page);
+  test('Add User form opens with all fields @regression', async ({ page, dashboardPage, sideNav, adminPage: admin }) => {
+    await openAdmin(dashboardPage, sideNav);
     await test.step('Open the Add User form', async () => {
       await admin.systemUsers.openAddUser();
       await expect(admin.addUserHeading).toBeVisible();
@@ -110,8 +105,8 @@ test.describe('Admin — Add User @regression', () => {
     });
   });
 
-  test('Add User validation shows Required on empty submit @regression', async ({ page }) => {
-    const admin = await openAdmin(page);
+  test('Add User validation shows Required on empty submit @regression', async ({ dashboardPage, sideNav, adminPage: admin }) => {
+    await openAdmin(dashboardPage, sideNav);
     await test.step('Open the Add User form and submit it empty', async () => {
       await admin.systemUsers.openAddUser();
       await expect(admin.addUserHeading).toBeVisible();

@@ -1,6 +1,5 @@
 import { test, expect } from '@fixtures/app.fixture';
 import type { Page } from '@playwright/test';
-import { LeavePage } from '@pages/leave.page';
 import { SideNav } from '@components/side-nav.component';
 
 /**
@@ -39,8 +38,7 @@ test.describe('Leave list and filters @smoke', () => {
   test.setTimeout(120_000);
   test.describe.configure({ retries: 2 });
 
-  test('Leave List loads with a record count @p0', async ({ page }) => {
-    const leave = new LeavePage(page);
+  test('Leave List loads with a record count @p0', async ({ page, leavePage: leave }) => {
     await test.step('Open Leave via the side navigation', async () => {
       await openLeaveModule(page);
       await expect(leave.heading).toBeVisible();
@@ -61,8 +59,7 @@ test.describe('Leave list and filters @smoke', () => {
     });
   });
 
-  test('Leave List filters by a date range @regression', async ({ page }) => {
-    const leave = new LeavePage(page);
+  test('Leave List filters by a date range @regression', async ({ page, leavePage: leave }) => {
     await test.step('Open the Leave List', async () => {
       await openLeaveModule(page);
       await expect(leave.heading).toBeVisible();
@@ -80,8 +77,7 @@ test.describe('Leave list and filters @smoke', () => {
     });
   });
 
-  test('Leave List filters by leave status @regression', async ({ page }) => {
-    const leave = new LeavePage(page);
+  test('Leave List filters by leave status @regression', async ({ page, leavePage: leave }) => {
     await test.step('Open the Leave List', async () => {
       await openLeaveModule(page);
       await expect(leave.heading).toBeVisible();
@@ -107,8 +103,7 @@ test.describe('Leave list and filters @smoke', () => {
     });
   });
 
-  test('Leave List filters by leave type @regression', async ({ page }) => {
-    const leave = new LeavePage(page);
+  test('Leave List filters by leave type @regression', async ({ page, leavePage: leave }) => {
     await test.step('Open the Leave List', async () => {
       await openLeaveModule(page);
       await expect(leave.heading).toBeVisible();
@@ -123,8 +118,7 @@ test.describe('Leave list and filters @smoke', () => {
     });
   });
 
-  test('Leave List filters by employee name @regression', async ({ page }) => {
-    const leave = new LeavePage(page);
+  test('Leave List filters by employee name @regression', async ({ page, leavePage: leave }) => {
     let userName = '';
     let picked = '';
     await test.step('Open the Leave List', async () => {
@@ -154,8 +148,8 @@ test.describe('Leave forms and pages @regression', () => {
   // form at all — there is nothing to open or validate. Re-enable when
   // the Admin persona has an entitled leave type again. (Assign Leave,
   // the admin flow, is unaffected and is covered below.)
-  test.skip('Apply Leave form opens with all fields @smoke', async ({ page }) => {
-    const leave = new LeavePage(page);
+  // @skip-reason: Admin persona has zero leave entitlements on shared demo ('No Leave Types with Leave Balance')
+  test.skip('Apply Leave form opens with all fields @smoke', async ({ page, leavePage: leave }) => {
     await test.step('Open Leave via the side navigation', async () => {
       await openLeaveModule(page);
       await expect(leave.heading).toBeVisible();
@@ -173,12 +167,8 @@ test.describe('Leave forms and pages @regression', () => {
     });
   });
 
-  // NOT AUTOMATED 28 Nov 2026: same blocker as above — the Apply Leave
-  // form does not render for the Admin user (no leave types with
-  // balance), so there is no Apply button to submit and no validation
-  // to trigger. Re-enable together with the form-opens test.
-  test.skip('Apply Leave shows required-field validation on empty submit @smoke', async ({ page }) => {
-    const leave = new LeavePage(page);
+  // @skip-reason: Admin persona has zero leave entitlements on shared demo (Apply Leave form does not render)
+  test.skip('Apply Leave shows required-field validation on empty submit @smoke', async ({ page, leavePage: leave }) => {
     await test.step('Open the Apply Leave form', async () => {
       await openLeaveModule(page);
       await leave.openApplyLeave();
@@ -195,8 +185,7 @@ test.describe('Leave forms and pages @regression', () => {
     });
   });
 
-  test('My Leave page loads with a record count @p0', async ({ page }) => {
-    const leave = new LeavePage(page);
+  test('My Leave page loads with a record count @p0', async ({ page, leavePage: leave }) => {
     await test.step('Open Leave via the side navigation', async () => {
       await openLeaveModule(page);
       await expect(leave.heading).toBeVisible();
@@ -214,8 +203,7 @@ test.describe('Leave forms and pages @regression', () => {
     });
   });
 
-  test('Entitlements page loads and searches by employee @smoke', async ({ page }) => {
-    const leave = new LeavePage(page);
+  test('Entitlements page loads and searches by employee @smoke', async ({ page, leavePage: leave }) => {
     let userName = '';
     await test.step('Open Leave via the side navigation', async () => {
       userName = await openLeaveModule(page);
@@ -239,8 +227,7 @@ test.describe('Leave forms and pages @regression', () => {
     });
   });
 
-  test('Assign Leave form opens with all fields @smoke', async ({ page }) => {
-    const leave = new LeavePage(page);
+  test('Assign Leave form opens with all fields @smoke', async ({ page, leavePage: leave }) => {
     await test.step('Open Leave via the side navigation', async () => {
       await openLeaveModule(page);
       await expect(leave.heading).toBeVisible();
