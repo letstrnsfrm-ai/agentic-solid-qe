@@ -79,6 +79,11 @@ export function extractSpecMagicStringLiterals(specBodyOnly) {
     .replace(
       /\b(?:toHaveText|toContainText|toHaveTitle|toBe|toEqual|toStrictEqual)\s*\(\s*(['"`])[A-Za-z0-9_-]{1,16}\1\s*\)/g,
       '__labelAssert__()'
+    )
+    // Strip bare array literals of 2+ short single-word UI labels/module names (e.g. ['Admin', 'PIM', 'Leave'])
+    .replace(
+      /\[\s*(?:(['"`])[A-Za-z0-9_-]{1,20}\1\s*,\s*)+(['"`])[A-Za-z0-9_-]{1,20}\2\s*,?\s*\]/g,
+      '__labelList__'
     );
 
   return new Set(
