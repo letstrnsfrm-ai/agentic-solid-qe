@@ -19,6 +19,7 @@ import {
   syncDiscoveryToManifest,
 } from './legacy-test-migrator.mjs';
 import { isKnownUnmodifiedLegacyFile } from './lib/sync-legacy-hashes.mjs';
+import { scaffoldStarterTemplates } from './lib/init-scaffolds.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -789,76 +790,7 @@ export class UserBuilder {
     { overwrite }
   );
 
-  writeFileSafe(
-    path.join(TARGET_ROOT, 'src/fixtures/app.fixture.ts'),
-    `import { test as base, expect, type BrowserContext, type Page } from '@playwright/test';
-import { holdForExplore } from '@shared/ui/explore-handshake';
-
-/**
- * Segregated Fixture Contract (OCP & ISP).
- * Register Page and Component objects here as 02-solid-architect compiles Session Tapes.
- */
-export interface AppFixtures {
-  explorePause: void;
-}
-
-const activeExploreContexts = new Map<string, { page: Page; context: BrowserContext; held: boolean }>();
-
-export const test = base.extend<AppFixtures>({
-  explorePause: [
-    async ({ page, context }, use, testInfo) => {
-      const state = { page, context, held: false };
-      activeExploreContexts.set(testInfo.testId, state);
-      try {
-        await use();
-        if (process.env.PW_PAUSE_FOR_EXPLORE === '1' && !process.env.CI && !state.held) {
-          state.held = true;
-          await holdForExplore(page, context);
-        }
-      } finally {
-        activeExploreContexts.delete(testInfo.testId);
-      }
-    },
-    { auto: true },
-  ],
-});
-
-if (!process.env.CI && process.env.PW_PAUSE_FOR_EXPLORE === '1' && process.env.PW_EXPLORE_UNTIL_STEP) {
-  const targetStep = process.env.PW_EXPLORE_UNTIL_STEP.toLowerCase();
-  const originalStep = test.step.bind(test);
-  test.step = (async <T>(title: string, body: () => Promise<T>, options?: { box?: boolean }): Promise<T> => {
-    const result = await originalStep(title, body, options);
-    if (title.toLowerCase().includes(targetStep)) {
-      let active: { page: Page; context: BrowserContext; held: boolean } | undefined;
-      try {
-        active = activeExploreContexts.get(test.info().testId);
-      } catch {
-        /* outside test context */
-      }
-      if (active && !active.held) {
-        active.held = true;
-        await holdForExplore(active.page, active.context, { pausedAtStep: title });
-      }
-    }
-    return result;
-  }) as typeof test.step;
-}
-
-export { expect };
-`,
-    { overwrite }
-  );
-
-  writeFileSafe(
-    path.join(TARGET_ROOT, '.env.example'),
-    `# Agentic-SOLID-QE Environment & Persona Credentials Template
-# Copy this file to .env (git-ignored by init) and supply values for your environment.
-BASE_URL=${resolvedUrl}
-TEST_USERNAME=test.user@example.com
-TEST_PASSWORD=
-`,
-    { overwrite: false }
-  );
+  scaffoldStarterTemplates({ targetRoot: TARGET_ROOT, resolvedUrl, overwrite, writeFileSafe });
 
   writeFileSafe(
     path.join(TARGET_ROOT, 'tests/auth.setup.ts'),
@@ -1168,6 +1100,9 @@ function mergeConsumerTsConfig() {
     '@data/*': ['src/data/*'],
     '@domains/*': ['src/domains/*'],
     '@shared/*': ['src/shared/*'],
+    '@steps/*': ['src/steps/*'],
+    '@seeders/*': ['src/seeders/*'],
+    '@api/*': ['src/api/*'],
   };
 
   if (!fs.existsSync(tsconfigPath)) {
@@ -1411,10 +1346,12 @@ const coreEnginePaths = [
   'scripts/upgrade-framework.mjs',
   'scripts/report-cloud.mjs',
   'scripts/self-test.mjs',
+  'src/shared/api/app-api.client.ts',
   'src/shared/api/auth-token.bridge.ts',
   'src/shared/data/relative-date.helper.ts',
   'src/shared/ui/explore-handshake.ts',
   'src/shared/ui/overlay-handler.ts',
+  'src/shared/ui/table-settle.ts',
   'src/shared/nfr',
 ];
 

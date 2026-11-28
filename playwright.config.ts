@@ -35,6 +35,23 @@ const rawCdpPort = !isCI && /^\d{4,5}$/.test(process.env.EXPLORE_CDP_PORT || '')
 const exploreCdpPort =
   rawCdpPort !== undefined && rawCdpPort >= 1024 && rawCdpPort <= 65535 ? rawCdpPort : undefined;
 
+function resolveSafeProxyUrl(rawProxy: string | undefined): { server: string } | undefined {
+  const candidate = (rawProxy || '').trim();
+  if (!candidate) return undefined;
+  let parsed: URL;
+  try {
+    parsed = new URL(candidate);
+  } catch {
+    throw new Error(`Invalid PLAYWRIGHT_PROXY URL '${candidate}'. Expected a valid http:// or https:// URL.`);
+  }
+  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+    throw new Error(`Invalid PLAYWRIGHT_PROXY protocol '${parsed.protocol}'. Only http: and https: are allowed.`);
+  }
+  return { server: candidate };
+}
+
+const optionalProxy = resolveSafeProxyUrl(process.env.PLAYWRIGHT_PROXY);
+
 export default defineConfig({
   testDir: './tests',
   fullyParallel: true,
@@ -48,6 +65,7 @@ export default defineConfig({
       : [['list'], ['html', { open: 'never' }], ...systemMapReporter],
   use: {
     baseURL: resolveSafeBaseUrl(process.env.BASE_URL),
+    ...(optionalProxy ? { proxy: optionalProxy } : {}),
     // Match your app's test-id attribute (e.g. 'data-testid'); unused if you locate by role/label/placeholder.
     testIdAttribute: 'data-test',
     // Opt-in for local networks with TLS-intercepting proxies. Blocked in CI unless ALLOW_CI_INSECURE_TLS=1 is set.

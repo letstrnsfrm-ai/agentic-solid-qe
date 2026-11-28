@@ -12,7 +12,7 @@ import { estimateTokens, TOKEN_BUDGETS } from './lib/cli-output.mjs';
 import { auditOverrides } from './lib/audit-overrides.mjs';
 import { auditScriptsRatchet } from './lib/audit-scripts-ratchet.mjs';
 import { auditOntologyGate } from './lib/ontology.mjs';
-import { extractSpecMagicStringLiterals, isStatelessHelperComponent, specCreatesOrMutatesData } from './lib/audit-solid-rules.mjs';
+import { auditPitOfSuccess, extractSpecMagicStringLiterals, isStatelessHelperComponent, specCreatesOrMutatesData } from './lib/audit-solid-rules.mjs';
 import { loadAuditConfig, runAuditSuppressions } from './lib/audit-solid-suppressions.mjs';
 import { buildImpactGraph, inferSquadFromPath, stripComments } from './impact-graph.mjs';
 
@@ -1089,6 +1089,7 @@ const scriptsRatchetAudit = auditScriptsRatchet(ROOT);
 violations.push(...overridesAudit.violations, ...scriptsRatchetAudit.violations);
 warnings.push(...overridesAudit.warnings, ...scriptsRatchetAudit.warnings);
 const ontologySummaryNote = auditOntologyGate(ROOT, { violations, warnings });
+auditPitOfSuccess({ root: ROOT, fs, path, stripComments, specFiles, apiFilesCount: apiClientFiles.length, seederFilesCount: seederFiles.length, totalShards: globalShardFiles.length + squadShardFiles.length, violations, warnings });
 const supRes = runAuditSuppressions(ROOT, auditConfig, [...allSrcTsFiles, ...specFiles], violations, warnings);
 violations = supRes.violations;
 if (supRes.suppressed.length > 0) console.log(`\nℹ️  Suppressed ${supRes.suppressed.length} reviewed finding(s) via inline/.audit-solid.json directives.`);

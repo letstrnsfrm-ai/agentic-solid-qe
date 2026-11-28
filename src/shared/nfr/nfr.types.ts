@@ -101,3 +101,23 @@ export interface SecurityHygieneReport {
   readonly warnings: readonly SecurityFinding[];
   readonly summary: string;
 }
+
+export type RuntimeAnomalyKind = 'pageerror' | 'console.error' | 'http-5xx';
+
+export interface RuntimeAnomaly {
+  readonly kind: RuntimeAnomalyKind;
+  readonly message: string;
+  readonly url?: string;
+  readonly status?: number;
+  readonly timestamp: string;
+}
+
+export interface RuntimeGuardPolicy {
+  readonly capturePageErrors: boolean;
+  readonly captureConsoleErrors: boolean;
+  readonly captureServerErrors: boolean;
+  readonly ignoreUrlPatterns?: readonly string[];
+  readonly ignoreMessagePatterns?: readonly string[];
+  readonly maxAnomaliesPerTest?: number;
+}
+

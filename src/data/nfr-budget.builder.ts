@@ -1,12 +1,13 @@
 import type {
   AccessibilityAuditPolicy,
   PerformanceBudgetPolicy,
+  RuntimeGuardPolicy,
   SecurityHygienePolicy,
 } from '@shared/nfr';
 
 /**
  * Typed NFR Budget & Policy Data Builder (SRP — zero magic thresholds in specs).
- * Provides tiered severity and CI-aware defaults for @a11y, @perf, and @security specs.
+ * Provides tiered severity and CI-aware defaults for @a11y, @perf, @security, and runtime telemetry.
  */
 export class NfrBudgetBuilder {
   static wcagAA(overrides: Partial<AccessibilityAuditPolicy> = {}): AccessibilityAuditPolicy {
@@ -49,6 +50,18 @@ export class NfrBudgetBuilder {
       checkMixedContent: true,
       skipHttpsChecksOnLocalhost: true,
       authCookieNamePattern: '(?:session|sess|auth|token|jwt|sid|csrf)',
+      ...overrides,
+    };
+  }
+
+  static runtimeGuard(overrides: Partial<RuntimeGuardPolicy> = {}): RuntimeGuardPolicy {
+    return {
+      capturePageErrors: true,
+      captureConsoleErrors: true,
+      captureServerErrors: true,
+      ignoreUrlPatterns: [],
+      ignoreMessagePatterns: [],
+      maxAnomaliesPerTest: 50,
       ...overrides,
     };
   }
