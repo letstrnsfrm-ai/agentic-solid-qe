@@ -15,7 +15,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { assertSafeTargetHttpUrl } from './report-cloud.mjs';
 import { isSafeRegexPattern } from './dotnet-enterprise-analyzer.mjs';
-
+import { buildAgentBrowserEnv, buildAgentBrowserNetworkFlags } from './lib/explore-proxy.mjs';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const ROOT = process.cwd();
@@ -984,12 +984,12 @@ function readJsonOrNull(filePath) {
 function runAgentBrowser(session, args, { allowFail = false, timeoutMs = 45_000 } = {}) {
   const safeSession = validateSafeId(session, 'session');
   const { command, prefixArgs } = resolveLocalBin('agent-browser');
-  const fullArgs = [...prefixArgs, '--session', safeSession, ...args];
+  const fullArgs = [...prefixArgs, ...buildAgentBrowserNetworkFlags(), '--session', safeSession, ...args];
   const isIdempotent = args.includes('open') || args[0] === 'snapshot';
   const maxAttempts = isIdempotent ? 2 : 1;
   let res;
   for (let attempt = 1; attempt <= maxAttempts; attempt++) {
-    res = spawnSync(command, fullArgs, { cwd: ROOT, encoding: 'utf8', timeout: timeoutMs, shell: false });
+    res = spawnSync(command, fullArgs, { cwd: ROOT, env: buildAgentBrowserEnv(), encoding: 'utf8', timeout: timeoutMs, shell: false });
     if (res.status === 0) break;
     const errText = `${res.stderr || ''} ${res.stdout || ''} ${res.error?.message || ''}`;
     const isTransient = /os error 11|Resource temporarily unavailable|EAGAIN|ETIMEDOUT/i.test(errText);
@@ -1007,9 +1007,9 @@ function runAgentBrowser(session, args, { allowFail = false, timeoutMs = 45_000 
 export function runAgentBrowserAsync(session, args, { allowFail = false } = {}) {
   const safeSession = validateSafeId(session, 'session');
   const { command, prefixArgs } = resolveLocalBin('agent-browser');
-  const fullArgs = [...prefixArgs, '--session', safeSession, ...args];
+  const fullArgs = [...prefixArgs, ...buildAgentBrowserNetworkFlags(), '--session', safeSession, ...args];
   return new Promise((resolve, reject) => {
-    const child = spawn(command, fullArgs, { cwd: ROOT, stdio: ['ignore', 'pipe', 'pipe'], shell: false });
+    const child = spawn(command, fullArgs, { cwd: ROOT, env: buildAgentBrowserEnv(), stdio: ['ignore', 'pipe', 'pipe'], shell: false });
     let stdout = '';
     let stderr = '';
     child.stdout?.on('data', (chunk) => {

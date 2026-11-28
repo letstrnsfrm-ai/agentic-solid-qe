@@ -60,6 +60,7 @@ const subcommandDelegateMap = {
   compile: 'compile-tape.mjs',
   explore: 'explore-session.mjs',
   heal: 'heal-drift.mjs',
+  triage: 'lib/triage-cli.mjs',
   migrate: 'migrate-skill.mjs',
   wave: 'migration-wave-factory.mjs',
   graph: 'build-domain-graph.mjs',
@@ -72,8 +73,7 @@ const subcommandDelegateMap = {
 };
 // Flags that change state destructively are stripped at subcommand boundaries unless allowlisted.
 const DESTRUCTIVE_FLAGS = new Set([
-  '--apply', '--force', '--reset', '--delete', '--remove', '--overwrite', '--yes',
-  '--purge', '--destroy', '--wipe', '--force-shared', '--force-spec', '--apply-patches', '--clean',
+  '--apply', '--force', '--reset', '--delete', '--remove', '--overwrite', '--yes', '--purge', '--destroy', '--wipe', '--force-shared', '--force-spec', '--apply-patches', '--clean',
 ]);
 const DESTRUCTIVE_FLAG_ALLOWLIST = {
   compile: new Set(['--apply', '--force-spec']),
