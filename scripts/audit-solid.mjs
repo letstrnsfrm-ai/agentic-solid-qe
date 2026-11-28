@@ -12,9 +12,12 @@ import { estimateTokens, TOKEN_BUDGETS } from './lib/cli-output.mjs';
 import { auditOverrides } from './lib/audit-overrides.mjs';
 import { auditScriptsRatchet } from './lib/audit-scripts-ratchet.mjs';
 import { auditOntologyGate } from './lib/ontology.mjs';
+import { extractSpecMagicStringLiterals, isStatelessHelperComponent, specCreatesOrMutatesData } from './lib/audit-solid-rules.mjs';
+import { loadAuditConfig, runAuditSuppressions } from './lib/audit-solid-suppressions.mjs';
 import { buildImpactGraph, inferSquadFromPath, stripComments } from './impact-graph.mjs';
 
 const ROOT = process.cwd();
+const auditConfig = loadAuditConfig(ROOT);
 const MAX_COMPONENT_LINES = 150;
 const MAX_PAGE_LINES = 250;
 const MAX_FIXTURE_LINES = 200;
@@ -363,9 +366,9 @@ for (const file of componentFiles) {
     );
   }
 
-  if (!/\bimplements\s+[A-Za-z0-9_]+/.test(codeOnly)) {
+  if (!isStatelessHelperComponent(file, codeOnly) && !/\bimplements\s+[A-Za-z0-9_]+/.test(codeOnly)) {
     violations.push(
-      `[LSP Contract] ${rel(file)} must implement a shared contract interface from src/contracts/ (e.g., IdentifiableComponent or WizardStepContract).`
+      `[LSP Contract] ${rel(file)} must implement a shared contract interface from src/contracts/ (e.g., IdentifiableComponent, WizardStepContract, or StatelessHelperContract).`
     );
   }
 }
@@ -643,7 +646,13 @@ for (const file of specFiles) {
     );
   }
 
+  // Strip import lines and test/describe title strings before checking spec body literals
+  const specBodyOnly = codeWithoutComments
+    .replace(/^\s*import\s+.*$/gm, '')
+    .replace(/\btest(?:\.describe)?\s*\(\s*(['"`])(?:\\.|(?!\1)[^\\])*\1/g, 'test(');
+
   if (
+    specCreatesOrMutatesData(specBodyOnly) &&
     !/from\s+['"]@data\//.test(codeWithoutComments) &&
     !/from\s+['"]@domains\/[^'"]+\/data\//.test(codeWithoutComments) &&
     !/from\s+['"].*\/data\//.test(codeWithoutComments)
@@ -652,11 +661,6 @@ for (const file of specFiles) {
       `[DIP Data Builder Rule] ${specRel} does not import any Data Builder from src/data/ or src/domains/<squad>/data/.`
     );
   }
-
-  // Strip import lines and test/describe title strings before checking spec body literals
-  const specBodyOnly = codeWithoutComments
-    .replace(/^\s*import\s+.*$/gm, '')
-    .replace(/\btest(?:\.describe)?\s*\(\s*(['"`])(?:\\.|(?!\1)[^\\])*\1/g, 'test(');
 
   // Allowlist standard non-routable XML/SOAP/W3C namespace URIs (e.g. xmlns:soap="http://schemas.xmlsoap.org/soap/envelope/") (#53)
   const specBodyWithoutXmlns = specBodyOnly.replace(
@@ -669,9 +673,7 @@ for (const file of specFiles) {
     );
   }
 
-  const specLiterals = new Set(
-    [...specBodyOnly.matchAll(/(['"`])((?:\\.|(?!\1)[^\\])+)\1/g)].map((m) => m[2].trim())
-  );
+  const specLiterals = extractSpecMagicStringLiterals(specBodyOnly);
 
   // Check global builder literals + matching squad builder literals (if spec is inside tests/<squad>/)
   const applicableLiterals = new Map(globalBuilderLiterals);
@@ -683,7 +685,7 @@ for (const file of specFiles) {
   }
 
   for (const [builderVal, sourceBuilder] of applicableLiterals.entries()) {
-    if (specLiterals.has(builderVal)) {
+    if (!auditConfig.allowLiterals.has(builderVal) && specLiterals.has(builderVal)) {
       violations.push(
         `[DIP Magic String Ban] ${specRel} hardcodes '${builderVal}' which is already defined in ${sourceBuilder}. Consume the Data Builder method instead.`
       );
@@ -1083,16 +1085,16 @@ try {
 
 // 10. Audit Sharded Team Overrides, Scripts Line Ratchet & Operational QE Ontology
 const overridesAudit = auditOverrides(ROOT);
-violations.push(...overridesAudit.violations);
-warnings.push(...overridesAudit.warnings);
 const scriptsRatchetAudit = auditScriptsRatchet(ROOT);
-violations.push(...scriptsRatchetAudit.violations);
-warnings.push(...scriptsRatchetAudit.warnings);
+violations.push(...overridesAudit.violations, ...scriptsRatchetAudit.violations);
+warnings.push(...overridesAudit.warnings, ...scriptsRatchetAudit.warnings);
 const ontologySummaryNote = auditOntologyGate(ROOT, { violations, warnings });
-
-if (warnings.length > 0) {
+const supRes = runAuditSuppressions(ROOT, auditConfig, [...allSrcTsFiles, ...specFiles], violations, warnings);
+violations = supRes.violations;
+if (supRes.suppressed.length > 0) console.log(`\nℹ️  Suppressed ${supRes.suppressed.length} reviewed finding(s) via inline/.audit-solid.json directives.`);
+if (supRes.warnings.length > 0) {
   console.warn('\n⚠️  SOLID & Scale Hygiene Warnings:\n');
-  for (const w of warnings) console.warn(`  - ${w}`);
+  for (const w of supRes.warnings) console.warn(`  - ${w}`);
 }
 if (violations.length > 0) {
   console.error('\n❌ SOLID Architecture Audit Failed:\n');
