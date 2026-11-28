@@ -1,7 +1,21 @@
 {
   "schemaVersion": "1.0.0",
-  "latestVersion": "0.50.0",
+  "latestVersion": "0.51.0",
   "releases": [
+    {
+      "version": "0.51.0",
+      "date": "2026-11-28",
+      "highlights": [
+        "feat(case-study): OrangeHRM 100-test reference showcase with full DI fixtures, dynamic API seeder, NFR runtime guard, and filed defect reports (#83)",
+        "feat(cli): proxy-aware cortex explore (PLAYWRIGHT_PROXY & IGNORE_HTTPS_ERRORS), first-class npx cortex triage --scaffold-defect CLI, and UI-label array literal filter (#82)",
+        "feat(framework): pit-of-success passive NFR runtimeGuard, default NFR/API/Seeder init scaffolds, Defect Traceability (test.skip) & Fixture DI audit gates (#81)",
+        "fix(audit): scope audit:solid false positives and add reviewed suppression affordance (#80)",
+        "fix: resolve open v0.50.0 adopter, sync, and fixture-patcher issues (#76, #77, #78) (#79)"
+      ],
+      "nextActions": [
+        "Run `npx cortex upgrade` to sync v0.51.0."
+      ]
+    },
     {
       "version": "0.50.0",
       "date": "2026-11-28",
