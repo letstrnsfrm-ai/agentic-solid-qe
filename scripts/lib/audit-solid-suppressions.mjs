@@ -200,15 +200,16 @@ function matchesFileTarget(messageBody, targetFile) {
 
 /**
  * Filters `violations` against collected inline & config suppressions.
- * Returns `{ remaining: string[], suppressed: Array<{ violation, rule, file, reason, source }> }`.
+ * Returns `{ remaining: string[], suppressed: Array, unused: Array }`.
  */
 export function applySuppressions(violations, allSuppressions) {
   if (!allSuppressions || allSuppressions.length === 0) {
-    return { remaining: violations, suppressed: [] };
+    return { remaining: violations, suppressed: [], unused: [] };
   }
 
   const remaining = [];
   const suppressed = [];
+  const usedIndices = new Set();
 
   for (const v of violations) {
     const parsed = v.match(/^\[([^\]]+)\]\s*(.*)$/);
@@ -224,10 +225,12 @@ export function applySuppressions(violations, allSuppressions) {
       continue;
     }
 
-    const match = allSuppressions.find(
+    const matchIdx = allSuppressions.findIndex(
       (s) => s.rule === vRule && matchesFileTarget(vBody, s.file)
     );
-    if (match) {
+    if (matchIdx !== -1) {
+      usedIndices.add(matchIdx);
+      const match = allSuppressions[matchIdx];
       suppressed.push({
         violation: v,
         rule: parsed[1],
@@ -240,20 +243,25 @@ export function applySuppressions(violations, allSuppressions) {
     }
   }
 
-  return { remaining, suppressed };
+  const unused = allSuppressions.filter((_, idx) => !usedIndices.has(idx));
+  return { remaining, suppressed, unused };
 }
 
 /**
  * High-level helper invoked at the end of `audit-solid.mjs`.
  * Merges `.audit-solid.json` config diagnostics + inline `audit-solid-ignore` directives,
- * applies suppressions, and returns `{ violations, warnings, suppressed }`.
+ * applies suppressions, warns on stale/unmatched suppressions, and returns `{ violations, warnings, suppressed }`.
  */
 export function runAuditSuppressions(rootDir, auditConfig, auditedFiles, violations, warnings) {
   const inline = collectInlineSuppressions(rootDir, auditedFiles);
   const allWarnings = [...warnings, ...auditConfig.warnings, ...inline.warnings];
   const allViolations = [...violations, ...auditConfig.violations, ...inline.violations];
   const allSuppressions = [...auditConfig.suppressions, ...inline.suppressions];
-  const { remaining, suppressed } = applySuppressions(allViolations, allSuppressions);
+  const { remaining, suppressed, unused } = applySuppressions(allViolations, allSuppressions);
+  for (const s of unused) {
+    allWarnings.push(
+      `[Stale Suppression Warning] ${s.source} suppresses [${s.rule}] on '${s.file}', which did not match any finding. Remove stale suppressions.`
+    );
+  }
   return { violations: remaining, warnings: allWarnings, suppressed };
 }
-

@@ -147,9 +147,10 @@ test('1. LSP Contract exempts stateless/pure-function helpers and supports State
 
 test('2. DIP Data Builder Rule allows read-only specs while still flagging data-creating specs', () => {
   const readOnlyBody = [
-    'test("@smoke dashboard overview", async ({ sideNav, dashboardPage }) => {',
+    'test("@smoke dashboard overview", async ({ sideNav, dashboardPage, leavePage }) => {',
     '  await test.step("Open dashboard and verify widgets", async () => {',
     '    await sideNav.goTo("Dashboard");',
+    '    await leavePage.addStatusFilter("Taken");',
     '    await expect(dashboardPage.heading).toBeVisible();',
     '  });',
     '});',
@@ -172,9 +173,10 @@ test('2. DIP Data Builder Rule allows read-only specs while still flagging data-
       'tests/dashboard.spec.ts',
       [
         'import { test, expect } from "@fixtures/app.fixture";',
-        'test("@smoke dashboard loads", async ({ sideNav, dashboardPage }) => {',
+        'test("@smoke dashboard loads", async ({ sideNav, dashboardPage, leavePage }) => {',
         '  await test.step("Navigate to dashboard", async () => {',
         '    await sideNav.goTo("Admin");',
+        '    await leavePage.addStatusFilter("Taken");',
         '    await expect(dashboardPage.heading).toBeVisible();',
         '  });',
         '});',
@@ -210,6 +212,7 @@ test('3. DIP Magic String Ban ignores nav/role/locator/short-label contexts but 
     '  await sideNav.goTo("Admin");',
     '  await adminPage.selectUserRole("Admin");',
     '  await expect(page.getByRole("heading", { name: "Admin" })).toContainText("Admin");',
+    '  expect(role).toBe("Admin");',
     '});',
   ].join('\n');
   const safeLits = extractSpecMagicStringLiterals(safeBody);
@@ -335,6 +338,11 @@ test('4. Inline and .audit-solid.json suppressions work, require reasons, and pr
               file: 'src/components/config-suppressed.component.ts',
               reason: 'Reviewed stateless utility class',
             },
+            {
+              rule: 'LSP Contract',
+              file: 'src/components/nonexistent.component.ts',
+              reason: 'Stale entry that should emit a warning',
+            },
           ],
         },
         null,
@@ -344,6 +352,7 @@ test('4. Inline and .audit-solid.json suppressions work, require reasons, and pr
     const cfgPass = runAudit(dir);
     assert.equal(cfgPass.status, 0, `Expected config suppression to pass, got:\n${cfgPass.stderr}`);
     assert.match(cfgPass.stdout, /Suppressed 2 reviewed finding/);
+    assert.match(cfgPass.stderr, /\[Stale Suppression Warning\].*nonexistent\.component\.ts/);
 
     // 4d. Non-suppressible gate (CI Focus Ban) CANNOT be suppressed
     writeFile(
@@ -395,6 +404,7 @@ test('5. loadAuditConfig & collectInlineSuppressions validate malformed config a
     );
     assert.equal(res.remaining.length, 0);
     assert.equal(res.suppressed.length, 1);
+    assert.equal(res.unused.length, 0);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }

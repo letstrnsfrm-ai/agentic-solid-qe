@@ -33,13 +33,14 @@ export function specCreatesOrMutatesData(specBodyOnly) {
     return true;
   }
 
-  // 2. Domain mutation / form-submission method calls with at least one argument
-  if (
-    /\.(?:create|add|submit|save|register|login|signIn|signUp|update|edit|fill|seed|checkout|placeOrder|invite|upload)[A-Za-z0-9_]*\s*\(\s*[^)\s]/.test(
-      specBodyOnly
-    )
-  ) {
-    return true;
+  // 2. Heuristic domain mutation / form-submission method calls with at least one argument
+  //    (excludes read-only filter/search helpers such as `addStatusFilter('Taken')`)
+  const mutationCallRe =
+    /\.((?:create|add|submit|save|register|login|signIn|signUp|update|edit|fill|seed|checkout|placeOrder|invite|upload)[A-Za-z0-9_]*)\s*\(\s*[^)\s]/g;
+  for (const m of specBodyOnly.matchAll(mutationCallRe)) {
+    if (!/(?:filter|search)/i.test(m[1])) {
+      return true;
+    }
   }
 
   return false;
@@ -52,7 +53,7 @@ export function specCreatesOrMutatesData(specBodyOnly) {
  *  - Navigation calls (`goTo('Admin')`, `navigateTo(...)`, `openTab(...)`, etc.)
  *  - Role / enum / status selection calls (`selectUserRole('Admin')`, `selectRole(...)`, etc.)
  *  - Playwright semantic locator queries (`getByRole`, `getByText`, `getByLabel`, etc.)
- *  - Short single-word UI label assertions (`toHaveText('Admin')`, `toContainText('Enabled')`)
+ *  - Short single-word UI label assertions (`toHaveText('Admin')`, `toBe('Admin')`, etc.)
  */
 export function extractSpecMagicStringLiterals(specBodyOnly) {
   const sanitized = specBodyOnly
@@ -73,10 +74,10 @@ export function extractSpecMagicStringLiterals(specBodyOnly) {
       /\bgetBy(?:Role|Text|Label|Title|Placeholder|AltText)\s*\([^)\n]*\)/g,
       '__locator__()'
     )
-    // Strip short single-word UI label assertions (e.g. toContainText('Admin')),
+    // Strip short single-word UI label assertions (e.g. toContainText('Admin'), toBe('Admin')),
     // while keeping multi-word validation messages (e.g. 'Epic sadface: ...') checkable
     .replace(
-      /\b(?:toHaveText|toContainText|toHaveTitle)\s*\(\s*(['"`])[A-Za-z0-9_-]{1,16}\1\s*\)/g,
+      /\b(?:toHaveText|toContainText|toHaveTitle|toBe|toEqual|toStrictEqual)\s*\(\s*(['"`])[A-Za-z0-9_-]{1,16}\1\s*\)/g,
       '__labelAssert__()'
     );
 
