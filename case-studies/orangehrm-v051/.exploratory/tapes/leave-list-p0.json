@@ -1,0 +1,205 @@
+{
+  "schemaVersion": "1.0.0",
+  "scenarioId": "leave-list-p0",
+  "title": "Admin opens Leave List and navigates to My Leave",
+  "charter": "happy-path-baseline",
+  "baseUrl": "https://opensource-demo.orangehrmlive.com",
+  "recordedAt": "2026-11-29T09:50:58.071Z",
+  "tags": [
+    "@p0",
+    "@smoke"
+  ],
+  "persona": {
+    "role": "primary",
+    "dataBuilderRef": "LeaveListP0DataBuilder.standard()"
+  },
+  "preconditions": [
+    "Seeded prerequisite state ready via cortex explore"
+  ],
+  "resumesFrom": {
+    "scenarioId": "admin-dashboard",
+    "handoffStrategy": "checkpoint-state",
+    "checkpointPath": ".exploratory/checkpoints/admin-dashboard.json"
+  },
+  "semanticSteps": [
+    {
+      "stepIndex": 1,
+      "intent": "Navigate to /web/index.php/leave/viewLeaveModule",
+      "businessStep": "Verify Leave List and open My Leave",
+      "pageRoute": "/web/index.php/leave/viewLeaveModule",
+      "componentCandidate": "ViewLeaveListSectionComponent",
+      "action": "goto",
+      "locatorContract": {
+        "strategy": "url",
+        "value": "/web/index.php/leave/viewLeaveModule"
+      },
+      "actor": "primary"
+    },
+    {
+      "stepIndex": 2,
+      "intent": "click My Leave",
+      "businessStep": "Verify Leave List and open My Leave",
+      "pageRoute": "/web/index.php/leave/viewLeaveList",
+      "componentCandidate": "ViewLeaveListSectionComponent",
+      "action": "click",
+      "locatorContract": {
+        "strategy": "getByRole",
+        "role": "link",
+        "value": "My Leave"
+      },
+      "actor": "primary"
+    }
+  ],
+  "networkContracts": [
+    {
+      "method": "GET",
+      "urlPattern": "/",
+      "expectedStatus": 302
+    },
+    {
+      "method": "GET",
+      "urlPattern": "/web/index.php/auth/login",
+      "expectedStatus": 302
+    },
+    {
+      "method": "GET",
+      "urlPattern": "/web/index.php/dashboard/index",
+      "expectedStatus": 200
+    },
+    {
+      "method": "GET",
+      "urlPattern": "/web/index.php/core/i18n/messages",
+      "expectedStatus": 304
+    },
+    {
+      "method": "GET",
+      "urlPattern": "/web/index.php/leave/viewLeaveModule",
+      "expectedStatus": 302
+    },
+    {
+      "method": "GET",
+      "urlPattern": "/web/index.php/leave/viewLeaveList",
+      "expectedStatus": 200
+    },
+    {
+      "method": "GET",
+      "urlPattern": "/web/index.php/pim/viewPhoto/empNumber/7",
+      "expectedStatus": 200
+    },
+    {
+      "method": "GET",
+      "urlPattern": "/web/index.php/api/v2/dashboard/employees/time-at-work",
+      "expectedStatus": 200
+    },
+    {
+      "method": "GET",
+      "urlPattern": "/web/index.php/api/v2/dashboard/employees/action-summary",
+      "expectedStatus": 200
+    },
+    {
+      "method": "GET",
+      "urlPattern": "/web/index.php/api/v2/dashboard/shortcuts",
+      "expectedStatus": 200
+    },
+    {
+      "method": "GET",
+      "urlPattern": "/web/index.php/api/v2/buzz/feed",
+      "expectedStatus": 200
+    },
+    {
+      "method": "GET",
+      "urlPattern": "/web/index.php/api/v2/dashboard/employees/leaves",
+      "expectedStatus": 200
+    },
+    {
+      "method": "GET",
+      "urlPattern": "/web/index.php/api/v2/dashboard/employees/subunit",
+      "expectedStatus": 200
+    },
+    {
+      "method": "GET",
+      "urlPattern": "/web/index.php/api/v2/dashboard/employees/locations",
+      "expectedStatus": 200
+    },
+    {
+      "method": "POST",
+      "urlPattern": "/web/index.php/events/push",
+      "expectedStatus": 200
+    },
+    {
+      "method": "GET",
+      "urlPattern": "/web/index.php/api/v2/leave/employees/leave-requests",
+      "expectedStatus": 200
+    },
+    {
+      "method": "GET",
+      "urlPattern": "/web/index.php/api/v2/leave/leave-periods",
+      "expectedStatus": 200
+    },
+    {
+      "method": "GET",
+      "urlPattern": "/web/index.php/api/v2/leave/workweek",
+      "expectedStatus": 200
+    },
+    {
+      "method": "GET",
+      "urlPattern": "/web/index.php/api/v2/leave/leave-types",
+      "expectedStatus": 200
+    },
+    {
+      "method": "GET",
+      "urlPattern": "/web/index.php/api/v2/leave/holidays",
+      "expectedStatus": 200
+    },
+    {
+      "method": "GET",
+      "urlPattern": "/web/index.php/leave/viewMyLeaveList",
+      "expectedStatus": 200
+    },
+    {
+      "method": "GET",
+      "urlPattern": "/web/index.php/api/v2/leave/leave-requests",
+      "expectedStatus": 200
+    },
+    {
+      "method": "GET",
+      "urlPattern": "/web/index.php/api/v2/leave/leave-types/eligible",
+      "expectedStatus": 200
+    }
+  ],
+  "expectedStates": [
+    {
+      "description": "Verify Leave List satisfies toBeVisible",
+      "businessStep": "Verify Leave List and open My Leave",
+      "targetComponent": "ViewLeaveListSectionComponent",
+      "targetProperty": "leaveListHeading",
+      "assertionType": "toBeVisible",
+      "expectedValueRef": "true",
+      "afterStepIndex": 1,
+      "locatorContract": {
+        "strategy": "getByRole",
+        "role": "heading",
+        "value": "Leave List"
+      },
+      "actor": "primary"
+    },
+    {
+      "description": "Verify navigation to /web/index.php/leave/viewMyLeaveList",
+      "businessStep": "Verify Leave List and open My Leave",
+      "targetComponent": "ViewLeaveListSectionComponent",
+      "targetProperty": "root",
+      "assertionType": "toHaveURL",
+      "expectedValueRef": "/web/index.php/leave/viewMyLeaveList",
+      "actor": "primary"
+    },
+    {
+      "description": "Verify page displays expected text",
+      "businessStep": "Verify Leave List and open My Leave",
+      "targetComponent": "ViewLeaveListSectionComponent",
+      "targetProperty": "root",
+      "assertionType": "toContainText",
+      "expectedValueRef": "LeaveListP0DataBuilder.standard().expectedMessage",
+      "actor": "primary"
+    }
+  ]
+}

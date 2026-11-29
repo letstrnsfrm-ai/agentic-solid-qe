@@ -1,0 +1,183 @@
+{
+  "schemaVersion": "1.0.0",
+  "scenarioId": "dashboard-widgets-p0",
+  "title": "Authenticated Admin sees Dashboard heading and Quick Launch widgets",
+  "charter": "happy-path-baseline",
+  "baseUrl": "https://opensource-demo.orangehrmlive.com",
+  "recordedAt": "2026-11-29T09:19:52.564Z",
+  "tags": [
+    "@p0",
+    "@smoke"
+  ],
+  "persona": {
+    "role": "primary",
+    "dataBuilderRef": "DashboardWidgetsP0DataBuilder.standard()"
+  },
+  "preconditions": [
+    "Seeded prerequisite state ready via cortex explore"
+  ],
+  "resumesFrom": {
+    "scenarioId": "admin-dashboard",
+    "handoffStrategy": "checkpoint-state",
+    "checkpointPath": ".exploratory/checkpoints/admin-dashboard.json"
+  },
+  "semanticSteps": [
+    {
+      "stepIndex": 1,
+      "intent": "Navigate to target application route",
+      "businessStep": "Navigate to target application route",
+      "pageRoute": "/web/index.php/dashboard/index",
+      "componentCandidate": "MainSectionComponent",
+      "action": "goto",
+      "locatorContract": {
+        "strategy": "url",
+        "value": "/web/index.php/dashboard/index"
+      }
+    }
+  ],
+  "networkContracts": [
+    {
+      "method": "GET",
+      "urlPattern": "/",
+      "expectedStatus": 302
+    },
+    {
+      "method": "GET",
+      "urlPattern": "/web/index.php/auth/login",
+      "expectedStatus": 302
+    },
+    {
+      "method": "GET",
+      "urlPattern": "/web/index.php/dashboard/index",
+      "expectedStatus": 200
+    },
+    {
+      "method": "GET",
+      "urlPattern": "/web/index.php/core/i18n/messages",
+      "expectedStatus": 304
+    },
+    {
+      "method": "GET",
+      "urlPattern": "/web/index.php/pim/viewPhoto/empNumber/7",
+      "expectedStatus": 200
+    },
+    {
+      "method": "GET",
+      "urlPattern": "/web/index.php/api/v2/dashboard/employees/time-at-work",
+      "expectedStatus": 200
+    },
+    {
+      "method": "GET",
+      "urlPattern": "/web/index.php/api/v2/dashboard/employees/action-summary",
+      "expectedStatus": 200
+    },
+    {
+      "method": "GET",
+      "urlPattern": "/web/index.php/api/v2/dashboard/shortcuts",
+      "expectedStatus": 200
+    },
+    {
+      "method": "GET",
+      "urlPattern": "/web/index.php/api/v2/buzz/feed",
+      "expectedStatus": 200
+    },
+    {
+      "method": "GET",
+      "urlPattern": "/web/index.php/api/v2/dashboard/employees/leaves",
+      "expectedStatus": 200
+    },
+    {
+      "method": "GET",
+      "urlPattern": "/web/index.php/api/v2/dashboard/employees/subunit",
+      "expectedStatus": 200
+    },
+    {
+      "method": "GET",
+      "urlPattern": "/web/index.php/api/v2/dashboard/employees/locations",
+      "expectedStatus": 200
+    },
+    {
+      "method": "POST",
+      "urlPattern": "/web/index.php/events/push",
+      "expectedStatus": 200
+    }
+  ],
+  "expectedStates": [
+    {
+      "description": "Verify Dashboard satisfies toBeVisible",
+      "businessStep": "Verify Dashboard heading and Quick Launch actions",
+      "targetComponent": "IndexSectionComponent",
+      "targetProperty": "dashboardHeading",
+      "assertionType": "toBeVisible",
+      "expectedValueRef": "true",
+      "afterStepIndex": 0,
+      "locatorContract": {
+        "strategy": "getByRole",
+        "role": "heading",
+        "value": "Dashboard"
+      },
+      "actor": "primary"
+    },
+    {
+      "description": "Verify Assign Leave satisfies toBeVisible",
+      "businessStep": "Verify Dashboard heading and Quick Launch actions",
+      "targetComponent": "IndexSectionComponent",
+      "targetProperty": "assignLeaveButton",
+      "assertionType": "toBeVisible",
+      "expectedValueRef": "true",
+      "afterStepIndex": 0,
+      "locatorContract": {
+        "strategy": "getByRole",
+        "role": "button",
+        "value": "Assign Leave"
+      },
+      "actor": "primary"
+    },
+    {
+      "description": "Verify Leave List satisfies toBeVisible",
+      "businessStep": "Verify Dashboard heading and Quick Launch actions",
+      "targetComponent": "IndexSectionComponent",
+      "targetProperty": "leaveListButton",
+      "assertionType": "toBeVisible",
+      "expectedValueRef": "true",
+      "afterStepIndex": 0,
+      "locatorContract": {
+        "strategy": "getByRole",
+        "role": "button",
+        "value": "Leave List"
+      },
+      "actor": "primary"
+    },
+    {
+      "description": "Verify Timesheets satisfies toBeVisible",
+      "businessStep": "Verify Dashboard heading and Quick Launch actions",
+      "targetComponent": "IndexSectionComponent",
+      "targetProperty": "timesheetsButton",
+      "assertionType": "toBeVisible",
+      "expectedValueRef": "true",
+      "afterStepIndex": 0,
+      "locatorContract": {
+        "strategy": "getByRole",
+        "role": "button",
+        "value": "Timesheets"
+      },
+      "actor": "primary"
+    },
+    {
+      "description": "Verify navigation to /web/index.php/dashboard/index",
+      "businessStep": "Verify navigation outcome",
+      "targetComponent": "MainSectionComponent",
+      "targetProperty": "root",
+      "assertionType": "toHaveURL",
+      "expectedValueRef": "/web/index.php/dashboard/index"
+    },
+    {
+      "description": "Verify page displays expected text",
+      "businessStep": "Verify expected message",
+      "targetComponent": "MainSectionComponent",
+      "targetProperty": "root",
+      "assertionType": "toContainText",
+      "expectedValueRef": "DashboardWidgetsP0DataBuilder.standard().expectedMessage"
+    }
+  ]
+}

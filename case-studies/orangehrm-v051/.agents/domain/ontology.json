@@ -1,0 +1,1337 @@
+{
+  "schemaVersion": "1.0.0",
+  "domain": "orangehrm",
+  "description": "Auto-inferred Operational QE Ontology for OrangeHRM (review and refine states, links, and invariants).",
+  "lastVerified": "2026-11-29",
+  "entities": [
+    {
+      "id": "AdminUsersP0Data",
+      "name": "AdminUsersP0Data",
+      "description": "Inferred domain entity for AdminUsersP0Data (review & refine states/properties).",
+      "ownerSquad": "@org/unassigned",
+      "states": [
+        "initial",
+        "active"
+      ],
+      "transitions": [],
+      "properties": [],
+      "routes": [
+        "/web/index.php/admin/viewAdminModule",
+        "/web/index.php/admin/viewSystemUsers"
+      ],
+      "components": [
+        "ViewSystemUsersSectionComponent",
+        "AdminUsersP0Page"
+      ],
+      "dataBuilders": [
+        "AdminUsersP0DataBuilder"
+      ]
+    },
+    {
+      "id": "DashboardWidgetsP0Data",
+      "name": "DashboardWidgetsP0Data",
+      "description": "Inferred domain entity for DashboardWidgetsP0Data (review & refine states/properties).",
+      "ownerSquad": "@org/unassigned",
+      "states": [
+        "initial",
+        "active"
+      ],
+      "transitions": [
+        {
+          "from": "initial",
+          "to": "active",
+          "viaAction": "dashboardWidgetsP0"
+        }
+      ],
+      "properties": [],
+      "routes": [
+        "/web/index.php/dashboard/index"
+      ],
+      "components": [
+        "IndexSectionComponent",
+        "MainSectionComponent",
+        "DashboardWidgetsP0Page"
+      ],
+      "dataBuilders": [
+        "DashboardWidgetsP0DataBuilder"
+      ]
+    },
+    {
+      "id": "DirectorySearchP0Data",
+      "name": "DirectorySearchP0Data",
+      "description": "Inferred domain entity for DirectorySearchP0Data (review & refine states/properties).",
+      "ownerSquad": "@org/unassigned",
+      "states": [
+        "initial",
+        "active"
+      ],
+      "transitions": [
+        {
+          "from": "initial",
+          "to": "active",
+          "viaAction": "directorySearchP0"
+        }
+      ],
+      "properties": [],
+      "routes": [
+        "/web/index.php/directory/viewDirectory"
+      ],
+      "components": [
+        "ViewDirectorySectionComponent",
+        "DirectorySearchP0Page"
+      ],
+      "dataBuilders": [
+        "DirectorySearchP0DataBuilder"
+      ]
+    },
+    {
+      "id": "LeaveListP0Data",
+      "name": "LeaveListP0Data",
+      "description": "Inferred domain entity for LeaveListP0Data (review & refine states/properties).",
+      "ownerSquad": "@org/unassigned",
+      "states": [
+        "initial",
+        "active"
+      ],
+      "transitions": [
+        {
+          "from": "initial",
+          "to": "active",
+          "viaAction": "leaveListP0"
+        }
+      ],
+      "properties": [],
+      "routes": [
+        "/web/index.php/leave/viewLeaveModule",
+        "/web/index.php/leave/viewLeaveList"
+      ],
+      "components": [
+        "ViewLeaveListSectionComponent",
+        "LeaveListP0Page"
+      ],
+      "dataBuilders": [
+        "LeaveListP0DataBuilder"
+      ]
+    },
+    {
+      "id": "OrangehrmLoginInvalidData",
+      "name": "OrangehrmLoginInvalidData",
+      "description": "Inferred domain entity for OrangehrmLoginInvalidData (review & refine states/properties).",
+      "ownerSquad": "@org/qe-squad",
+      "states": [
+        "initial",
+        "active"
+      ],
+      "transitions": [],
+      "properties": [],
+      "routes": [
+        "/"
+      ],
+      "components": [],
+      "dataBuilders": [
+        "OrangehrmLoginInvalidDataBuilder"
+      ]
+    },
+    {
+      "id": "OrangehrmLoginP0Data",
+      "name": "OrangehrmLoginP0Data",
+      "description": "Inferred domain entity for OrangehrmLoginP0Data (review & refine states/properties).",
+      "ownerSquad": "@org/unassigned",
+      "states": [
+        "initial",
+        "active"
+      ],
+      "transitions": [
+        {
+          "from": "initial",
+          "to": "active",
+          "viaAction": "orangehrmLoginInvalid"
+        },
+        {
+          "from": "initial",
+          "to": "active",
+          "viaAction": "orangehrmLoginP0"
+        }
+      ],
+      "properties": [],
+      "routes": [
+        "/web/index.php/auth/login"
+      ],
+      "components": [
+        "LoginSectionComponent",
+        "OrangehrmLoginP0Page"
+      ],
+      "dataBuilders": [
+        "OrangehrmLoginP0DataBuilder"
+      ]
+    },
+    {
+      "id": "OrangeHrmData",
+      "name": "OrangeHrmData",
+      "description": "Inferred domain entity for OrangeHrmData (review & refine states/properties).",
+      "ownerSquad": "@org/qe-squad",
+      "states": [
+        "initial",
+        "active"
+      ],
+      "transitions": [],
+      "properties": [],
+      "routes": [
+        "/"
+      ],
+      "components": [],
+      "dataBuilders": [
+        "OrangeHrmDataBuilder"
+      ]
+    },
+    {
+      "id": "PimEmployeesP0Data",
+      "name": "PimEmployeesP0Data",
+      "description": "Inferred domain entity for PimEmployeesP0Data (review & refine states/properties).",
+      "ownerSquad": "@org/unassigned",
+      "states": [
+        "initial",
+        "active"
+      ],
+      "transitions": [
+        {
+          "from": "initial",
+          "to": "active",
+          "viaAction": "pimEmployeesP0"
+        }
+      ],
+      "properties": [],
+      "routes": [
+        "/web/index.php/pim/viewPimModule",
+        "/web/index.php/pim/viewEmployeeList"
+      ],
+      "components": [
+        "ViewEmployeeListSectionComponent",
+        "PimEmployeesP0Page"
+      ],
+      "dataBuilders": [
+        "PimEmployeesP0DataBuilder"
+      ]
+    },
+    {
+      "id": "RecruitmentCandidatesP0Data",
+      "name": "RecruitmentCandidatesP0Data",
+      "description": "Inferred domain entity for RecruitmentCandidatesP0Data (review & refine states/properties).",
+      "ownerSquad": "@org/unassigned",
+      "states": [
+        "initial",
+        "active"
+      ],
+      "transitions": [
+        {
+          "from": "initial",
+          "to": "active",
+          "viaAction": "recruitmentCandidatesP0"
+        }
+      ],
+      "properties": [],
+      "routes": [
+        "/web/index.php/recruitment/viewRecruitmentModule",
+        "/web/index.php/recruitment/viewCandidates"
+      ],
+      "components": [
+        "ViewCandidatesSectionComponent",
+        "RecruitmentCandidatesP0Page"
+      ],
+      "dataBuilders": [
+        "RecruitmentCandidatesP0DataBuilder"
+      ]
+    },
+    {
+      "id": "User",
+      "name": "User",
+      "description": "Inferred domain entity for User (review & refine states/properties).",
+      "ownerSquad": "@org/unassigned",
+      "states": [
+        "initial",
+        "active"
+      ],
+      "transitions": [
+        {
+          "from": "initial",
+          "to": "active",
+          "viaAction": "adminUsersP0"
+        }
+      ],
+      "properties": [],
+      "routes": [
+        "/web/index.php/admin/viewAdminModule",
+        "/web/index.php/admin/viewSystemUsers"
+      ],
+      "components": [
+        "ViewSystemUsersSectionComponent",
+        "AdminUsersP0Page"
+      ],
+      "dataBuilders": [
+        "UserBuilder"
+      ]
+    },
+    {
+      "id": "Wave2Data",
+      "name": "Wave2Data",
+      "description": "Inferred domain entity for Wave2Data (review & refine states/properties).",
+      "ownerSquad": "@org/qe-squad",
+      "states": [
+        "initial",
+        "active"
+      ],
+      "transitions": [],
+      "properties": [],
+      "routes": [
+        "/"
+      ],
+      "components": [],
+      "dataBuilders": [
+        "Wave2DataBuilder"
+      ]
+    },
+    {
+      "id": "Wave3Data",
+      "name": "Wave3Data",
+      "description": "Inferred domain entity for Wave3Data (review & refine states/properties).",
+      "ownerSquad": "@org/qe-squad",
+      "states": [
+        "initial",
+        "active"
+      ],
+      "transitions": [],
+      "properties": [],
+      "routes": [
+        "/"
+      ],
+      "components": [],
+      "dataBuilders": [
+        "Wave3DataBuilder"
+      ]
+    },
+    {
+      "id": "Wave4Data",
+      "name": "Wave4Data",
+      "description": "Inferred domain entity for Wave4Data (review & refine states/properties).",
+      "ownerSquad": "@org/qe-squad",
+      "states": [
+        "initial",
+        "active"
+      ],
+      "transitions": [],
+      "properties": [],
+      "routes": [
+        "/"
+      ],
+      "components": [],
+      "dataBuilders": [
+        "Wave4DataBuilder"
+      ]
+    },
+    {
+      "id": "Wave5Data",
+      "name": "Wave5Data",
+      "description": "Inferred domain entity for Wave5Data (review & refine states/properties).",
+      "ownerSquad": "@org/qe-squad",
+      "states": [
+        "initial",
+        "active"
+      ],
+      "transitions": [],
+      "properties": [],
+      "routes": [
+        "/"
+      ],
+      "components": [],
+      "dataBuilders": [
+        "Wave5DataBuilder"
+      ]
+    }
+  ],
+  "links": [
+    {
+      "id": "adminusersp0data-references-user",
+      "from": "AdminUsersP0Data",
+      "relation": "references",
+      "to": "User",
+      "cardinality": "1:N"
+    },
+    {
+      "id": "orangehrmlogininvaliddata-references-orangehrmdata",
+      "from": "OrangehrmLoginInvalidData",
+      "relation": "references",
+      "to": "OrangeHrmData",
+      "cardinality": "1:N"
+    },
+    {
+      "id": "orangehrmlogininvaliddata-references-wave2data",
+      "from": "OrangehrmLoginInvalidData",
+      "relation": "references",
+      "to": "Wave2Data",
+      "cardinality": "1:N"
+    },
+    {
+      "id": "orangehrmlogininvaliddata-references-wave3data",
+      "from": "OrangehrmLoginInvalidData",
+      "relation": "references",
+      "to": "Wave3Data",
+      "cardinality": "1:N"
+    },
+    {
+      "id": "orangehrmlogininvaliddata-references-wave4data",
+      "from": "OrangehrmLoginInvalidData",
+      "relation": "references",
+      "to": "Wave4Data",
+      "cardinality": "1:N"
+    },
+    {
+      "id": "orangehrmlogininvaliddata-references-wave5data",
+      "from": "OrangehrmLoginInvalidData",
+      "relation": "references",
+      "to": "Wave5Data",
+      "cardinality": "1:N"
+    },
+    {
+      "id": "orangehrmdata-references-wave2data",
+      "from": "OrangeHrmData",
+      "relation": "references",
+      "to": "Wave2Data",
+      "cardinality": "1:N"
+    },
+    {
+      "id": "orangehrmdata-references-wave3data",
+      "from": "OrangeHrmData",
+      "relation": "references",
+      "to": "Wave3Data",
+      "cardinality": "1:N"
+    },
+    {
+      "id": "orangehrmdata-references-wave4data",
+      "from": "OrangeHrmData",
+      "relation": "references",
+      "to": "Wave4Data",
+      "cardinality": "1:N"
+    },
+    {
+      "id": "orangehrmdata-references-wave5data",
+      "from": "OrangeHrmData",
+      "relation": "references",
+      "to": "Wave5Data",
+      "cardinality": "1:N"
+    },
+    {
+      "id": "wave2data-references-wave3data",
+      "from": "Wave2Data",
+      "relation": "references",
+      "to": "Wave3Data",
+      "cardinality": "1:N"
+    },
+    {
+      "id": "wave2data-references-wave4data",
+      "from": "Wave2Data",
+      "relation": "references",
+      "to": "Wave4Data",
+      "cardinality": "1:N"
+    },
+    {
+      "id": "wave2data-references-wave5data",
+      "from": "Wave2Data",
+      "relation": "references",
+      "to": "Wave5Data",
+      "cardinality": "1:N"
+    },
+    {
+      "id": "wave3data-references-wave4data",
+      "from": "Wave3Data",
+      "relation": "references",
+      "to": "Wave4Data",
+      "cardinality": "1:N"
+    },
+    {
+      "id": "wave3data-references-wave5data",
+      "from": "Wave3Data",
+      "relation": "references",
+      "to": "Wave5Data",
+      "cardinality": "1:N"
+    },
+    {
+      "id": "wave4data-references-wave5data",
+      "from": "Wave4Data",
+      "relation": "references",
+      "to": "Wave5Data",
+      "cardinality": "1:N"
+    }
+  ],
+  "actions": [
+    {
+      "id": "adminUsersP0",
+      "name": "Admin searches System Users by username Admin",
+      "actorPersonas": [
+        "primary"
+      ],
+      "targetEntity": "User",
+      "fromState": "initial",
+      "toState": "active",
+      "routes": [
+        "/web/index.php/admin/viewAdminModule",
+        "/web/index.php/admin/viewSystemUsers"
+      ],
+      "apiEndpoints": [
+        {
+          "method": "GET",
+          "pathPattern": "/"
+        },
+        {
+          "method": "GET",
+          "pathPattern": "/web/index.php/auth/login"
+        },
+        {
+          "method": "GET",
+          "pathPattern": "/web/index.php/dashboard/index"
+        },
+        {
+          "method": "GET",
+          "pathPattern": "/web/index.php/core/i18n/messages"
+        },
+        {
+          "method": "GET",
+          "pathPattern": "/web/index.php/admin/viewAdminModule"
+        },
+        {
+          "method": "GET",
+          "pathPattern": "/web/index.php/admin/viewSystemUsers"
+        },
+        {
+          "method": "GET",
+          "pathPattern": "/web/index.php/pim/viewPhoto/empNumber/7"
+        },
+        {
+          "method": "GET",
+          "pathPattern": "/web/index.php/api/v2/dashboard/employees/time-at-work"
+        },
+        {
+          "method": "GET",
+          "pathPattern": "/web/index.php/api/v2/dashboard/employees/action-summary"
+        },
+        {
+          "method": "GET",
+          "pathPattern": "/web/index.php/api/v2/dashboard/shortcuts"
+        },
+        {
+          "method": "GET",
+          "pathPattern": "/web/index.php/api/v2/buzz/feed"
+        },
+        {
+          "method": "GET",
+          "pathPattern": "/web/index.php/api/v2/dashboard/employees/leaves"
+        },
+        {
+          "method": "GET",
+          "pathPattern": "/web/index.php/api/v2/dashboard/employees/subunit"
+        },
+        {
+          "method": "GET",
+          "pathPattern": "/web/index.php/api/v2/dashboard/employees/locations"
+        },
+        {
+          "method": "POST",
+          "pathPattern": "/web/index.php/events/push"
+        },
+        {
+          "method": "GET",
+          "pathPattern": "/web/index.php/api/v2/admin/users"
+        }
+      ],
+      "components": [
+        "ViewSystemUsersSectionComponent"
+      ]
+    },
+    {
+      "id": "dashboardWidgetsP0",
+      "name": "Authenticated Admin sees Dashboard heading and Quick Launch widgets",
+      "actorPersonas": [
+        "primary"
+      ],
+      "targetEntity": "DashboardWidgetsP0Data",
+      "fromState": "initial",
+      "toState": "active",
+      "routes": [
+        "/web/index.php/dashboard/index"
+      ],
+      "apiEndpoints": [
+        {
+          "method": "GET",
+          "pathPattern": "/"
+        },
+        {
+          "method": "GET",
+          "pathPattern": "/web/index.php/auth/login"
+        },
+        {
+          "method": "GET",
+          "pathPattern": "/web/index.php/dashboard/index"
+        },
+        {
+          "method": "GET",
+          "pathPattern": "/web/index.php/core/i18n/messages"
+        },
+        {
+          "method": "GET",
+          "pathPattern": "/web/index.php/pim/viewPhoto/empNumber/7"
+        },
+        {
+          "method": "GET",
+          "pathPattern": "/web/index.php/api/v2/dashboard/employees/time-at-work"
+        },
+        {
+          "method": "GET",
+          "pathPattern": "/web/index.php/api/v2/dashboard/employees/action-summary"
+        },
+        {
+          "method": "GET",
+          "pathPattern": "/web/index.php/api/v2/dashboard/shortcuts"
+        },
+        {
+          "method": "GET",
+          "pathPattern": "/web/index.php/api/v2/buzz/feed"
+        },
+        {
+          "method": "GET",
+          "pathPattern": "/web/index.php/api/v2/dashboard/employees/leaves"
+        },
+        {
+          "method": "GET",
+          "pathPattern": "/web/index.php/api/v2/dashboard/employees/subunit"
+        },
+        {
+          "method": "GET",
+          "pathPattern": "/web/index.php/api/v2/dashboard/employees/locations"
+        },
+        {
+          "method": "POST",
+          "pathPattern": "/web/index.php/events/push"
+        }
+      ],
+      "components": [
+        "MainSectionComponent"
+      ]
+    },
+    {
+      "id": "directorySearchP0",
+      "name": "Admin opens Directory and executes Search",
+      "actorPersonas": [
+        "primary"
+      ],
+      "targetEntity": "DirectorySearchP0Data",
+      "fromState": "initial",
+      "toState": "active",
+      "routes": [
+        "/web/index.php/directory/viewDirectory"
+      ],
+      "apiEndpoints": [
+        {
+          "method": "GET",
+          "pathPattern": "/"
+        },
+        {
+          "method": "GET",
+          "pathPattern": "/web/index.php/auth/login"
+        },
+        {
+          "method": "GET",
+          "pathPattern": "/web/index.php/dashboard/index"
+        },
+        {
+          "method": "GET",
+          "pathPattern": "/web/index.php/directory/viewDirectory"
+        },
+        {
+          "method": "GET",
+          "pathPattern": "/web/index.php/core/i18n/messages"
+        },
+        {
+          "method": "GET",
+          "pathPattern": "/web/index.php/pim/viewPhoto/empNumber/7"
+        },
+        {
+          "method": "GET",
+          "pathPattern": "/web/index.php/api/v2/directory/employees"
+        },
+        {
+          "method": "GET",
+          "pathPattern": "/web/index.php/pim/viewPhoto/empNumber/104"
+        },
+        {
+          "method": "GET",
+          "pathPattern": "/web/index.php/pim/viewPhoto/empNumber/128"
+        },
+        {
+          "method": "GET",
+          "pathPattern": "/web/index.php/pim/viewPhoto/empNumber/86"
+        },
+        {
+          "method": "GET",
+          "pathPattern": "/web/index.php/pim/viewPhoto/empNumber/136"
+        },
+        {
+          "method": "GET",
+          "pathPattern": "/web/index.php/pim/viewPhoto/empNumber/69"
+        },
+        {
+          "method": "GET",
+          "pathPattern": "/web/index.php/pim/viewPhoto/empNumber/95"
+        },
+        {
+          "method": "GET",
+          "pathPattern": "/web/index.php/pim/viewPhoto/empNumber/3"
+        },
+        {
+          "method": "GET",
+          "pathPattern": "/web/index.php/pim/viewPhoto/empNumber/167"
+        },
+        {
+          "method": "GET",
+          "pathPattern": "/web/index.php/pim/viewPhoto/empNumber/168"
+        },
+        {
+          "method": "GET",
+          "pathPattern": "/web/index.php/pim/viewPhoto/empNumber/170"
+        },
+        {
+          "method": "GET",
+          "pathPattern": "/web/index.php/pim/viewPhoto/empNumber/171"
+        },
+        {
+          "method": "GET",
+          "pathPattern": "/web/index.php/pim/viewPhoto/empNumber/174"
+        },
+        {
+          "method": "GET",
+          "pathPattern": "/web/index.php/pim/viewPhoto/empNumber/178"
+        },
+        {
+          "method": "GET",
+          "pathPattern": "/web/index.php/pim/viewPhoto/empNumber/183"
+        }
+      ],
+      "components": [
+        "ViewDirectorySectionComponent"
+      ]
+    },
+    {
+      "id": "leaveListP0",
+      "name": "Admin opens Leave List and navigates to My Leave",
+      "actorPersonas": [
+        "primary"
+      ],
+      "targetEntity": "LeaveListP0Data",
+      "fromState": "initial",
+      "toState": "active",
+      "routes": [
+        "/web/index.php/leave/viewLeaveModule",
+        "/web/index.php/leave/viewLeaveList"
+      ],
+      "apiEndpoints": [
+        {
+          "method": "GET",
+          "pathPattern": "/"
+        },
+        {
+          "method": "GET",
+          "pathPattern": "/web/index.php/auth/login"
+        },
+        {
+          "method": "GET",
+          "pathPattern": "/web/index.php/dashboard/index"
+        },
+        {
+          "method": "GET",
+          "pathPattern": "/web/index.php/core/i18n/messages"
+        },
+        {
+          "method": "GET",
+          "pathPattern": "/web/index.php/leave/viewLeaveModule"
+        },
+        {
+          "method": "GET",
+          "pathPattern": "/web/index.php/leave/viewLeaveList"
+        },
+        {
+          "method": "GET",
+          "pathPattern": "/web/index.php/pim/viewPhoto/empNumber/7"
+        },
+        {
+          "method": "GET",
+          "pathPattern": "/web/index.php/api/v2/dashboard/employees/time-at-work"
+        },
+        {
+          "method": "GET",
+          "pathPattern": "/web/index.php/api/v2/dashboard/employees/action-summary"
+        },
+        {
+          "method": "GET",
+          "pathPattern": "/web/index.php/api/v2/dashboard/shortcuts"
+        },
+        {
+          "method": "GET",
+          "pathPattern": "/web/index.php/api/v2/buzz/feed"
+        },
+        {
+          "method": "GET",
+          "pathPattern": "/web/index.php/api/v2/dashboard/employees/leaves"
+        },
+        {
+          "method": "GET",
+          "pathPattern": "/web/index.php/api/v2/dashboard/employees/subunit"
+        },
+        {
+          "method": "GET",
+          "pathPattern": "/web/index.php/api/v2/dashboard/employees/locations"
+        },
+        {
+          "method": "POST",
+          "pathPattern": "/web/index.php/events/push"
+        },
+        {
+          "method": "GET",
+          "pathPattern": "/web/index.php/api/v2/leave/employees/leave-requests"
+        },
+        {
+          "method": "GET",
+          "pathPattern": "/web/index.php/api/v2/leave/leave-periods"
+        },
+        {
+          "method": "GET",
+          "pathPattern": "/web/index.php/api/v2/leave/workweek"
+        },
+        {
+          "method": "GET",
+          "pathPattern": "/web/index.php/api/v2/leave/leave-types"
+        },
+        {
+          "method": "GET",
+          "pathPattern": "/web/index.php/api/v2/leave/holidays"
+        },
+        {
+          "method": "GET",
+          "pathPattern": "/web/index.php/leave/viewMyLeaveList"
+        },
+        {
+          "method": "GET",
+          "pathPattern": "/web/index.php/api/v2/leave/leave-requests"
+        },
+        {
+          "method": "GET",
+          "pathPattern": "/web/index.php/api/v2/leave/leave-types/eligible"
+        }
+      ],
+      "components": [
+        "ViewLeaveListSectionComponent"
+      ]
+    },
+    {
+      "id": "orangehrmLoginInvalid",
+      "name": "Invalid password shows Invalid credentials error banner",
+      "actorPersonas": [
+        "invalid"
+      ],
+      "targetEntity": "OrangehrmLoginP0Data",
+      "fromState": "initial",
+      "toState": "active",
+      "routes": [
+        "/web/index.php/auth/login"
+      ],
+      "apiEndpoints": [
+        {
+          "method": "GET",
+          "pathPattern": "/web/index.php/auth/login"
+        },
+        {
+          "method": "GET",
+          "pathPattern": "/web/index.php/core/i18n/messages"
+        },
+        {
+          "method": "POST",
+          "pathPattern": "/web/index.php/auth/validate"
+        },
+        {
+          "method": "GET",
+          "pathPattern": "/web/index.php/dashboard/index"
+        },
+        {
+          "method": "GET",
+          "pathPattern": "/web/index.php/pim/viewPhoto/empNumber/7"
+        },
+        {
+          "method": "GET",
+          "pathPattern": "/web/index.php/api/v2/dashboard/employees/time-at-work"
+        },
+        {
+          "method": "GET",
+          "pathPattern": "/web/index.php/api/v2/dashboard/employees/action-summary"
+        },
+        {
+          "method": "GET",
+          "pathPattern": "/web/index.php/api/v2/dashboard/shortcuts"
+        },
+        {
+          "method": "GET",
+          "pathPattern": "/web/index.php/api/v2/buzz/feed"
+        },
+        {
+          "method": "GET",
+          "pathPattern": "/web/index.php/api/v2/dashboard/employees/leaves"
+        },
+        {
+          "method": "GET",
+          "pathPattern": "/web/index.php/api/v2/dashboard/employees/subunit"
+        },
+        {
+          "method": "GET",
+          "pathPattern": "/web/index.php/api/v2/dashboard/employees/locations"
+        },
+        {
+          "method": "POST",
+          "pathPattern": "/web/index.php/events/push"
+        }
+      ],
+      "components": [
+        "LoginSectionComponent"
+      ]
+    },
+    {
+      "id": "orangehrmLoginP0",
+      "name": "Admin user logs in and reaches Dashboard",
+      "actorPersonas": [
+        "primary"
+      ],
+      "targetEntity": "OrangehrmLoginP0Data",
+      "fromState": "initial",
+      "toState": "active",
+      "routes": [
+        "/web/index.php/auth/login"
+      ],
+      "apiEndpoints": [
+        {
+          "method": "GET",
+          "pathPattern": "/web/index.php/auth/login"
+        },
+        {
+          "method": "GET",
+          "pathPattern": "/web/index.php/core/i18n/messages"
+        },
+        {
+          "method": "POST",
+          "pathPattern": "/web/index.php/auth/validate"
+        },
+        {
+          "method": "GET",
+          "pathPattern": "/web/index.php/dashboard/index"
+        },
+        {
+          "method": "GET",
+          "pathPattern": "/web/index.php/pim/viewPhoto/empNumber/7"
+        },
+        {
+          "method": "GET",
+          "pathPattern": "/web/index.php/api/v2/dashboard/employees/time-at-work"
+        },
+        {
+          "method": "GET",
+          "pathPattern": "/web/index.php/api/v2/dashboard/employees/action-summary"
+        },
+        {
+          "method": "GET",
+          "pathPattern": "/web/index.php/api/v2/dashboard/shortcuts"
+        },
+        {
+          "method": "GET",
+          "pathPattern": "/web/index.php/api/v2/buzz/feed"
+        },
+        {
+          "method": "GET",
+          "pathPattern": "/web/index.php/api/v2/dashboard/employees/leaves"
+        },
+        {
+          "method": "GET",
+          "pathPattern": "/web/index.php/api/v2/dashboard/employees/subunit"
+        },
+        {
+          "method": "GET",
+          "pathPattern": "/web/index.php/api/v2/dashboard/employees/locations"
+        },
+        {
+          "method": "POST",
+          "pathPattern": "/web/index.php/events/push"
+        }
+      ],
+      "components": [
+        "LoginSectionComponent"
+      ]
+    },
+    {
+      "id": "pimEmployeesP0",
+      "name": "Admin opens PIM Employee List and navigates to Add Employee",
+      "actorPersonas": [
+        "primary"
+      ],
+      "targetEntity": "PimEmployeesP0Data",
+      "fromState": "initial",
+      "toState": "active",
+      "routes": [
+        "/web/index.php/pim/viewPimModule",
+        "/web/index.php/pim/viewEmployeeList"
+      ],
+      "apiEndpoints": [
+        {
+          "method": "GET",
+          "pathPattern": "/"
+        },
+        {
+          "method": "GET",
+          "pathPattern": "/web/index.php/auth/login"
+        },
+        {
+          "method": "GET",
+          "pathPattern": "/web/index.php/dashboard/index"
+        },
+        {
+          "method": "GET",
+          "pathPattern": "/web/index.php/core/i18n/messages"
+        },
+        {
+          "method": "GET",
+          "pathPattern": "/web/index.php/pim/viewPimModule"
+        },
+        {
+          "method": "GET",
+          "pathPattern": "/web/index.php/pim/viewEmployeeList"
+        },
+        {
+          "method": "GET",
+          "pathPattern": "/web/index.php/pim/viewPhoto/empNumber/7"
+        },
+        {
+          "method": "GET",
+          "pathPattern": "/web/index.php/api/v2/dashboard/employees/time-at-work"
+        },
+        {
+          "method": "GET",
+          "pathPattern": "/web/index.php/api/v2/dashboard/employees/action-summary"
+        },
+        {
+          "method": "GET",
+          "pathPattern": "/web/index.php/api/v2/dashboard/shortcuts"
+        },
+        {
+          "method": "GET",
+          "pathPattern": "/web/index.php/api/v2/buzz/feed"
+        },
+        {
+          "method": "GET",
+          "pathPattern": "/web/index.php/api/v2/dashboard/employees/leaves"
+        },
+        {
+          "method": "GET",
+          "pathPattern": "/web/index.php/api/v2/dashboard/employees/subunit"
+        },
+        {
+          "method": "GET",
+          "pathPattern": "/web/index.php/api/v2/dashboard/employees/locations"
+        },
+        {
+          "method": "POST",
+          "pathPattern": "/web/index.php/events/push"
+        },
+        {
+          "method": "GET",
+          "pathPattern": "/web/index.php/api/v2/pim/employees"
+        },
+        {
+          "method": "GET",
+          "pathPattern": "/web/index.php/api/v2/admin/employment-statuses"
+        },
+        {
+          "method": "GET",
+          "pathPattern": "/web/index.php/api/v2/admin/job-titles"
+        },
+        {
+          "method": "GET",
+          "pathPattern": "/web/index.php/api/v2/admin/subunits"
+        },
+        {
+          "method": "GET",
+          "pathPattern": "/web/index.php/buzz/viewBuzz"
+        },
+        {
+          "method": "GET",
+          "pathPattern": "/web/index.php/api/v2/buzz/anniversaries"
+        }
+      ],
+      "components": [
+        "ViewEmployeeListSectionComponent"
+      ]
+    },
+    {
+      "id": "recruitmentCandidatesP0",
+      "name": "Admin opens Recruitment Candidates and navigates to Vacancies",
+      "actorPersonas": [
+        "primary"
+      ],
+      "targetEntity": "RecruitmentCandidatesP0Data",
+      "fromState": "initial",
+      "toState": "active",
+      "routes": [
+        "/web/index.php/recruitment/viewRecruitmentModule",
+        "/web/index.php/recruitment/viewCandidates"
+      ],
+      "apiEndpoints": [
+        {
+          "method": "GET",
+          "pathPattern": "/"
+        },
+        {
+          "method": "GET",
+          "pathPattern": "/web/index.php/auth/login"
+        },
+        {
+          "method": "GET",
+          "pathPattern": "/web/index.php/dashboard/index"
+        },
+        {
+          "method": "GET",
+          "pathPattern": "/web/index.php/core/i18n/messages"
+        },
+        {
+          "method": "GET",
+          "pathPattern": "/web/index.php/recruitment/viewRecruitmentModule"
+        },
+        {
+          "method": "GET",
+          "pathPattern": "/web/index.php/recruitment/viewCandidates"
+        },
+        {
+          "method": "GET",
+          "pathPattern": "/web/index.php/pim/viewPhoto/empNumber/7"
+        },
+        {
+          "method": "GET",
+          "pathPattern": "/web/index.php/api/v2/dashboard/employees/time-at-work"
+        },
+        {
+          "method": "GET",
+          "pathPattern": "/web/index.php/api/v2/dashboard/employees/action-summary"
+        },
+        {
+          "method": "GET",
+          "pathPattern": "/web/index.php/api/v2/dashboard/shortcuts"
+        },
+        {
+          "method": "GET",
+          "pathPattern": "/web/index.php/api/v2/buzz/feed"
+        },
+        {
+          "method": "GET",
+          "pathPattern": "/web/index.php/api/v2/dashboard/employees/leaves"
+        },
+        {
+          "method": "GET",
+          "pathPattern": "/web/index.php/api/v2/dashboard/employees/subunit"
+        },
+        {
+          "method": "GET",
+          "pathPattern": "/web/index.php/api/v2/dashboard/employees/locations"
+        },
+        {
+          "method": "POST",
+          "pathPattern": "/web/index.php/events/push"
+        },
+        {
+          "method": "GET",
+          "pathPattern": "/web/index.php/api/v2/recruitment/candidates"
+        },
+        {
+          "method": "GET",
+          "pathPattern": "/web/index.php/api/v2/admin/job-titles"
+        },
+        {
+          "method": "GET",
+          "pathPattern": "/web/index.php/api/v2/recruitment/vacancies"
+        },
+        {
+          "method": "GET",
+          "pathPattern": "/web/index.php/api/v2/recruitment/hiring-managers"
+        },
+        {
+          "method": "GET",
+          "pathPattern": "/web/index.php/api/v2/recruitment/candidates/statuses"
+        },
+        {
+          "method": "GET",
+          "pathPattern": "/web/index.php/api/v2/leave/workweek"
+        },
+        {
+          "method": "GET",
+          "pathPattern": "/web/index.php/api/v2/leave/holidays"
+        },
+        {
+          "method": "GET",
+          "pathPattern": "/web/index.php/recruitment/viewJobVacancy"
+        }
+      ],
+      "components": [
+        "ViewCandidatesSectionComponent"
+      ]
+    }
+  ],
+  "invariants": [
+    {
+      "id": "inv-admin-users-p0",
+      "description": "Verify System Users satisfies toBeVisible",
+      "severity": "p0",
+      "entity": "User",
+      "action": "adminUsersP0",
+      "personas": [
+        "primary"
+      ],
+      "enforcedBy": {
+        "routes": [
+          "/web/index.php/admin/viewAdminModule",
+          "/web/index.php/admin/viewSystemUsers"
+        ],
+        "components": [
+          "ViewSystemUsersSectionComponent"
+        ]
+      }
+    },
+    {
+      "id": "inv-dashboard-widgets-p0",
+      "description": "Verify Dashboard satisfies toBeVisible",
+      "severity": "p0",
+      "entity": "DashboardWidgetsP0Data",
+      "action": "dashboardWidgetsP0",
+      "personas": [
+        "primary"
+      ],
+      "enforcedBy": {
+        "routes": [
+          "/web/index.php/dashboard/index"
+        ],
+        "components": [
+          "MainSectionComponent"
+        ]
+      }
+    },
+    {
+      "id": "inv-directory-search-p0",
+      "description": "Verify Directory satisfies toBeVisible",
+      "severity": "p0",
+      "entity": "DirectorySearchP0Data",
+      "action": "directorySearchP0",
+      "personas": [
+        "primary"
+      ],
+      "enforcedBy": {
+        "routes": [
+          "/web/index.php/directory/viewDirectory"
+        ],
+        "components": [
+          "ViewDirectorySectionComponent"
+        ]
+      }
+    },
+    {
+      "id": "inv-leave-list-p0",
+      "description": "Verify Leave List satisfies toBeVisible",
+      "severity": "p0",
+      "entity": "LeaveListP0Data",
+      "action": "leaveListP0",
+      "personas": [
+        "primary"
+      ],
+      "enforcedBy": {
+        "routes": [
+          "/web/index.php/leave/viewLeaveModule",
+          "/web/index.php/leave/viewLeaveList"
+        ],
+        "components": [
+          "ViewLeaveListSectionComponent"
+        ]
+      }
+    },
+    {
+      "id": "inv-orangehrm-login-invalid",
+      "description": "Verify navigation to /web/index.php/dashboard/index",
+      "severity": "p1",
+      "entity": "OrangehrmLoginP0Data",
+      "action": "orangehrmLoginInvalid",
+      "personas": [
+        "invalid"
+      ],
+      "enforcedBy": {
+        "routes": [
+          "/web/index.php/auth/login"
+        ],
+        "components": [
+          "LoginSectionComponent"
+        ]
+      }
+    },
+    {
+      "id": "inv-orangehrm-login-p0",
+      "description": "Verify navigation to /web/index.php/dashboard/index",
+      "severity": "p0",
+      "entity": "OrangehrmLoginP0Data",
+      "action": "orangehrmLoginP0",
+      "personas": [
+        "primary"
+      ],
+      "enforcedBy": {
+        "routes": [
+          "/web/index.php/auth/login"
+        ],
+        "components": [
+          "LoginSectionComponent"
+        ]
+      }
+    },
+    {
+      "id": "inv-pim-employees-p0",
+      "description": "Verify Employee Information satisfies toBeVisible",
+      "severity": "p0",
+      "entity": "PimEmployeesP0Data",
+      "action": "pimEmployeesP0",
+      "personas": [
+        "primary"
+      ],
+      "enforcedBy": {
+        "routes": [
+          "/web/index.php/pim/viewPimModule",
+          "/web/index.php/pim/viewEmployeeList"
+        ],
+        "components": [
+          "ViewEmployeeListSectionComponent"
+        ]
+      }
+    },
+    {
+      "id": "inv-recruitment-candidates-p0",
+      "description": "Verify Candidates satisfies toBeVisible",
+      "severity": "p0",
+      "entity": "RecruitmentCandidatesP0Data",
+      "action": "recruitmentCandidatesP0",
+      "personas": [
+        "primary"
+      ],
+      "enforcedBy": {
+        "routes": [
+          "/web/index.php/recruitment/viewRecruitmentModule",
+          "/web/index.php/recruitment/viewCandidates"
+        ],
+        "components": [
+          "ViewCandidatesSectionComponent"
+        ]
+      }
+    }
+  ]
+}

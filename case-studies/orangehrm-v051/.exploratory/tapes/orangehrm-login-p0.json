@@ -1,0 +1,165 @@
+{
+  "schemaVersion": "1.0.0",
+  "scenarioId": "orangehrm-login-p0",
+  "title": "Admin user logs in and reaches Dashboard",
+  "charter": "happy-path-baseline",
+  "baseUrl": "https://opensource-demo.orangehrmlive.com",
+  "recordedAt": "2026-11-29T09:19:00.676Z",
+  "tags": [
+    "@p0",
+    "@smoke"
+  ],
+  "persona": {
+    "role": "primary",
+    "dataBuilderRef": "OrangehrmLoginP0DataBuilder.standard()"
+  },
+  "preconditions": [
+    "Seeded prerequisite state ready via cortex explore"
+  ],
+  "semanticSteps": [
+    {
+      "stepIndex": 1,
+      "intent": "Navigate to /web/index.php/auth/login",
+      "businessStep": "Authenticate as Admin user",
+      "pageRoute": "/web/index.php/auth/login",
+      "componentCandidate": "LoginSectionComponent",
+      "action": "goto",
+      "locatorContract": {
+        "strategy": "url",
+        "value": "/web/index.php/auth/login"
+      },
+      "actor": "primary"
+    },
+    {
+      "stepIndex": 2,
+      "intent": "fill Username",
+      "businessStep": "Authenticate as Admin user",
+      "pageRoute": "/web/index.php/auth/login",
+      "componentCandidate": "LoginSectionComponent",
+      "action": "fill",
+      "locatorContract": {
+        "strategy": "getByRole",
+        "role": "textbox",
+        "value": "Username"
+      },
+      "inputDataRef": "OrangehrmLoginP0DataBuilder.standard().username",
+      "actor": "primary"
+    },
+    {
+      "stepIndex": 3,
+      "intent": "fill Password",
+      "businessStep": "Authenticate as Admin user",
+      "pageRoute": "/web/index.php/auth/login",
+      "componentCandidate": "LoginSectionComponent",
+      "action": "fill",
+      "locatorContract": {
+        "strategy": "getByRole",
+        "role": "textbox",
+        "value": "Password"
+      },
+      "inputDataRef": "OrangehrmLoginP0DataBuilder.standard().password",
+      "actor": "primary"
+    },
+    {
+      "stepIndex": 4,
+      "intent": "click Login",
+      "businessStep": "Authenticate as Admin user",
+      "pageRoute": "/web/index.php/auth/login",
+      "componentCandidate": "LoginSectionComponent",
+      "action": "click",
+      "locatorContract": {
+        "strategy": "getByRole",
+        "role": "button",
+        "value": "Login"
+      },
+      "actor": "primary"
+    }
+  ],
+  "networkContracts": [
+    {
+      "method": "GET",
+      "urlPattern": "/web/index.php/auth/login",
+      "expectedStatus": 200
+    },
+    {
+      "method": "GET",
+      "urlPattern": "/web/index.php/core/i18n/messages",
+      "expectedStatus": 200
+    },
+    {
+      "method": "POST",
+      "urlPattern": "/web/index.php/auth/validate",
+      "expectedStatus": 302
+    },
+    {
+      "method": "GET",
+      "urlPattern": "/web/index.php/dashboard/index",
+      "expectedStatus": 200
+    },
+    {
+      "method": "GET",
+      "urlPattern": "/web/index.php/pim/viewPhoto/empNumber/7",
+      "expectedStatus": 200
+    },
+    {
+      "method": "GET",
+      "urlPattern": "/web/index.php/api/v2/dashboard/employees/time-at-work",
+      "expectedStatus": 200
+    },
+    {
+      "method": "GET",
+      "urlPattern": "/web/index.php/api/v2/dashboard/employees/action-summary",
+      "expectedStatus": 200
+    },
+    {
+      "method": "GET",
+      "urlPattern": "/web/index.php/api/v2/dashboard/shortcuts",
+      "expectedStatus": 200
+    },
+    {
+      "method": "GET",
+      "urlPattern": "/web/index.php/api/v2/buzz/feed",
+      "expectedStatus": 200
+    },
+    {
+      "method": "GET",
+      "urlPattern": "/web/index.php/api/v2/dashboard/employees/leaves",
+      "expectedStatus": 200
+    },
+    {
+      "method": "GET",
+      "urlPattern": "/web/index.php/api/v2/dashboard/employees/subunit",
+      "expectedStatus": 200
+    },
+    {
+      "method": "GET",
+      "urlPattern": "/web/index.php/api/v2/dashboard/employees/locations",
+      "expectedStatus": 200
+    },
+    {
+      "method": "POST",
+      "urlPattern": "/web/index.php/events/push",
+      "expectedStatus": 200
+    }
+  ],
+  "expectedStates": [
+    {
+      "description": "Verify navigation to /web/index.php/dashboard/index",
+      "businessStep": "Authenticate as Admin user",
+      "targetComponent": "LoginSectionComponent",
+      "targetProperty": "root",
+      "assertionType": "toHaveURL",
+      "expectedValueRef": "/web/index.php/dashboard/index",
+      "actor": "primary"
+    },
+    {
+      "description": "Verify page displays expected text",
+      "businessStep": "Authenticate as Admin user",
+      "targetComponent": "LoginSectionComponent",
+      "targetProperty": "root",
+      "assertionType": "toContainText",
+      "expectedValueRef": "OrangehrmLoginP0DataBuilder.standard().expectedMessage",
+      "actor": "primary"
+    }
+  ]
+}

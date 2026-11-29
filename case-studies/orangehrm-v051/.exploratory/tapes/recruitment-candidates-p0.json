@@ -1,0 +1,205 @@
+{
+  "schemaVersion": "1.0.0",
+  "scenarioId": "recruitment-candidates-p0",
+  "title": "Admin opens Recruitment Candidates and navigates to Vacancies",
+  "charter": "happy-path-baseline",
+  "baseUrl": "https://opensource-demo.orangehrmlive.com",
+  "recordedAt": "2026-11-29T09:51:39.702Z",
+  "tags": [
+    "@p0",
+    "@smoke"
+  ],
+  "persona": {
+    "role": "primary",
+    "dataBuilderRef": "RecruitmentCandidatesP0DataBuilder.standard()"
+  },
+  "preconditions": [
+    "Seeded prerequisite state ready via cortex explore"
+  ],
+  "resumesFrom": {
+    "scenarioId": "admin-dashboard",
+    "handoffStrategy": "checkpoint-state",
+    "checkpointPath": ".exploratory/checkpoints/admin-dashboard.json"
+  },
+  "semanticSteps": [
+    {
+      "stepIndex": 1,
+      "intent": "Navigate to /web/index.php/recruitment/viewRecruitmentModule",
+      "businessStep": "Verify Candidates list and open Vacancies",
+      "pageRoute": "/web/index.php/recruitment/viewRecruitmentModule",
+      "componentCandidate": "ViewCandidatesSectionComponent",
+      "action": "goto",
+      "locatorContract": {
+        "strategy": "url",
+        "value": "/web/index.php/recruitment/viewRecruitmentModule"
+      },
+      "actor": "primary"
+    },
+    {
+      "stepIndex": 2,
+      "intent": "click Vacancies",
+      "businessStep": "Verify Candidates list and open Vacancies",
+      "pageRoute": "/web/index.php/recruitment/viewCandidates",
+      "componentCandidate": "ViewCandidatesSectionComponent",
+      "action": "click",
+      "locatorContract": {
+        "strategy": "getByRole",
+        "role": "link",
+        "value": "Vacancies"
+      },
+      "actor": "primary"
+    }
+  ],
+  "networkContracts": [
+    {
+      "method": "GET",
+      "urlPattern": "/",
+      "expectedStatus": 302
+    },
+    {
+      "method": "GET",
+      "urlPattern": "/web/index.php/auth/login",
+      "expectedStatus": 302
+    },
+    {
+      "method": "GET",
+      "urlPattern": "/web/index.php/dashboard/index",
+      "expectedStatus": 200
+    },
+    {
+      "method": "GET",
+      "urlPattern": "/web/index.php/core/i18n/messages",
+      "expectedStatus": 304
+    },
+    {
+      "method": "GET",
+      "urlPattern": "/web/index.php/recruitment/viewRecruitmentModule",
+      "expectedStatus": 302
+    },
+    {
+      "method": "GET",
+      "urlPattern": "/web/index.php/recruitment/viewCandidates",
+      "expectedStatus": 200
+    },
+    {
+      "method": "GET",
+      "urlPattern": "/web/index.php/pim/viewPhoto/empNumber/7",
+      "expectedStatus": 200
+    },
+    {
+      "method": "GET",
+      "urlPattern": "/web/index.php/api/v2/dashboard/employees/time-at-work",
+      "expectedStatus": 200
+    },
+    {
+      "method": "GET",
+      "urlPattern": "/web/index.php/api/v2/dashboard/employees/action-summary",
+      "expectedStatus": 200
+    },
+    {
+      "method": "GET",
+      "urlPattern": "/web/index.php/api/v2/dashboard/shortcuts",
+      "expectedStatus": 200
+    },
+    {
+      "method": "GET",
+      "urlPattern": "/web/index.php/api/v2/buzz/feed",
+      "expectedStatus": 200
+    },
+    {
+      "method": "GET",
+      "urlPattern": "/web/index.php/api/v2/dashboard/employees/leaves",
+      "expectedStatus": 200
+    },
+    {
+      "method": "GET",
+      "urlPattern": "/web/index.php/api/v2/dashboard/employees/subunit",
+      "expectedStatus": 200
+    },
+    {
+      "method": "GET",
+      "urlPattern": "/web/index.php/api/v2/dashboard/employees/locations",
+      "expectedStatus": 200
+    },
+    {
+      "method": "POST",
+      "urlPattern": "/web/index.php/events/push",
+      "expectedStatus": 200
+    },
+    {
+      "method": "GET",
+      "urlPattern": "/web/index.php/api/v2/recruitment/candidates",
+      "expectedStatus": 200
+    },
+    {
+      "method": "GET",
+      "urlPattern": "/web/index.php/api/v2/admin/job-titles",
+      "expectedStatus": 200
+    },
+    {
+      "method": "GET",
+      "urlPattern": "/web/index.php/api/v2/recruitment/vacancies",
+      "expectedStatus": 200
+    },
+    {
+      "method": "GET",
+      "urlPattern": "/web/index.php/api/v2/recruitment/hiring-managers",
+      "expectedStatus": 200
+    },
+    {
+      "method": "GET",
+      "urlPattern": "/web/index.php/api/v2/recruitment/candidates/statuses",
+      "expectedStatus": 200
+    },
+    {
+      "method": "GET",
+      "urlPattern": "/web/index.php/api/v2/leave/workweek",
+      "expectedStatus": 200
+    },
+    {
+      "method": "GET",
+      "urlPattern": "/web/index.php/api/v2/leave/holidays",
+      "expectedStatus": 200
+    },
+    {
+      "method": "GET",
+      "urlPattern": "/web/index.php/recruitment/viewJobVacancy",
+      "expectedStatus": 200
+    }
+  ],
+  "expectedStates": [
+    {
+      "description": "Verify Candidates satisfies toBeVisible",
+      "businessStep": "Verify Candidates list and open Vacancies",
+      "targetComponent": "ViewCandidatesSectionComponent",
+      "targetProperty": "candidatesHeading",
+      "assertionType": "toBeVisible",
+      "expectedValueRef": "true",
+      "afterStepIndex": 1,
+      "locatorContract": {
+        "strategy": "getByRole",
+        "role": "heading",
+        "value": "Candidates"
+      },
+      "actor": "primary"
+    },
+    {
+      "description": "Verify navigation to /web/index.php/recruitment/viewJobVacancy",
+      "businessStep": "Verify Candidates list and open Vacancies",
+      "targetComponent": "ViewCandidatesSectionComponent",
+      "targetProperty": "root",
+      "assertionType": "toHaveURL",
+      "expectedValueRef": "/web/index.php/recruitment/viewJobVacancy",
+      "actor": "primary"
+    },
+    {
+      "description": "Verify page displays expected text",
+      "businessStep": "Verify Candidates list and open Vacancies",
+      "targetComponent": "ViewCandidatesSectionComponent",
+      "targetProperty": "root",
+      "assertionType": "toContainText",
+      "expectedValueRef": "RecruitmentCandidatesP0DataBuilder.standard().expectedMessage",
+      "actor": "primary"
+    }
+  ]
+}

@@ -1,0 +1,195 @@
+{
+  "schemaVersion": "1.0.0",
+  "scenarioId": "pim-employees-p0",
+  "title": "Admin opens PIM Employee List and navigates to Add Employee",
+  "charter": "happy-path-baseline",
+  "baseUrl": "https://opensource-demo.orangehrmlive.com",
+  "recordedAt": "2026-11-29T09:30:18.409Z",
+  "tags": [
+    "@p0",
+    "@smoke"
+  ],
+  "persona": {
+    "role": "primary",
+    "dataBuilderRef": "PimEmployeesP0DataBuilder.standard()"
+  },
+  "preconditions": [
+    "Seeded prerequisite state ready via cortex explore"
+  ],
+  "resumesFrom": {
+    "scenarioId": "admin-dashboard",
+    "handoffStrategy": "checkpoint-state",
+    "checkpointPath": ".exploratory/checkpoints/admin-dashboard.json"
+  },
+  "semanticSteps": [
+    {
+      "stepIndex": 1,
+      "intent": "Navigate to /web/index.php/pim/viewPimModule",
+      "businessStep": "Navigate from PIM Employee List to Add Employee form",
+      "pageRoute": "/web/index.php/pim/viewPimModule",
+      "componentCandidate": "ViewEmployeeListSectionComponent",
+      "action": "goto",
+      "locatorContract": {
+        "strategy": "url",
+        "value": "/web/index.php/pim/viewPimModule"
+      },
+      "actor": "primary"
+    },
+    {
+      "stepIndex": 2,
+      "intent": "click Buzz",
+      "businessStep": "Navigate from PIM Employee List to Add Employee form",
+      "pageRoute": "/web/index.php/pim/viewEmployeeList",
+      "componentCandidate": "ViewEmployeeListSectionComponent",
+      "action": "click",
+      "locatorContract": {
+        "strategy": "getByRole",
+        "role": "link",
+        "value": "Buzz"
+      },
+      "actor": "primary"
+    }
+  ],
+  "networkContracts": [
+    {
+      "method": "GET",
+      "urlPattern": "/",
+      "expectedStatus": 302
+    },
+    {
+      "method": "GET",
+      "urlPattern": "/web/index.php/auth/login",
+      "expectedStatus": 302
+    },
+    {
+      "method": "GET",
+      "urlPattern": "/web/index.php/dashboard/index",
+      "expectedStatus": 200
+    },
+    {
+      "method": "GET",
+      "urlPattern": "/web/index.php/core/i18n/messages",
+      "expectedStatus": 304
+    },
+    {
+      "method": "GET",
+      "urlPattern": "/web/index.php/pim/viewPimModule",
+      "expectedStatus": 302
+    },
+    {
+      "method": "GET",
+      "urlPattern": "/web/index.php/pim/viewEmployeeList",
+      "expectedStatus": 200
+    },
+    {
+      "method": "GET",
+      "urlPattern": "/web/index.php/pim/viewPhoto/empNumber/7",
+      "expectedStatus": 200
+    },
+    {
+      "method": "GET",
+      "urlPattern": "/web/index.php/api/v2/dashboard/employees/time-at-work",
+      "expectedStatus": 200
+    },
+    {
+      "method": "GET",
+      "urlPattern": "/web/index.php/api/v2/dashboard/employees/action-summary",
+      "expectedStatus": 200
+    },
+    {
+      "method": "GET",
+      "urlPattern": "/web/index.php/api/v2/dashboard/shortcuts",
+      "expectedStatus": 200
+    },
+    {
+      "method": "GET",
+      "urlPattern": "/web/index.php/api/v2/buzz/feed",
+      "expectedStatus": 200
+    },
+    {
+      "method": "GET",
+      "urlPattern": "/web/index.php/api/v2/dashboard/employees/leaves",
+      "expectedStatus": 200
+    },
+    {
+      "method": "GET",
+      "urlPattern": "/web/index.php/api/v2/dashboard/employees/subunit",
+      "expectedStatus": 200
+    },
+    {
+      "method": "GET",
+      "urlPattern": "/web/index.php/api/v2/dashboard/employees/locations",
+      "expectedStatus": 200
+    },
+    {
+      "method": "POST",
+      "urlPattern": "/web/index.php/events/push",
+      "expectedStatus": 200
+    },
+    {
+      "method": "GET",
+      "urlPattern": "/web/index.php/api/v2/pim/employees",
+      "expectedStatus": 200
+    },
+    {
+      "method": "GET",
+      "urlPattern": "/web/index.php/api/v2/admin/employment-statuses",
+      "expectedStatus": 200
+    },
+    {
+      "method": "GET",
+      "urlPattern": "/web/index.php/api/v2/admin/job-titles",
+      "expectedStatus": 200
+    },
+    {
+      "method": "GET",
+      "urlPattern": "/web/index.php/api/v2/admin/subunits",
+      "expectedStatus": 200
+    },
+    {
+      "method": "GET",
+      "urlPattern": "/web/index.php/buzz/viewBuzz",
+      "expectedStatus": 200
+    },
+    {
+      "method": "GET",
+      "urlPattern": "/web/index.php/api/v2/buzz/anniversaries",
+      "expectedStatus": 200
+    }
+  ],
+  "expectedStates": [
+    {
+      "description": "Verify Employee Information satisfies toBeVisible",
+      "businessStep": "Navigate from PIM Employee List to Add Employee form",
+      "targetComponent": "ViewEmployeeListSectionComponent",
+      "targetProperty": "employeeInformationHeading",
+      "assertionType": "toBeVisible",
+      "expectedValueRef": "true",
+      "afterStepIndex": 1,
+      "locatorContract": {
+        "strategy": "getByRole",
+        "role": "heading",
+        "value": "Employee Information"
+      },
+      "actor": "primary"
+    },
+    {
+      "description": "Verify navigation to /web/index.php/pim/addEmployee",
+      "businessStep": "Navigate from PIM Employee List to Add Employee form",
+      "targetComponent": "ViewEmployeeListSectionComponent",
+      "targetProperty": "root",
+      "assertionType": "toHaveURL",
+      "expectedValueRef": "/web/index.php/pim/addEmployee",
+      "actor": "primary"
+    },
+    {
+      "description": "Verify page displays expected text",
+      "businessStep": "Navigate from PIM Employee List to Add Employee form",
+      "targetComponent": "ViewEmployeeListSectionComponent",
+      "targetProperty": "root",
+      "assertionType": "toContainText",
+      "expectedValueRef": "PimEmployeesP0DataBuilder.standard().expectedMessage",
+      "actor": "primary"
+    }
+  ]
+}

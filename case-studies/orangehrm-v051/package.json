@@ -1,0 +1,60 @@
+{
+  "name": "orangehrm-v051-case-study",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "bin": {
+    "cortex": "./scripts/sync-skills.mjs",
+    "asqe": "./scripts/sync-skills.mjs",
+    "agentic-solid-qe": "./scripts/sync-skills.mjs"
+  },
+  "scripts": {
+    "test": "playwright test --project=chromium --pass-with-no-tests",
+    "test:p0": "playwright test --project=chromium --grep \"@p0\" --pass-with-no-tests",
+    "test:smoke": "playwright test --project=chromium --grep \"@smoke|@p0\" --pass-with-no-tests",
+    "test:regression": "playwright test --project=chromium --pass-with-no-tests",
+    "test:api": "playwright test --project=chromium --grep \"@api-contract\" --pass-with-no-tests",
+    "test:engine": "node --test scripts/self-test.mjs",
+    "test:headed": "playwright test --headed",
+    "test:ui": "playwright test --ui",
+    "test:explore": "PW_PAUSE_FOR_EXPLORE=1 EXPLORE_CDP_PORT=9222 playwright test --project=chromium --headed --timeout=0",
+    "explore": "node scripts/explore-session.mjs",
+    "report": "playwright show-report",
+    "typecheck": "tsc --noEmit",
+    "domain:graph": "node scripts/build-domain-graph.mjs",
+    "map": "node scripts/build-system-map.mjs",
+    "map:serve": "node scripts/build-system-map.mjs --serve",
+    "compile:tape": "node scripts/compile-tape.mjs",
+    "context": "node scripts/context-pack.mjs",
+    "tape": "node scripts/tape-cli.mjs",
+    "migrate:skill": "node scripts/migrate-skill.mjs",
+    "migrate:wave": "node scripts/migration-wave-factory.mjs",
+    "coverage:gaps": "node scripts/analyze-coverage.mjs",
+    "orchestrate": "node scripts/orchestrate.mjs",
+    "audit:solid": "node scripts/audit-solid.mjs",
+    "validate:tapes": "node scripts/validate-tapes.mjs",
+    "audit:security": "npm audit --audit-level=high",
+    "verify:fast": "node scripts/verify-fast.mjs --fast",
+    "verify": "node scripts/verify-fast.mjs",
+    "init:app": "node scripts/sync-skills.mjs init --reset",
+    "sync:skills": "node scripts/sync-skills.mjs",
+    "upgrade:skills": "node scripts/upgrade-framework.mjs",
+    "test:a11y": "playwright test --project=chromium --grep \"@a11y\" --pass-with-no-tests",
+    "test:perf": "playwright test --project=chromium --grep \"@perf\" --pass-with-no-tests",
+    "test:security": "playwright test --project=chromium --grep \"@security\" --pass-with-no-tests",
+    "test:nfr": "playwright test --project=chromium --grep \"@a11y|@perf|@security|@nfr\" --pass-with-no-tests"
+  },
+  "engines": {
+    "node": ">=20.12.0"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.64.1",
+    "@types/node": "22.20.5",
+    "agent-browser": "0.43.0",
+    "typescript": "5.9.3"
+  },
+  "overrides": {
+    "playwright": "1.64.1",
+    "playwright-core": "1.64.1"
+  }
+}

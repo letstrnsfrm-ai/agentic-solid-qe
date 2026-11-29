@@ -1,0 +1,192 @@
+{
+  "schemaVersion": "1.0.0",
+  "scenarioId": "directory-search-p0",
+  "title": "Admin opens Directory and executes Search",
+  "charter": "happy-path-baseline",
+  "baseUrl": "https://opensource-demo.orangehrmlive.com",
+  "recordedAt": "2026-11-29T10:46:57.268Z",
+  "tags": [
+    "@p0",
+    "@smoke"
+  ],
+  "persona": {
+    "role": "primary",
+    "dataBuilderRef": "DirectorySearchP0DataBuilder.standard()",
+    "storageStatePath": ".auth/standard.json"
+  },
+  "preconditions": [
+    "Seeded prerequisite state ready via cortex explore"
+  ],
+  "semanticSteps": [
+    {
+      "stepIndex": 1,
+      "intent": "Navigate to /web/index.php/directory/viewDirectory",
+      "businessStep": "Verify Directory filter and execute default Search",
+      "pageRoute": "/web/index.php/directory/viewDirectory",
+      "componentCandidate": "ViewDirectorySectionComponent",
+      "action": "goto",
+      "locatorContract": {
+        "strategy": "url",
+        "value": "/web/index.php/directory/viewDirectory"
+      },
+      "actor": "primary"
+    },
+    {
+      "stepIndex": 2,
+      "intent": "click Search",
+      "businessStep": "Verify Directory filter and execute default Search",
+      "pageRoute": "/web/index.php/directory/viewDirectory",
+      "componentCandidate": "ViewDirectorySectionComponent",
+      "action": "click",
+      "locatorContract": {
+        "strategy": "getByRole",
+        "role": "button",
+        "value": "Search"
+      },
+      "actor": "primary"
+    }
+  ],
+  "networkContracts": [
+    {
+      "method": "GET",
+      "urlPattern": "/",
+      "expectedStatus": 302
+    },
+    {
+      "method": "GET",
+      "urlPattern": "/web/index.php/auth/login",
+      "expectedStatus": 302
+    },
+    {
+      "method": "GET",
+      "urlPattern": "/web/index.php/dashboard/index",
+      "expectedStatus": 200
+    },
+    {
+      "method": "GET",
+      "urlPattern": "/web/index.php/directory/viewDirectory",
+      "expectedStatus": 200
+    },
+    {
+      "method": "GET",
+      "urlPattern": "/web/index.php/core/i18n/messages",
+      "expectedStatus": 304
+    },
+    {
+      "method": "GET",
+      "urlPattern": "/web/index.php/pim/viewPhoto/empNumber/7",
+      "expectedStatus": 200
+    },
+    {
+      "method": "GET",
+      "urlPattern": "/web/index.php/api/v2/directory/employees",
+      "expectedStatus": 200
+    },
+    {
+      "method": "GET",
+      "urlPattern": "/web/index.php/pim/viewPhoto/empNumber/104",
+      "expectedStatus": 200
+    },
+    {
+      "method": "GET",
+      "urlPattern": "/web/index.php/pim/viewPhoto/empNumber/128",
+      "expectedStatus": 200
+    },
+    {
+      "method": "GET",
+      "urlPattern": "/web/index.php/pim/viewPhoto/empNumber/86",
+      "expectedStatus": 200
+    },
+    {
+      "method": "GET",
+      "urlPattern": "/web/index.php/pim/viewPhoto/empNumber/136",
+      "expectedStatus": 200
+    },
+    {
+      "method": "GET",
+      "urlPattern": "/web/index.php/pim/viewPhoto/empNumber/69",
+      "expectedStatus": 200
+    },
+    {
+      "method": "GET",
+      "urlPattern": "/web/index.php/pim/viewPhoto/empNumber/95",
+      "expectedStatus": 200
+    },
+    {
+      "method": "GET",
+      "urlPattern": "/web/index.php/pim/viewPhoto/empNumber/3",
+      "expectedStatus": 200
+    },
+    {
+      "method": "GET",
+      "urlPattern": "/web/index.php/pim/viewPhoto/empNumber/167",
+      "expectedStatus": 200
+    },
+    {
+      "method": "GET",
+      "urlPattern": "/web/index.php/pim/viewPhoto/empNumber/168",
+      "expectedStatus": 200
+    },
+    {
+      "method": "GET",
+      "urlPattern": "/web/index.php/pim/viewPhoto/empNumber/170",
+      "expectedStatus": 200
+    },
+    {
+      "method": "GET",
+      "urlPattern": "/web/index.php/pim/viewPhoto/empNumber/171",
+      "expectedStatus": 200
+    },
+    {
+      "method": "GET",
+      "urlPattern": "/web/index.php/pim/viewPhoto/empNumber/174",
+      "expectedStatus": 200
+    },
+    {
+      "method": "GET",
+      "urlPattern": "/web/index.php/pim/viewPhoto/empNumber/178",
+      "expectedStatus": 200
+    },
+    {
+      "method": "GET",
+      "urlPattern": "/web/index.php/pim/viewPhoto/empNumber/183",
+      "expectedStatus": 200
+    }
+  ],
+  "expectedStates": [
+    {
+      "description": "Verify Directory satisfies toBeVisible",
+      "businessStep": "Verify Directory filter and execute default Search",
+      "targetComponent": "ViewDirectorySectionComponent",
+      "targetProperty": "directoryHeading",
+      "assertionType": "toBeVisible",
+      "expectedValueRef": "true",
+      "afterStepIndex": 1,
+      "locatorContract": {
+        "strategy": "getByRole",
+        "role": "heading",
+        "value": "Directory",
+        "nth": 1
+      },
+      "actor": "primary"
+    },
+    {
+      "description": "Verify navigation to /web/index.php/directory/viewDirectory",
+      "businessStep": "Verify Directory filter and execute default Search",
+      "targetComponent": "ViewDirectorySectionComponent",
+      "targetProperty": "root",
+      "assertionType": "toHaveURL",
+      "expectedValueRef": "/web/index.php/directory/viewDirectory",
+      "actor": "primary"
+    },
+    {
+      "description": "Verify page displays expected text",
+      "businessStep": "Verify Directory filter and execute default Search",
+      "targetComponent": "ViewDirectorySectionComponent",
+      "targetProperty": "root",
+      "assertionType": "toContainText",
+      "expectedValueRef": "DirectorySearchP0DataBuilder.standard().expectedMessage",
+      "actor": "primary"
+    }
+  ]
+}

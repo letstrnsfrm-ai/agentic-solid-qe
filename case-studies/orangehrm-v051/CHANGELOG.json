@@ -1,0 +1,409 @@
+{
+  "schemaVersion": "1.0.0",
+  "latestVersion": "0.51.1",
+  "releases": [
+    {
+      "version": "0.51.1",
+      "date": "2026-11-29",
+      "highlights": [
+        "fix: resolve 8 v0.51.0 shortcomings found during clean-room 100-test OrangeHRM case study (#85-#92) (#93)"
+      ],
+      "nextActions": [
+        "Run `npx cortex upgrade` to sync v0.51.1."
+      ]
+    },
+    {
+      "version": "0.51.0",
+      "date": "2026-11-28",
+      "highlights": [
+        "feat(case-study): OrangeHRM 100-test reference showcase with full DI fixtures, dynamic API seeder, NFR runtime guard, and filed defect reports (#83)",
+        "feat(cli): proxy-aware cortex explore (PLAYWRIGHT_PROXY & IGNORE_HTTPS_ERRORS), first-class npx cortex triage --scaffold-defect CLI, and UI-label array literal filter (#82)",
+        "feat(framework): pit-of-success passive NFR runtimeGuard, default NFR/API/Seeder init scaffolds, Defect Traceability (test.skip) & Fixture DI audit gates (#81)",
+        "fix(audit): scope audit:solid false positives and add reviewed suppression affordance (#80)",
+        "fix: resolve open v0.50.0 adopter, sync, and fixture-patcher issues (#76, #77, #78) (#79)"
+      ],
+      "nextActions": [
+        "Run `npx cortex upgrade` to sync v0.51.0."
+      ]
+    },
+    {
+      "version": "0.50.0",
+      "date": "2026-11-28",
+      "highlights": [
+        "feat(ontology): modular Operational QE Ontology compliant with #73 script ratchet (#74)",
+        "feat(governance): add sharded .agents/overrides/ store and framework scripts line-count ratchet (#73)",
+        "feat(factory): Zero-API-Key VPC Runner Daemon, Encrypted Auth Vault & --resume-gate (#72)",
+        "fix(auth): read Swag Labs demo password from login page when TEST_PASSWORD is unset",
+        "chore(permissions): restore executable mode on sync-skills.mjs and validate-tapes.mjs"
+      ],
+      "nextActions": [
+        "Run `npx cortex upgrade` to sync v0.50.0."
+      ]
+    },
+    {
+      "version": "0.49.0",
+      "date": "2026-11-24",
+      "highlights": [
+        "feat(map): dual-persona stakeholder business coverage view & full-lifecycle auto-refresh"
+      ],
+      "nextActions": [
+        "Run `npx cortex upgrade` to sync v0.49.0."
+      ]
+    },
+    {
+      "version": "0.48.18",
+      "date": "2026-11-24",
+      "highlights": [
+        "fix(security): fix broken $-anchor in live secret redaction regex, enforce in-memory POSIX/PAX tar symlink/hardlink & gzip-bomb limits, and pin DNS socket IPs against SSRF rebinding",
+        "fix(security): block --emit-seeder template-literal code injection, replace regex stripComments with lexical scanner against nested template-literal comment smuggling, and harden ReDoS/prototype-pollution guards",
+        "fix(security): enforce unconditional Secure cookie transport & scalar OIDC token scoping in AuthTokenBridge, isolate CI release write permissions, and add package.json files allowlist"
+      ],
+      "nextActions": [
+        "Run `npx cortex upgrade` to sync v0.48.18."
+      ]
+    },
+    {
+      "version": "0.48.17",
+      "date": "2026-11-23",
+      "highlights": [
+        "fix(verify): respect playwright.config.ts workers setting by default and only pass --workers when explicitly set via CLI or PW_WORKERS (#58)"
+      ],
+      "nextActions": [
+        "Run `npx cortex upgrade` to sync v0.48.17."
+      ]
+    },
+    {
+      "version": "0.48.16",
+      "date": "2026-11-23",
+      "highlights": [
+        "fix(audit-solid): allowlist standard XML/SOAP/W3C xmlns namespace URIs in DIP Hardcoded URL Ban (#53)",
+        "fix(self-test): guard framework-repo-only tests & fixtures so cortex verify --with-engine passes 0-fail in adopter repos (#54)",
+        "fix(cli): reject unknown cortex subcommands with closest-command suggestion instead of scaffolding typo directories (#55)",
+        "fix(explore): intercept --help/-h on any cortex explore <subcommand> and show valid --charter values for finish (#56)"
+      ],
+      "nextActions": [
+        "Run `npx cortex upgrade` to sync v0.48.16."
+      ]
+    },
+    {
+      "version": "0.48.15",
+      "date": "2026-11-23",
+      "highlights": [
+        "fix(migrate-skill): exclude built-in agent-browser core skill from migrate --discover legacy candidates (#50)",
+        "fix(compile-tape): register --emit-seeder in app.fixture.ts, resolve endpoint URL at compile time with tape.baseUrl fallback, and preserve --emit-seeder in dry-run NEXT hint (#51)"
+      ],
+      "nextActions": [
+        "Run `npx cortex upgrade` to sync v0.48.15."
+      ]
+    },
+    {
+      "version": "0.48.14",
+      "date": "2026-11-23",
+      "highlights": [
+        "fix(compile-tape): auto-emit initial page.open(), preserve chronological assertion ordering, disambiguate duplicate buttons via hints, compile assertion-only locatorContract, regex dynamic badge counts & CSS uppercase labels, emit test.use(storageState), and support --emit-seeder (#27, #32, #34, #37, #39)",
+        "fix(explore-session): auto-refresh stale refMap & add explore refresh, exempt numeric spinbutton fields from redaction, honor --scope & strip .html route extensions (#28, #34, #37)",
+        "fix(bootstrap/report/gaps): track framework version independently of adopter package.json 0.1.0, add SPA tab/radio/modal shard discovery, and count src/api/*.api.ts clients (#29, #41)",
+        "fix(tape-cli/migrate/verify-fast/upgrade): tape clone --set-data & charter default tags, exclude C# xUnit/Moq unit tests & make migrate --discover read-only, honor --with-engine with --fast/--skip-tests, and add HTTPS tarball/clone fallback for npm EALLOWGIT (#33, #43, #44, #45)"
+      ],
+      "nextActions": [
+        "Run `npx cortex upgrade` to sync v0.48.14."
+      ]
+    },
+    {
+      "version": "0.48.13",
+      "date": "2026-11-23",
+      "highlights": [
+        "fix(release): enforce --require-manifest-sync gate in release.yml so published tags always match package.json & CHANGELOG.json (#46)",
+        "fix(compile-tape): negative-auth tapes emit invalid password sentinel instead of valid TEST_PASSWORD (#35)",
+        "fix(autonomous-mode): --autonomous resume honors --target-specs override (#31)",
+        "fix(audit-solid): count tests/*.setup.ts and *.teardown.ts as builder/component references (#30)"
+      ],
+      "nextActions": [
+        "Run `npx cortex upgrade` to sync v0.48.13."
+      ]
+    },
+    {
+      "version": "0.48.12",
+      "date": "2026-11-23",
+      "highlights": [
+        "fix(compile-tape): negative-auth tapes emit invalid password sentinel instead of valid TEST_PASSWORD (#35)",
+        "fix(autonomous-mode): --autonomous resume honors --target-specs override (#31)",
+        "fix(audit-solid): count tests/*.setup.ts and *.teardown.ts as builder/component references (#30)"
+      ],
+      "nextActions": [
+        "Run `npx cortex upgrade` to sync v0.48.12."
+      ]
+    },
+    {
+      "version": "0.48.11",
+      "date": "2026-11-23",
+      "highlights": [
+        "Framework Hardening Batch #6 (40 Defects Fixed across 20 core engine scripts & `src/shared/`): Normalized manifest pruning & Windows drive/system root + dangling symlink guards in `sync-skills.mjs`; fixed nested squad hub derivation, semicolon-less `import` + `import type`, and opposite-quote credential bypasses in `audit-solid.mjs`; rejected directory specs and matched `Compiled from Session Tape:` in `context-pack.mjs`; blocked `storageStatePath` traversal/symlinks and substring squad/tape matches in `analyze-coverage.mjs`; added symlink/confinement guards, stale `totalShards` dedup, and parameterized routes in `build-domain-graph.mjs`; replaced frozen `ROOT`, filtered `NON_TEST_TAGS`, and added `--out=` & parameterized routes in `build-system-map.mjs`; merged `autoPropNames` across fixtures in `impact-graph.mjs`; blocked RFC 2765 IPv4-translated IPv6 (`::ffff:0:0:0/96`) & trailing-dot IPv4 SSRF bypasses across `report-cloud.mjs`, `explore-handshake.ts`, and `auth-token.bridge.ts`; made `explore-handshake.ts` paths dynamic, validated URL before `addCookies()`, and stripped `g`/`y` flags from `tokenKeyPattern`; fixed empty-options quarantine spin loop, exact shard slug matching, and `hiddenUncovered` in `autonomous-mode.mjs`; fixed static-gate `'checkin-interval'` pause, `--json` stdout cleanliness, and unquarantined `retry-failed` logging in `orchestrate.mjs`; added symlink confinement to `verify-fast.mjs`; hardened `computeTokenFootprint`, `capToTokens`, and anchored `summarizePlaywrightRun` counts in `cli-output.mjs`; fixed hyphenated prerelease & patch destination checks in `upgrade-framework.mjs`; blocked dangling symlinks, numeric REST component names, digit-starting identifiers, relative URL contract queries, and missing `portalBaseUrl` in `explore-session.mjs`; fixed digit-starting page stems, multi-route cross-origin `Page.open()`, colliding component locator disambiguation, `seedClientRef` fallback, arbitrary fixture `.extend`, and boundary auto-selection in `compile-tape.mjs`; prevented `toBeEnabled`/`toBeChecked` false `locator-drift` and balanced `frameLocator` chains in `heal-drift.mjs`; blocked sensitive `capturesVariable`, invalid `networkContracts`, and protocol-relative `toHaveURL` in `validate-tapes.mjs`; word-bounded `pin`/`otp` & balanced `return { ... }` scanning in `tape-cli.mjs`; excluded `driver.get()`/`map.get()`, deduplicated locators/params with generic/default stripping, and guarded empty model stems in `legacy-test-migrator.mjs`; isolated per-class brace bodies and `static`/`virtual`/`override`/`async` hooks in `dotnet-enterprise-analyzer.mjs`; guarded manifest writes and excluded `consolidated` from squad burn-down in `migration-wave-factory.mjs`; and enforced `assertNoSymlinkEscape` across `--discover`, domain shards, and registry writes in `migrate-skill.mjs`."
+      ],
+      "nextActions": [
+        "Run `npx cortex upgrade` to sync v0.48.11 Framework Hardening Batch #6."
+      ]
+    },
+    {
+      "version": "0.48.10",
+      "date": "2026-11-23",
+      "highlights": [
+        "Framework Hardening Batch #5 (40 Defects Fixed across 18 core engine scripts): Fixed `--squad` auth/API leakage & single-word shard false positives & non-object JSON tapes in `analyze-coverage.mjs`, `/` route wildcard matching / wildcard `waitForNetwork` / `defects/README.md` / `src/domains/` & `*.step.ts` inventory in `build-system-map.mjs`, `tests/` helper nodes / nested `.extend<...>` generics / fixture-to-fixture deps / string-safe brace parsing in `impact-graph.mjs`, Conventional Commits `BREAKING CHANGE:` footer / subdir-to-root rename deltas / `--json-meta` mkdir in `generate-release-notes.mjs`, UI-jargon `test.step` sanitization & cross-origin `open()` DIP compliance in `explore-session.mjs` & `compile-tape.mjs`, dangling symlink / atomic `patchTape` / `applyBuilderDataOverrides` / strict CLI flag parsing in `tape-cli.mjs`, ancestor symlink confinement / `rankAndSelectGateOption` object shards & `/` route / asymmetric quarantine basename / resume `maxRuntime` offset in `autonomous-mode.mjs`, OSC escape stripping / strict `capToTokens` / `summarizePlaywrightRun` counts & dedup in `cli-output.mjs`, leading-hyphen session flag injection / dangling symlink / `null` JSON & opaque origin in `export-auth-state.mjs`, `rolled-back-regression` check / `--heal-action apply` evidence preservation / `$&` & pipe sanitization / `--flag=value` in `orchestrate.mjs`, symlink guards / string-safe JSONC trailing commas / normalized `resolvedUrl` & `$&` replacers in `sync-skills.mjs`, multiline `import type` regex & TS-comment secret scanning in `audit-solid.mjs`, `--squad` path traversal & symlink containment in `context-pack.mjs`, SemVer 2.0.0 prerelease ordering in `upgrade-framework.mjs`, `realpathSync` ENOENT guards, missing `node:os` import & trailing bracket attrs in `explore-session.mjs`, bare `seedClientRef` / nested `jsonPath` / deduped fixture imports in `compile-tape.mjs`, `toBeVisible` locator-drift & regex locator balancing in `heal-drift.mjs`, undeclared `capturedVariable:` validation in `validate-tapes.mjs`, ancestor symlink & API fallback client alignment in `legacy-test-migrator.mjs`, stacked SpecFlow bindings in `dotnet-enterprise-analyzer.mjs`, skipped/flaky/basename status parsing in `migration-wave-factory.mjs`, and symlink confinement + component target in `migrate-skill.mjs`."
+      ],
+      "nextActions": [
+        "Run `npx cortex upgrade` to sync v0.48.10 Framework Hardening Batch #5."
+      ]
+    },
+    {
+      "version": "0.48.9",
+      "date": "2026-11-22",
+      "highlights": [
+        "Framework Hardening Batch #4 (40 Defects Fixed across `src/`, `playwright.config.ts`, `tsconfig.json`, and 15 core engine scripts): Fixed Base64-padded cookie drop in `AuthTokenBridge`, hex IPv4-mapped IPv6 / trailing-dot / `127.0.0.2` / `ff00::/8` / IPv4-compatible IPv6 SSRF bypasses across `auth-token.bridge.ts`, `explore-handshake.ts`, and `report-cloud.mjs`, dangling symlink guards in `src/shared/` and `compile-tape.mjs`, one-shot sentinel in `restoreCheckpoint()`, calendar rollover in `RelativeDateHelper.monthsAgo()`/`yearsAgo()`, `firefox`/`webkit` `dependencies: ['setup']` in `playwright.config.ts`, `seedShardsFromTapes()` null JSON/`$&`/newline/segment-boundary bugs, `orchestrate.mjs` `parsedBase` ReferenceError / `finalVerify.failedStage?.stage` & static-gate pause / Priority 6 `04-ci-pipeline` in `--loop`, `sync-skills.mjs` `--squad` Section 3 table insertion, `upgrade-framework.mjs` non-colliding `.pre-patch` backups & symlink-safe `isDirectExecution`, `audit-solid.mjs` `import type` allowance & `playwright.config.ts` security scan, `verify-fast.mjs` stderr+stdout error capture, `context-pack.mjs` `inspectSpec` path confinement & Windows `/shards/` matching, `explore-session.mjs` `--checkpoint` cookie restore & reload + scoped builder hydration, `compile-tape.mjs` standalone `capturedVariables` / unused builder import filtering (`TS6133`) / non-Seeder `seedClientRef` & bare class refs / `@steps`/`@seeders`/`@api` aliases / `upload` & `waitFor` actions, `heal-drift.mjs` `*.step.ts` scanning / `frameLocator` preservation / tape scoping preservation / `try/catch` rollback, `validate-tapes.mjs` null-tape CLI guard & `expectedStates`/`locatorContract` validation, and DotNet/Migration/Wave Factory fixes (v1/v2 manifest bridge, comment/verbatim-string `extractBraceBlock`, SpecFlow translation, `When*` consolidation guard, re-scan ledger status recomputation, `migrate-skill.mjs` `nextAction`, `ChangeMe123!` secret detection, directory skill ID + `CORE_SKILL_IDS` protection, `partial class` & generic `where` inheritance, and Gherkin `Examples:`/`Background:` isolation)."
+      ],
+      "nextActions": [
+        "Run `npx cortex upgrade` to sync v0.48.9 Framework Hardening Batch #4."
+      ]
+    },
+    {
+      "version": "0.48.8",
+      "date": "2026-11-22",
+      "highlights": [
+        "Framework Hardening Batch #3 (40 Defects Fixed across 17 core engine scripts): Fixed multi-attribute compact snapshot refs (`[level=3, ref=e10]`), auto-generated UI-jargon step titles, `ErrorBannerContract` missing `dismissErrorButton`/`this.errorBanner` init, multi-page/renamed component step routing, `formatCompactCompileReport` action names, in-place `requireEnv` helper injection, `toHaveCount`/`toMatchObject`/`toBeEnabled`/`toBeDisabled`/`toBeChecked` compilation & schema support, multi-actor `dataBuilderRef` & `--auth` loading, `validateTapeObject` null-element & `toHaveURL` secret-query guards, federated squad scans & escaped-quote/exact-class patching in `tape-cli.mjs`, string-preserving `stripComments()` in `audit-solid.mjs` & `impact-graph.mjs` (restoring URL/secret gates & `$schema` tsconfig parsing), `heal-drift.mjs` `consoleErrors`/HTTP-context `401`/`403`/`5xx`/balanced-parens/`--spec` artifact selection/CLI flags, `impact-graph.mjs` `mergedFrom` reverse-spec edges & `export` regex, `audit-solid.mjs` `RegExp.test()`/external-only unused module/case-insensitive secrets, `context-pack.mjs` `--route /` & tape path traversal, `analyze-coverage.mjs` `--squad` scoping, `orchestrate.mjs` v2 migration manifest/Priority 6 `--ci-init`/flaky retry/`finalVerify` double-run/`triage.specPath`/`--heal-action`/redirect URL resolution/`res.status ?? 1`, `autonomous-mode.mjs` namespace-agnostic quarantine & elapsed-time resume/numeric guards, `verify-fast.mjs` `--workers`, `cli-output.mjs` single-line `capToTokens`, `sync-skills.mjs` subcommand `--help` delegation, dangling-symlink write-escape guards across 7 scripts, `upgrade-framework.mjs` skill/prompt/command patch allowlist & Windows `npx.cmd`, `migrate-skill.mjs` compact `AGENTS.md` registration, `legacy-test-migrator.mjs` SpecFlow/per-method `[Ignore]`/v2 manifest/URL guards, `migration-wave-factory.mjs` `--scaffold-wave0`, `build-system-map.mjs` route coverage, and `generate-release-notes.mjs` rename numstat & nested `mkdirSync`."
+      ],
+      "nextActions": [
+        "Run `npx cortex upgrade` to sync v0.48.8 Framework Hardening Batch #3."
+      ]
+    },
+    {
+      "version": "0.48.7",
+      "date": "2026-11-22",
+      "highlights": [
+        "Framework Hardening Batch #2 (20 Live-Reproduced Defects Fixed across 11 core scripts): Synced `scripts/export-auth-state.mjs` into adopter repos (`sync-skills.mjs`/`migrate-skill.mjs`) and hardened its `--help`/local-bin/`fileURLToPath`, preserved cross-origin `tape.baseUrl` on `goto` in `compile-tape.mjs`, fixed `appendRecordedAssertion` role-suffix mismatch (eliminating false-green `root` assertions), fixed `--ci-init --verify`, fixed `capture --var` & safe URL regex validation, added SPA auto-settle and `actorSessions` cleanup to multi-actor `explore`, fixed `--set-data` numeric/boolean replacement and multi-flag new-builder overwrites, added `--spec=` in `verify-fast.mjs`, replaced `process.exit(1)` with `throw` in `seedShardsFromTapes`, auto-extended exhausted `maxRuntime`/`maxCycles` on `--autonomous resume` and tightened `isItemQuarantined` boundary matching, allowlisted all core engine scripts in `upgrade-framework.mjs`, fixed `report-cloud.mjs` `cliVersion` to prefer installed framework version, and added `--help` + clean word-boundary truncation to `analyze-coverage.mjs`."
+      ],
+      "nextActions": [
+        "Run `npx cortex upgrade` to sync v0.48.7 Framework Hardening Batch #2."
+      ]
+    },
+    {
+      "version": "0.48.6",
+      "date": "2026-11-22",
+      "highlights": [
+        "Framework Hardening Batch #1 (10 Live-Reproduced Defects Fixed across `explore-session.mjs`, `compile-tape.mjs`, `validate-tapes.mjs`, `context-pack.mjs`, `orchestrate.mjs`, `tape-cli.mjs`, and `session-tape.schema.json`): Fixed attribute-prefixed snapshot ref parsing (`[checked=false, ref=e5]`) and nameless `getByRole` + `.nth(N)` compilation, normalized `select` -> `selectOption` and populated `press.key`, blocked `@eN` ephemeral ref leaks and validated tapes prior to disk writes, prevented `SeederSeeder` double suffixes and added `--emit-seeder` skip diagnostics, prioritized route-matching tapes/specs in `cortex context`, upgraded `--loop` to transactional shared-component healing, forwarded all `--verify` flags, and added `--json` output to `cortex tape clone|patch`."
+      ],
+      "nextActions": [
+        "Run `npx cortex upgrade` to sync v0.48.6 framework hardening fixes."
+      ]
+    },
+    {
+      "version": "0.48.5",
+      "date": "2026-11-22",
+      "highlights": [
+        "Transactional Shared-Component Auto-Healing in Autonomous Mode (`scripts/orchestrate.mjs`): Upgraded `runAutonomousStep` to invoke `healDriftWithGuardrail` when high-confidence locator drift hits a shared component (`blastRadius.isShared === true`), enabling atomic affected-spec verification with automatic rollback + quarantine on knock-on regressions instead of failing on `blocked-shared-blast-radius`, and fixed `applied.specPath` targeting."
+      ],
+      "nextActions": [
+        "Run `npx cortex upgrade` to sync v0.48.5 transactional shared-component autonomous healing."
+      ]
+    },
+    {
+      "version": "0.48.4",
+      "date": "2026-11-22",
+      "highlights": [
+        "Drift-Healer Chained Locator & Embedded `error-context.md` Snapshot Extraction (`scripts/heal-drift.mjs`): Fixed `extractFailingLocatorFromError` to extract the leaf semantic `getBy*` locator from chained `waiting for locator('body').getByRole(...)` call logs instead of stopping at `body`, and added fallback parsing of embedded `# Page snapshot` YAML blocks inside Playwright `error-context.md` so live drift healing works out-of-the-box without requiring a separate `.agent-browser/` snapshot file."
+      ],
+      "nextActions": [
+        "Run `npx cortex upgrade` to sync v0.48.4 drift-healer accuracy fixes."
+      ]
+    },
+    {
+      "version": "0.48.3",
+      "date": "2026-11-22",
+      "highlights": [
+        "Autonomous Exploration Resilience (`scripts/explore-session.mjs`): Added a 45s timeout guard and 1 automatic retry for idempotent `open`/`snapshot` calls in `runAgentBrowser` when transient daemon `os error 11` / `EAGAIN` / `ETIMEDOUT` errors occur during long-running autonomous runs."
+      ],
+      "nextActions": [
+        "Run `npx cortex upgrade` to sync v0.48.3 autonomous exploration resilience."
+      ]
+    },
+    {
+      "version": "0.48.2",
+      "date": "2026-11-22",
+      "highlights": [
+        "SPA Auto-Settle, Auth-Redirect Start URL Preservation & Finish Assertions (`explore-session.mjs`): Automatically settles once when `--explore start` lands on an unhydrated client-side SPA (`REFS: 0`), preserves explicitly requested auth-protected start URLs across 302 login redirects so compiled specs keep server-side return URLs intact, and adds `--charter`, `--tags`, and DIP-compliant `--assert-text` (with Data Builder auto-hydration) to `--explore finish`."
+      ],
+      "nextActions": [
+        "Run `npx cortex upgrade` to sync v0.48.2 SPA exploration and assertion ergonomics."
+      ]
+    },
+    {
+      "version": "0.48.1",
+      "date": "2026-11-22",
+      "highlights": [
+        "SPA Wait Omission & `toHaveURL` Compilation (`explore-session.mjs`, `validate-tapes.mjs`, `compile-tape.mjs`): Omitted live `wait` steps from recorded `semanticSteps`, added `--title` and `--assert-url` to `--explore finish`, and compiled `toHaveURL` assertions onto `expect(<target>.page()).toHaveURL(...)`."
+      ],
+      "nextActions": [
+        "Upgrade to v0.48.2 via `npx cortex upgrade`."
+      ]
+    },
+    {
+      "version": "0.48.0",
+      "date": "2026-11-22",
+      "highlights": [
+        "Fully Autonomous QE Mode (`npx cortex orchestrate --autonomous <start|loop|step|resume|status|stop|quarantine>`): Added `scripts/lib/autonomous-mode.mjs` with structured objective profiles (`.agents/domain/autonomous-session.json`), objective-ranked `GATE_OPTIONS` scoring (`--focus full|baseline|regression|migrate|heal`, `--routes`, `--goal`), dual-stream live `AUTO-DECISION` updates + persistent `.agents/domain/autonomous-decisions.md` ledger, soft-pause check-in intervals (`30m`/`1h`/`2h`) emitting a Progress & Decision Digest, Log/Quarantine & Continue exception policy, and workspace-only guardrails.",
+        "Lazy Autonomous Playbook & Framework Registration: Added `.agents/skills/agentic-solid-qe/references/autonomous-mode.md` (`<= 800` tokens), updated `SKILL.md`, `AGENTS.md`, `.github/copilot-instructions.md`, `README.md`, `sync-skills.mjs`, and `migrate-skill.mjs` (`CORE_ENGINE_SCRIPTS`)."
+      ],
+      "nextActions": [
+        "Run `npx cortex upgrade` to sync v0.48.0 Fully Autonomous QE Mode (`--autonomous`) and its lazy reference playbook.",
+        "Start an autonomous run with `npx cortex orchestrate --autonomous start --goal \"<objective>\" --focus baseline --interval 1h` followed by `npx cortex orchestrate --autonomous loop`."
+      ]
+    },
+    {
+      "version": "0.47.2",
+      "date": "2026-11-21",
+      "highlights": [
+        "Deep Security Hardening (`report-cloud.mjs`, `explore-session.mjs`, `compile-tape.mjs`, `orchestrate.mjs`): Hardened unified SSRF/NAT64/numeric-IP validation, `explore` flag and capture-eval guards, symlink confinement, and `$`-replacement codegen safety."
+      ],
+      "nextActions": [
+        "Upgrade to v0.48.0 via `npx cortex upgrade` to include both v0.47.2 security hardening and v0.48.0 Fully Autonomous QE Mode."
+      ]
+    },
+    {
+      "version": "0.47.1",
+      "date": "2026-11-21",
+      "highlights": [
+        "Release Tag & Manifest Governance Gate (`audit-solid.mjs` + `CHANGELOG.json`): Aligned `package.json`, `CHANGELOG.json`, and `README.md` with Git tags (`v0.45.0` -> `v0.47.1`) and added a deterministic Git semver tag drift guard in `audit:solid` so `package.json` can never lag behind the highest repository semver tag.",
+        "Unified Stage 2/3/4 Orchestrator Maturity & Handoff Advisories (`orchestrate.mjs` + `analyze-coverage.mjs`): Synchronized Stage 2 (Persona, Boundary & Resilience) and Stage 3 (Enterprise Wizards, APIs & Handoffs) maturity progression in `npx cortex orchestrate` with non-blocking `gatePayload`/`GATE_OPTIONS` (including `--tape clone|patch` variants and `handoffRecommendations` for `>= 10`-step tapes) while keeping `--loop` auto-drain non-blocking.",
+        "Legacy Rename Pruning & Security Hardening (`tape-cli.mjs`, `orchestrate.mjs`, `sync-skills.mjs`): Removed duplicate legacy `.claude/commands/master-orchestrator.md` and `.github/prompts/master-orchestrator.prompt.md` so adopter upgrades auto-prune them, added `FORBIDDEN_IDENTIFIERS` prototype-pollution protection to `cortex tape patch --set-data`, switched `cortex tape list` to exact word-boundary spec matching, and hardened the `--ci-init` fallback workflow with SHA-pinned actions and `--ignore-scripts`.",
+        "Token Headroom & Environment-Resilient Verification (`02-solid-architect`, `agent-browser`, `03-drift-healer`, `self-test.mjs`): Trimmed near-ceiling `SKILL.md` files to comfortable `< 470`-token budgets and hardened `self-test.mjs` when `node_modules/.bin` is absent."
+      ],
+      "nextActions": [
+        "Run `npx cortex upgrade` to sync v0.47.1 unified Stage 2/3/4 orchestrator advisories, security hardening, and automatic pruning of legacy `master-orchestrator` command files.",
+        "Run `npx cortex orchestrate --loop --compact` to inspect Stage 2/3 variant and handoff recommendations via `GATE_OPTIONS`."
+      ]
+    },
+    {
+      "version": "0.47.0",
+      "date": "2026-11-21",
+      "highlights": [
+        "Renamed `00-master-orchestrator` Skill to `agentic-solid-qe` (`/agentic-solid-qe`): Unified the primary entry-point skill ID with the repository and CLI identity across `.agents/skills/agentic-solid-qe/`, `.claude/commands/agentic-solid-qe.md`, `.github/prompts/agentic-solid-qe.prompt.md`, `AGENTS.md`, and `.github/copilot-instructions.md`."
+      ],
+      "nextActions": [
+        "Invoke `/agentic-solid-qe` (or `npx cortex orchestrate --loop --compact`) as the single entry point for all QE workflows."
+      ]
+    },
+    {
+      "version": "0.46.0",
+      "date": "2026-11-21",
+      "highlights": [
+        "Unified Single-Entry-Point Orchestrator Routing (`npx cortex orchestrate`): Routed `--loop`, `--bootstrap --discover-shards`, `--explore`, `--tape`, `--heal-action`, `--ci-init`, `--context`, and `--verify` through `orchestrate.mjs` with structured `gatePayload` and `GATE_OPTIONS`.",
+        "Stage 0 Live Route Discovery & Explore-to-Compile Builder Hydration: Added `discoverAndSeedLiveShards` (`--bootstrap --discover-shards`), `--tape patch --set-data` Data Builder overrides, and automatic non-sensitive recorded value hydration during `compile-tape.mjs`."
+      ],
+      "nextActions": [
+        "Use `npx cortex orchestrate --bootstrap --discover-shards` on new target URLs to auto-discover top-level feature shards."
+      ]
+    },
+    {
+      "version": "0.45.0",
+      "date": "2026-11-21",
+      "highlights": [
+        "3-Layer Shared-Module Blast-Radius Protection (`impact-graph.mjs`, `verify-fast.mjs`, `heal-drift.mjs`, `audit-solid.mjs`): Added fixture-aware TypeScript import & blast-radius analysis (`npx cortex impact`), auto-escalation of affected specs in `verify:fast`, transactional shared-component rollback in `cortex heal --apply --verify-affected`, and Cross-Squad Domain Isolation checks in `audit:solid`."
+      ],
+      "nextActions": [
+        "Run `npx cortex impact --file <path>` or `npx cortex context --file <path>` before modifying shared components or builders."
+      ]
+    },
+    {
+      "version": "0.44.0",
+      "date": "2026-11-20",
+      "highlights": [
+        "5-Pillar Token-Efficiency Architecture (v0.43.3 -> v0.44.0): Compressed `AGENTS.md` (-78.5%, 533 tok) & `.github/copilot-instructions.md` (-52.8%, 435 tok), split all monolithic skill references into 23 `<= 800`-tok topic chunks, added unified `--compact`/non-TTY CLI & failure-only test reporting (`scripts/lib/cli-output.mjs`), added single-call `<= 400`-tok Context Packs (`npx cortex context`) + optional subagent isolation, added zero-raw-JSON Tape CLI (`npx cortex tape list|show|clone|patch`), and enforced hard static token budgets in `audit:solid` + sanitized `tokenFootprint` telemetry in `cortex report`.",
+        "Smart Auto-Drain Orchestrator Loop & Parallel `verify:fast` (v0.43.2): Added `npx cortex orchestrate --loop --compact`, concurrent static gate execution (`tsc` incremental + `domain:graph` + `audit:solid` + `validate:tapes`), in-process batch tape compilation, and parallel `cortex explore` telemetry.",
+        "Enterprise Security Remediation (v0.43.1): Hardened manifest pruning bounds, code-injection/ReDoS defenses, strict Playwright locator allowlists, IPv6/SSRF blocking, exact dependency pinning, and `npx --no-install` CI execution.",
+        "2,000-Test Enterprise C#/.NET & Java Squad Wave Factory (v0.43.0): Added `npx cortex wave` (`migration-wave-factory.mjs` + `dotnet-enterprise-analyzer.mjs`) with multi-`.csproj` squad partitioning, BaseTest inheritance, SpecFlow/Reqnroll BDD, Wave-0 `StateSeederContract`/`FlowContract` scaffolding, autonomous `--run --verify`, and XSS-safe HTML N:1 Parity Dashboard.",
+        "High-Speed `cortex explore` & `agent-browser` Native Runtime (v0.42.1): Retired deprecated `@playwright/cli` in favor of Rust-backed `agent-browser` and `npx cortex explore` (direct local bin, CDP handshake/checkpoints, pruned `-i` snapshot deltas, batched DSL, inline assertions, `StateSeederContract` & `FlowContract` compilation, and `--emit-seeder` promotion).",
+        "Documentation & Version Alignment (v0.44.0): Modernized `README.md` for all v0.44 capabilities, aligned `package.json`, `CHANGELOG.json`, and skill install pins to `v0.44.0`, and added a framework `package.json` <-> `CHANGELOG.json` version-sync gate in `audit:solid`."
+      ],
+      "nextActions": [
+        "Run `npx cortex upgrade` to sync v0.44.0 skills, `npx cortex context`, `npx cortex tape`, `verify:fast`, and hard token budgets.",
+        "Start any QE task with `npx cortex orchestrate --loop --compact` and use `npx cortex context --route/--squad/--tape/--spec` before raw file reads."
+      ]
+    },
+    {
+      "version": "0.25.0",
+      "date": "2026-11-18",
+      "highlights": [
+        "Deterministic Drift-Healer CLI (`npx cortex heal` / `scripts/heal-drift.mjs`): Parses Playwright failure artifacts (`error-context.md`) and `.playwright-cli/page-*.yml` snapshots, classifies Auth Drift vs. Genuine App Regression (drafting `defects/DEFECT-*.md` without weakening `expect()`) vs. UI/Locator Drift, and safely patches high-confidence Component locators and Session Tapes with `--apply`.",
+        "Java & C# Deep Migration (`legacy-test-migrator.mjs` + `session-tape.schema.json`): Auto-splits God Page Objects (`> 12` locators) into `<= 150`-line SOLID `IdentifiableComponent`s + composed Pages, translates Selenium `@FindBy`/`[FindsBy]`/`By.*` locators to Playwright, and extracts `@DataProvider`/`@CsvSource`/`@ValueSource`/`[TestCase]`/`[InlineData]`/`[DataRow]` + POJO/Record models into secret-redacted `src/data/*.builder.ts` and Session Tape `datasets`.",
+        "Autonomous `00-master-orchestrator` Operating Model (`AGENTS.md`, `00-master-orchestrator`, `README.md`): Enforces **Human = Direction & Review; Agent = Autonomous Execution** across all 7 skills so humans never manually edit generated SOLID files or run routine CLI/test/healing commands."
+      ],
+      "nextActions": [
+        "Run `npx cortex upgrade` to sync v0.25.0 skills, `npx cortex heal`, and the Java/C# deep migrator.",
+        "Use `npx cortex heal` when Playwright specs fail to triage regressions vs. safely heal drifted locators."
+      ]
+    },
+    {
+      "version": "0.24.0",
+      "date": "2026-11-17",
+      "highlights": [
+        "Incremental Java & C# (.NET) Legacy Test Migration (`05-skill-migrator` + `migrate:skill --discover` / `--legacy`): Auto-installs side-by-side in `e2e-playwright/` on `init .`, ranks Selenium UI & RestAssured/RestSharp/HttpClient API tests into Waves 1–3, decomposes monoliths into atomic slices, bridges into Session Tapes, and tracks parity in `.agents/domain/migration-manifest.json`.",
+        "1,000+ Test Scale Guardrails (`audit:solid` & `validate:tapes`): Enforces Page (<=250), Fixture (<=200), Builder (<=200), and spec (`<=10` tests/file) caps, required CI tags, `test.only`/`waitForTimeout`/`networkidle` bans, Tier-1 squad hub thresholds, stale/duplicate route warnings, duplicate `scenarioId` rejection, and fast local `verify` (`test:smoke`) vs. `test:regression`.",
+        "Accessibility & Visual Regression Charters (`toMatchAriaSnapshot` & `toHaveScreenshot`) plus Point-to-Point `resumesFrom` segmentation and `handoffRecommendations`."
+      ],
+      "nextActions": [
+        "Run `npx cortex upgrade` to sync the v0.24.0 skills, scale guardrails, and Java/C# legacy test migrator.",
+        "Inside a Java or C# repo, run `npm run migrate:skill -- --discover` to rank Wave 1–3 legacy tests for incremental migration."
+      ]
+    },
+    {
+      "version": "0.23.0",
+      "date": "2026-11-17",
+      "highlights": [
+        "Patch Diff & Apply (`cortex upgrade --diff` / `--apply-patches`): Preview unified diffs for `.agents/upgrade-patches/` and safely inject `['blob']` reporter updates into `playwright.config.ts`.",
+        "Version Alignment: Synced `package.json`, `CHANGELOG.json`, and GitHub Release tags (`v0.23.0`) so `cortex upgrade --check` reports accurate up-to-date status.",
+        "Orchestrator & Docs Integration: `00-master-orchestrator` and `AGENTS.md` now surface `cortex upgrade` and pending `.agents/upgrade-patches/` workflows."
+      ],
+      "nextActions": [
+        "Run `npx cortex upgrade --diff` to preview any pending `.agents/upgrade-patches/`, then `npx cortex upgrade --apply-patches` to apply safe config updates."
+      ]
+    },
+    {
+      "version": "0.22.0",
+      "date": "2026-11-17",
+      "highlights": [
+        "Incremental Upgrade Engine: .agents/framework-manifest.json tracks managed file hashes, skips unchanged files, preserves local edits in .agents/upgrade-patches/, and safely prunes stale framework files.",
+        "Dynamic Release Resolution (`cortex upgrade` / `npm run upgrade:skills`): Resolves the latest GitHub release tag without hardcoding old version pins, with --check, --to <tag>, and --dry-run.",
+        "Customizable Config Drift Detection: Detects missing features in playwright.config.ts (blob reporter, PW_PAUSE_FOR_EXPLORE) and .github/workflows/playwright-ci.yml (merge-reports, --only-changed) into .agents/upgrade-patches/.",
+        "Lossless Skill Overrides: Preserves .agents/skills/*/references/local-overrides.md across sync and enforces reference indexing in audit:solid.",
+        "Complex UI & Pause-Anywhere Exploration: Adds src/shared/ui/overlay-handler.ts, test:explore (PW_PAUSE_FOR_EXPLORE=1), and human-driven codegen + playwright-cli attach workflows.",
+        "Enterprise Scale Pack: Adds --summary/--squad filtering in coverage:gaps and audit:solid, PR --only-changed CI mode, and blob merge-reports."
+      ],
+      "nextActions": [
+        "Run `npm run coverage:gaps` (or `/00-master-orchestrator`) to review any pending `.agents/upgrade-patches/` opt-in config updates.",
+        "Use `npm run test:explore` + `playwright-cli attach` to resume live exploration from any existing `.spec.ts`.",
+        "Place team-specific skill customizations in `.agents/skills/<skill>/references/local-overrides.md` so future syncs preserve them."
+      ]
+    },
+    {
+      "version": "0.8.0",
+      "date": "2026-10-30",
+      "highlights": [
+        "Deterministic Tape-to-SOLID Compiler (`npx cortex compile <tape> --apply`) with WizardStepContract, ApiClientContract, and AuthTokenBridge.",
+        "Master Orchestrator (`00-master-orchestrator`) & 5-Stage Incremental Coverage Ladder (`npx cortex orchestrate`).",
+        "Business-domain `test.step()` enforcement in specs and compiler."
+      ],
+      "nextActions": [
+        "Run `npx cortex orchestrate` to check your repo's Stage 0-4 maturity and uncompiled Session Tapes."
+      ]
+    },
+    {
+      "version": "0.7.0",
+      "date": "2026-10-20",
+      "highlights": [
+        "7-way Drift Healing (`03-drift-healer`), auto-indexed tape seeding, and `sync --dry-run`.",
+        "Multi-portal handoff & conditional wizard support in session-tape.schema.json."
+      ],
+      "nextActions": [
+        "Run `npm run validate:tapes` to verify existing Session Tapes against the latest schema."
+      ]
+    }
+  ]
+}

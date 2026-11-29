@@ -1,0 +1,197 @@
+{
+  "schemaVersion": "1.0.0",
+  "scenarioId": "admin-users-p0",
+  "title": "Admin searches System Users by username Admin",
+  "charter": "happy-path-baseline",
+  "baseUrl": "https://opensource-demo.orangehrmlive.com",
+  "recordedAt": "2026-11-29T09:25:17.896Z",
+  "tags": [
+    "@p0",
+    "@smoke"
+  ],
+  "persona": {
+    "role": "primary",
+    "dataBuilderRef": "AdminUsersP0DataBuilder.standard()"
+  },
+  "preconditions": [
+    "Seeded prerequisite state ready via cortex explore"
+  ],
+  "resumesFrom": {
+    "scenarioId": "admin-dashboard",
+    "handoffStrategy": "checkpoint-state",
+    "checkpointPath": ".exploratory/checkpoints/admin-dashboard.json"
+  },
+  "semanticSteps": [
+    {
+      "stepIndex": 1,
+      "intent": "Navigate to /web/index.php/admin/viewAdminModule",
+      "businessStep": "Search System Users by username Admin",
+      "pageRoute": "/web/index.php/admin/viewAdminModule",
+      "componentCandidate": "ViewSystemUsersSectionComponent",
+      "action": "goto",
+      "locatorContract": {
+        "strategy": "url",
+        "value": "/web/index.php/admin/viewAdminModule"
+      },
+      "actor": "primary"
+    },
+    {
+      "stepIndex": 2,
+      "intent": "fill textbox",
+      "businessStep": "Search System Users by username Admin",
+      "pageRoute": "/web/index.php/admin/viewSystemUsers",
+      "componentCandidate": "ViewSystemUsersSectionComponent",
+      "action": "fill",
+      "locatorContract": {
+        "strategy": "getByRole",
+        "role": "textbox",
+        "value": "",
+        "nth": 1
+      },
+      "inputDataRef": "AdminUsersP0DataBuilder.standard().field",
+      "actor": "primary"
+    },
+    {
+      "stepIndex": 3,
+      "intent": "click Search",
+      "businessStep": "Search System Users by username Admin",
+      "pageRoute": "/web/index.php/admin/viewSystemUsers",
+      "componentCandidate": "ViewSystemUsersSectionComponent",
+      "action": "click",
+      "locatorContract": {
+        "strategy": "getByRole",
+        "role": "button",
+        "value": "Search"
+      },
+      "actor": "primary"
+    }
+  ],
+  "networkContracts": [
+    {
+      "method": "GET",
+      "urlPattern": "/",
+      "expectedStatus": 302
+    },
+    {
+      "method": "GET",
+      "urlPattern": "/web/index.php/auth/login",
+      "expectedStatus": 302
+    },
+    {
+      "method": "GET",
+      "urlPattern": "/web/index.php/dashboard/index",
+      "expectedStatus": 200
+    },
+    {
+      "method": "GET",
+      "urlPattern": "/web/index.php/core/i18n/messages",
+      "expectedStatus": 304
+    },
+    {
+      "method": "GET",
+      "urlPattern": "/web/index.php/admin/viewAdminModule",
+      "expectedStatus": 302
+    },
+    {
+      "method": "GET",
+      "urlPattern": "/web/index.php/admin/viewSystemUsers",
+      "expectedStatus": 200
+    },
+    {
+      "method": "GET",
+      "urlPattern": "/web/index.php/pim/viewPhoto/empNumber/7",
+      "expectedStatus": 200
+    },
+    {
+      "method": "GET",
+      "urlPattern": "/web/index.php/api/v2/dashboard/employees/time-at-work",
+      "expectedStatus": 200
+    },
+    {
+      "method": "GET",
+      "urlPattern": "/web/index.php/api/v2/dashboard/employees/action-summary",
+      "expectedStatus": 200
+    },
+    {
+      "method": "GET",
+      "urlPattern": "/web/index.php/api/v2/dashboard/shortcuts",
+      "expectedStatus": 200
+    },
+    {
+      "method": "GET",
+      "urlPattern": "/web/index.php/api/v2/buzz/feed",
+      "expectedStatus": 200
+    },
+    {
+      "method": "GET",
+      "urlPattern": "/web/index.php/api/v2/dashboard/employees/leaves",
+      "expectedStatus": 200
+    },
+    {
+      "method": "GET",
+      "urlPattern": "/web/index.php/api/v2/dashboard/employees/subunit",
+      "expectedStatus": 200
+    },
+    {
+      "method": "GET",
+      "urlPattern": "/web/index.php/api/v2/dashboard/employees/locations",
+      "expectedStatus": 200
+    },
+    {
+      "method": "POST",
+      "urlPattern": "/web/index.php/events/push",
+      "expectedStatus": 200
+    },
+    {
+      "method": "GET",
+      "urlPattern": "/web/index.php/api/v2/admin/users",
+      "expectedStatus": 200
+    }
+  ],
+  "expectedStates": [
+    {
+      "description": "Verify System Users satisfies toBeVisible",
+      "businessStep": "Search System Users by username Admin",
+      "targetComponent": "ViewSystemUsersSectionComponent",
+      "targetProperty": "systemUsersHeading",
+      "assertionType": "toBeVisible",
+      "expectedValueRef": "true",
+      "afterStepIndex": 2,
+      "locatorContract": {
+        "strategy": "getByRole",
+        "role": "heading",
+        "value": "System Users"
+      },
+      "actor": "primary"
+    },
+    {
+      "description": "Verify navigation to /web/index.php/admin/viewSystemUsers",
+      "businessStep": "Search System Users by username Admin",
+      "targetComponent": "ViewSystemUsersSectionComponent",
+      "targetProperty": "root",
+      "assertionType": "toHaveURL",
+      "expectedValueRef": "/web/index.php/admin/viewSystemUsers",
+      "actor": "primary"
+    },
+    {
+      "description": "Verify page displays expected text",
+      "businessStep": "Search System Users by username Admin",
+      "targetComponent": "ViewSystemUsersSectionComponent",
+      "targetProperty": "root",
+      "assertionType": "toContainText",
+      "expectedValueRef": "AdminUsersP0DataBuilder.standard().expectedMessage",
+      "actor": "primary"
+    }
+  ],
+  "ontology": {
+    "entities": [
+      "User"
+    ],
+    "actions": [
+      "adminUsersP0"
+    ],
+    "invariants": [
+      "inv-admin-users-p0"
+    ]
+  }
+}
