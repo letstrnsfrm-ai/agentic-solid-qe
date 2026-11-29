@@ -16,6 +16,7 @@ import { fileURLToPath } from 'node:url';
 import { assertSafeTargetHttpUrl } from './report-cloud.mjs';
 import { isSafeRegexPattern } from './dotnet-enterprise-analyzer.mjs';
 import { buildAgentBrowserEnv, buildAgentBrowserNetworkFlags } from './lib/explore-proxy.mjs';
+import { captureCheckpointStorageState } from './lib/explore-checkpoint.mjs';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const ROOT = process.cwd();
@@ -1774,20 +1775,18 @@ async function cmdCheckpoint(args) {
     if (!parsed) {
       const rawDump = runAgentBrowser(
         session,
-        [
-          'eval',
-          'JSON.stringify({ url: location.href, localStorage: Object.fromEntries(Object.entries(localStorage)), sessionStorage: Object.fromEntries(Object.entries(sessionStorage)) })',
-        ],
+        ['eval', 'JSON.stringify({ url: location.href, localStorage: Object.fromEntries(Object.entries(localStorage)), sessionStorage: Object.fromEntries(Object.entries(sessionStorage)) })'],
         { allowFail: true }
       );
       parsed = { url: state.url, cookies: [], localStorage: {}, sessionStorage: {} };
       try {
         const inner = JSON.parse(rawDump);
-        const obj = typeof inner === 'string' ? JSON.parse(inner) : inner;
-        parsed = { ...parsed, ...obj };
-      } catch {
-        /* fallback */
-      }
+        parsed = { ...parsed, ...(typeof inner === 'string' ? JSON.parse(inner) : inner) };
+      } catch { /* fallback */ }
+    }
+    if (!Array.isArray(parsed.cookies) || parsed.cookies.length === 0) {
+      const savedState = captureCheckpointStorageState(runAgentBrowser, session);
+      if (savedState.cookies.length > 0) parsed.cookies = savedState.cookies;
     }
     const ckPath = path.join(CHECKPOINTS_DIR, `${name}.json`);
     writePrivateJson(ckPath, {

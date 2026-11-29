@@ -32,4 +32,27 @@ describe('v0.51.0 case-study regression fixes', () => {
       fs.rmSync(tmp, { recursive: true, force: true });
     }
   });
+
+  it('#86: captureCheckpointStorageState captures HttpOnly cookies via state save and cleans up temp dir', async () => {
+    const { captureCheckpointStorageState } = await import('../lib/explore-checkpoint.mjs');
+    let savedPath = '';
+    const mockRun = (_session, args) => {
+      assert.equal(args[0], 'state');
+      assert.equal(args[1], 'save');
+      savedPath = args[2];
+      fs.writeFileSync(
+        savedPath,
+        JSON.stringify({
+          cookies: [{ name: 'orangehrm', value: 'sid123', domain: 'example.test', httpOnly: true }],
+          origins: [],
+        })
+      );
+      return '';
+    };
+    const res = captureCheckpointStorageState(mockRun, 'explore');
+    assert.equal(res.cookies.length, 1);
+    assert.equal(res.cookies[0].name, 'orangehrm');
+    assert.equal(res.cookies[0].httpOnly, true);
+    assert.equal(fs.existsSync(path.dirname(savedPath)), false, 'temp dir should be cleaned up');
+  });
 });
