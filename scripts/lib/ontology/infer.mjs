@@ -40,6 +40,85 @@ function toKebabCase(raw) {
     .replace(/^-+|-+$/g, '') || 'target-domain';
 }
 
+function normalizeEntitySlug(raw) {
+  return String(raw || '')
+    .replace(/Builder$/i, '')
+    .replace(/Data$/i, '')
+    .replace(/[^a-z0-9]/gi, '')
+    .toLowerCase();
+}
+
+function tokenizeIdentifier(raw) {
+  return String(raw || '')
+    .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
+    .toLowerCase()
+    .split(/[^a-z0-9]+/)
+    .filter((t) => t.length >= 2 && !['data', 'builder', 'p0', 'p1', 'p2'].includes(t));
+}
+
+function normalizeRouteCandidate(raw) {
+  if (typeof raw !== 'string') return null;
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  if (trimmed.startsWith('/') && !trimmed.startsWith('//')) return trimmed;
+  if (/^https?:\/\//i.test(trimmed)) {
+    try {
+      const u = new URL(trimmed);
+      return `${u.pathname || '/'}${u.hash || ''}`;
+    } catch {
+      return null;
+    }
+  }
+  return null;
+}
+
+function resolveTargetEntityId(entityIds, entityMap, { scenarioId, stepComps, stepRoutes, builderRefs }) {
+  // 1. Exact Data Builder reference match (e.g. tape.persona.dataBuilderRef / step.dataRef)
+  if (builderRefs.length > 0) {
+    const byBuilder = entityIds.find((eid) =>
+      builderRefs.some((ref) => entityMap.get(eid).dataBuilders.includes(ref))
+    );
+    if (byBuilder) return byBuilder;
+  }
+  // 2. Normalized slug match (handles kebab-case scenarioId vs PascalCase *Data entity IDs)
+  const scenNorm = normalizeEntitySlug(scenarioId);
+  if (scenNorm) {
+    const exactSlug = entityIds.find((eid) => normalizeEntitySlug(eid) === scenNorm);
+    if (exactSlug) return exactSlug;
+    const partialSlug = entityIds.find((eid) => {
+      const eNorm = normalizeEntitySlug(eid);
+      return eNorm.length >= 3 && (scenNorm.includes(eNorm) || eNorm.includes(scenNorm));
+    });
+    if (partialSlug) return partialSlug;
+  }
+  // 3. Shared component match
+  const byComp = entityIds.find((eid) => stepComps.some((c) => entityMap.get(eid).components.includes(c)));
+  if (byComp) return byComp;
+  // 4. Specific (non-root) route match — preserves SPA hash routes like /#direct, /#fnol
+  const specificRoutes = stepRoutes.filter((r) => r !== '/');
+  if (specificRoutes.length > 0) {
+    const byRoute = entityIds.find((eid) =>
+      specificRoutes.some((r) => entityMap.get(eid).routes.includes(r))
+    );
+    if (byRoute) return byRoute;
+  }
+  // 5. Highest identifier token overlap
+  const scenTokens = new Set(tokenizeIdentifier(scenarioId));
+  if (scenTokens.size > 0) {
+    let bestId = null;
+    let bestScore = 0;
+    for (const eid of entityIds) {
+      const overlap = tokenizeIdentifier(eid).filter((t) => scenTokens.has(t)).length;
+      if (overlap > bestScore) {
+        bestScore = overlap;
+        bestId = eid;
+      }
+    }
+    if (bestId) return bestId;
+  }
+  return entityIds[0];
+}
+
 /**
  * Infers a schema-valid starter Operational QE Ontology from existing domain shards,
  * Session Tapes, and SOLID `src/` modules.
@@ -69,7 +148,7 @@ export function inferStarterOntology(rootDir = process.cwd()) {
   const shards = shardFiles.map((f) => {
     const content = fs.readFileSync(f, 'utf8');
     const id = path.basename(f, '.md');
-    const routes = [...new Set([...content.matchAll(/`(\/[a-zA-Z0-9._:/{}-]*)`/g)].map((m) => m[1]))];
+    const routes = [...new Set([...content.matchAll(/`(\/[a-zA-Z0-9._:/{#}-]*)`/g)].map((m) => m[1]))];
     const ownerMatch = content.match(/\*\*Owner Squad:\*\*\s*`?(@[a-z0-9-]+\/[a-z0-9-]+)`?/i);
     const capMatch = content.match(/\*\*Published Capabilities:\*\*\s*(.+)/i);
     const capabilities = capMatch
@@ -86,13 +165,18 @@ export function inferStarterOntology(rootDir = process.cwd()) {
   for (const bName of builderClasses) {
     const entId = bName.replace(/Builder$/, '') || bName;
     if (!ID_REGEX.test(entId)) continue;
-    const matchedShard = shards.find(
-      (s) => s.capabilities.includes(bName) || s.id.toLowerCase().includes(entId.toLowerCase())
-    );
+    const entNorm = normalizeEntitySlug(entId);
+    const matchedShard = shards.find((s) => {
+      const shardNorm = normalizeEntitySlug(s.id);
+      return (
+        s.capabilities.includes(bName) ||
+        (entNorm && shardNorm && (shardNorm === entNorm || shardNorm.includes(entNorm) || entNorm.includes(shardNorm)))
+      );
+    });
     const matchingComps = Object.keys(srcClasses).filter(
       (c) =>
         (c.endsWith('Page') || c.endsWith('Component')) &&
-        (c.toLowerCase().startsWith(entId.toLowerCase()) || matchedShard?.capabilities.includes(c))
+        ((entNorm && c.toLowerCase().startsWith(entNorm)) || matchedShard?.capabilities.includes(c))
     );
     entityMap.set(entId, {
       id: entId,
@@ -102,7 +186,7 @@ export function inferStarterOntology(rootDir = process.cwd()) {
       states: ['initial', 'active'],
       transitions: [],
       properties: [],
-      routes: matchedShard ? [...matchedShard.routes] : ['/'],
+      routes: matchedShard && matchedShard.routes.length > 0 ? [...matchedShard.routes] : ['/'],
       components: [...new Set(matchingComps)],
       dataBuilders: [bName],
     });
@@ -164,25 +248,38 @@ export function inferStarterOntology(rootDir = process.cwd()) {
     if (!ID_REGEX.test(actId) || actionIds.has(actId)) continue;
     actionIds.add(actId);
 
+    const semSteps = Array.isArray(tape.semanticSteps) ? tape.semanticSteps : [];
     const stepComps = [
+      ...new Set(semSteps.map((s) => s?.componentCandidate).filter((c) => c && Object.hasOwn(srcClasses, c))),
+    ];
+    const rawStepRoutes = [
       ...new Set(
-        (Array.isArray(tape.semanticSteps) ? tape.semanticSteps : [])
-          .map((s) => s?.componentCandidate)
-          .filter((c) => c && Object.hasOwn(srcClasses, c))
+        semSteps.flatMap((s) => [
+          normalizeRouteCandidate(s?.pageRoute),
+          s?.action === 'goto' ? normalizeRouteCandidate(s?.locatorContract?.value) : null,
+        ]).filter(Boolean)
       ),
     ];
-    const stepRoutes = [
+    const hasSpecificRoute = rawStepRoutes.some((r) => r !== '/');
+    const stepRoutes = hasSpecificRoute ? rawStepRoutes.filter((r) => r !== '/') : rawStepRoutes;
+    const builderRefs = [
       ...new Set(
-        (Array.isArray(tape.semanticSteps) ? tape.semanticSteps : [])
-          .map((s) => s?.pageRoute || (s?.action === 'goto' ? s?.locatorContract?.value : null))
-          .filter((r) => typeof r === 'string' && r.startsWith('/') && !r.startsWith('//'))
+        [
+          tape.persona?.dataBuilderRef,
+          ...semSteps.map((s) => s?.dataRef),
+          ...(Array.isArray(tape.expectedStates) ? tape.expectedStates.map((e) => e?.expectedValueRef) : []),
+        ]
+          .map((ref) => (typeof ref === 'string' ? ref.split('.')[0].trim() : null))
+          .filter((ref) => ref && ref.endsWith('Builder'))
       ),
     ];
 
-    const targetEntId =
-      entityIds.find((eid) => scenarioId.includes(eid.toLowerCase())) ||
-      entityIds.find((eid) => stepComps.some((c) => entityMap.get(eid).components.includes(c))) ||
-      entityIds[0];
+    const targetEntId = resolveTargetEntityId(entityIds, entityMap, {
+      scenarioId,
+      stepComps,
+      stepRoutes,
+      builderRefs,
+    });
 
     const apiEndpoints = (Array.isArray(tape.networkContracts) ? tape.networkContracts : [])
       .filter((nc) => nc && VALID_HTTP_METHODS.has(nc.method) && typeof nc.urlPattern === 'string' && nc.urlPattern.trim())
@@ -237,7 +334,7 @@ export function inferStarterOntology(rootDir = process.cwd()) {
     for (let j = i + 1; j < entityIds.length; j++) {
       const a = entityMap.get(entityIds[i]);
       const b = entityMap.get(entityIds[j]);
-      if (a.routes.some((r) => b.routes.includes(r))) {
+      if (a.routes.some((r) => r !== '/' && b.routes.includes(r))) {
         const lid = toKebabCase(`${a.id}-references-${b.id}`);
         if (!linkSeen.has(lid)) {
           linkSeen.add(lid);

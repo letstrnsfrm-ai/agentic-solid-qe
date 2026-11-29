@@ -648,8 +648,8 @@ export function rankAndSelectGateOption(blueprint, session) {
       allQuarantined: true,
     };
   }
-
-  const scored = eligible.map((opt, idx) => {
+  const nonAdvisory = eligible.filter((o) => !o.advisory && !/\s--tape\s+show\b/.test(String(o.command || '')));
+  const scored = (nonAdvisory.length > 0 ? nonAdvisory : eligible).map((opt, idx) => {
     const text = `${opt.id || ''} ${opt.label || ''} ${opt.charter || ''} ${opt.command || ''}`.toLowerCase();
     let score = 0;
     const reasons = [];
@@ -665,7 +665,7 @@ export function rankAndSelectGateOption(blueprint, session) {
         reasons.push("matches focus 'baseline'");
       }
     } else if (focus === 'regression') {
-      if (/@p1|boundary|negative|clone|regression|handoff/.test(text)) {
+      if (/@p1|boundary|negative|clone|regression|ontology-gap|explore/.test(text)) {
         score += 35;
         reasons.push("matches focus 'regression'");
       }
@@ -680,7 +680,7 @@ export function rankAndSelectGateOption(blueprint, session) {
         reasons.push("matches focus 'heal'");
       }
     } else if (focus === 'full') {
-      if (/(recommended)|@p0|happy-path|discover-shards|heal-apply|ci-init|clone/.test(text)) {
+      if (/(recommended)|@p0|happy-path|discover-shards|heal-apply|ci-init|clone|ontology-gap|explore/.test(text)) {
         score += 20;
         reasons.push("aligned with 'full' coverage progression");
       }
@@ -782,9 +782,9 @@ export function isObjectiveComplete(blueprint, session) {
     remainingUncovered === 0
   ) {
     const hasExpansionOptions = (blueprint?.nextAction?.gatePayload?.options || []).some(
-      (o) => o.id !== 'verify-suite' && !isItemQuarantined(session, o.id)
+      (o) => o.id !== 'verify-suite' && !o.advisory && !/\s--tape\s+show\b/.test(String(o.command || '')) && !isItemQuarantined(session, o.id)
     );
-    if (!hasExpansionOptions || focus !== 'regression') {
+    if (!hasExpansionOptions || (focus !== 'regression' && focus !== 'full')) {
       return {
         complete: true,
         reason: `All domain shards covered (${h.domainShards}), tapes compiled, zero drift, and CI configured.`,

@@ -548,6 +548,7 @@ export function buildOrchestrationBlueprint(rootDir = process.cwd(), options = {
       const safeScenarioId = /^[a-z0-9][a-z0-9-]*$/.test(String(topH?.scenarioId || '')) ? String(topH.scenarioId) : firstTapeSlug;
       stageOptions.push({
         id: 'stage3-handoff-split',
+        advisory: true,
         label: `Segment ${Number(topH.stepCount) || 0}-step tape '${safeScenarioId}' at step ${Number(topH.suggestedSplitStep) || 1} (${String(topH.recommendedHandoffStrategy || 'api-seed').replace(/[^a-z0-9_-]/gi, '')})`,
         command: `npx cortex orchestrate --tape show ${safeScenarioId}`,
       });
@@ -1547,14 +1548,12 @@ export async function runAutonomousStep(
   }
 
   // 4. Advance cycle & rank options against user objectives
-  const fp = computeBlueprintFingerprint(bp);
-  const repeatedFp = Array.isArray(session.seenFingerprints) && session.seenFingerprints.includes(fp);
+  const baseFp = computeBlueprintFingerprint(bp);
   session.cycleCount = (session.cycleCount || 0) + 1;
-  session.lastFingerprint = fp;
-  session.seenFingerprints = [...(session.seenFingerprints || []).slice(-24), fp];
 
   const ranked = rankAndSelectGateOption(bp, session);
   if (ranked.allQuarantined || !ranked.chosen) {
+    session.lastFingerprint = baseFp;
     session.status = 'paused-checkin';
     const msg = ranked.rationale || 'All remaining candidate items are quarantined; user review requested.';
     recordAutonomousDecision(
@@ -1576,6 +1575,11 @@ export async function runAutonomousStep(
     if (!quiet) console.log(digest);
     return { status: 'paused-checkin', action: 'all-quarantined', digest, session, blueprint: bp };
   }
+
+  const fp = `${baseFp}|${ranked.chosen.id || 'action'}`;
+  const repeatedFp = Array.isArray(session.seenFingerprints) && session.seenFingerprints.includes(fp);
+  session.lastFingerprint = fp;
+  session.seenFingerprints = [...(session.seenFingerprints || []).slice(-24), fp];
 
   if (repeatedFp && bp.nextAction.skill !== '01-cli-explorer') {
     const key = `${bp.nextAction.skill}:${ranked.chosen.id || 'action'}`;

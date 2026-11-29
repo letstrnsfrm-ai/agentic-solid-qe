@@ -204,45 +204,50 @@ export function compileOntologyIndex(rootDir = process.cwd(), loadedOntology = n
     for (const ak of byInvariant[inv.id].apiEndpoints) addUnique(ensureApiBucket(ak).invariants, inv.id);
   }
 
+  const toKebab = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+  const toCamel = (s) => {
+    const p = String(s || '').replace(/[^a-zA-Z0-9]+/g, ' ').trim().split(/\s+/).filter(Boolean)
+      .map((w) => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase()).join('');
+    return p ? p.charAt(0).toLowerCase() + p.slice(1) : '';
+  };
+  const bindRec = (rec, tape) => {
+    addUnique(rec.tapes, tape.scenarioId);
+    for (const sp of tape.matchedSpecs) addUnique(rec.specs, sp);
+  };
+
   // 4. Bind Tapes -> Entities, Actions, Transitions, Invariants, Components, APIs
   for (const tape of tapes) {
     const ont = tape.ontology;
     if (ont && typeof ont === 'object') {
-      for (const entId of Array.isArray(ont.entities) ? ont.entities : []) {
-        if (byEntity[entId]) {
-          addUnique(byEntity[entId].tapes, tape.scenarioId);
-          for (const sp of tape.matchedSpecs) addUnique(byEntity[entId].specs, sp);
-        }
-      }
+      for (const entId of Array.isArray(ont.entities) ? ont.entities : []) if (byEntity[entId]) bindRec(byEntity[entId], tape);
       for (const actId of Array.isArray(ont.actions) ? ont.actions : []) {
         if (byAction[actId]) {
-          addUnique(byAction[actId].tapes, tape.scenarioId);
-          for (const sp of tape.matchedSpecs) addUnique(byAction[actId].specs, sp);
-          for (const ak of byAction[actId].apiEndpoints) {
-            addUnique(ensureApiBucket(ak).tapes, tape.scenarioId);
-            for (const sp of tape.matchedSpecs) addUnique(ensureApiBucket(ak).specs, sp);
-          }
+          bindRec(byAction[actId], tape);
+          for (const ak of byAction[actId].apiEndpoints) bindRec(ensureApiBucket(ak), tape);
         }
       }
       for (const trKey of Array.isArray(ont.transitions) ? ont.transitions : []) {
         const rec = transitionMap.get(trKey);
-        if (rec) {
-          addUnique(rec.tapes, tape.scenarioId);
-          for (const sp of tape.matchedSpecs) addUnique(rec.specs, sp);
-        }
+        if (rec) bindRec(rec, tape);
       }
-      for (const invId of Array.isArray(ont.invariants) ? ont.invariants : []) {
-        if (byInvariant[invId]) {
-          addUnique(byInvariant[invId].tapes, tape.scenarioId);
-          for (const sp of tape.matchedSpecs) addUnique(byInvariant[invId].specs, sp);
-        }
+      for (const invId of Array.isArray(ont.invariants) ? ont.invariants : []) if (byInvariant[invId]) bindRec(byInvariant[invId], tape);
+    } else {
+      const kebabId = toKebab(tape.scenarioId);
+      const actRec = byAction[toCamel(kebabId)] || null;
+      const invRec = byInvariant[`inv-${kebabId}`] || null;
+      if (actRec) {
+        bindRec(actRec, tape);
+        for (const ak of actRec.apiEndpoints) bindRec(ensureApiBucket(ak), tape);
+        if (byEntity[actRec.targetEntity]) bindRec(byEntity[actRec.targetEntity], tape);
+        for (const tr of transitionEntries) if (tr.viaAction === actRec.id) bindRec(tr, tape);
+      }
+      if (invRec) {
+        bindRec(invRec, tape);
+        if (byEntity[invRec.entity]) bindRec(byEntity[invRec.entity], tape);
       }
     }
     for (const comp of tape.components) {
-      if (Object.hasOwn(byComponent, comp)) {
-        addUnique(byComponent[comp].tapes, tape.scenarioId);
-        for (const sp of tape.matchedSpecs) addUnique(byComponent[comp].specs, sp);
-      }
+      if (Object.hasOwn(byComponent, comp)) bindRec(byComponent[comp], tape);
     }
   }
 
