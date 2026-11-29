@@ -21,6 +21,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { validateTapeObject } from './validate-tapes.mjs';
 import { summarizeTapeCompact } from './context-pack.mjs';
+import { applyOntologyBindings, tryConsumeOntologyFlag } from './lib/tape-ontology-bind.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const SAFE_SCENARIO_ID_RE = /^[a-z0-9][a-z0-9-]{1,80}$/;
@@ -411,6 +412,7 @@ export function patchTape(
     removeExpects = [],
     setData = [],
     dryRun = false,
+    ...restOpts
   } = {}
 ) {
   const { safeId, data } = readTape(rootDir, scenarioId);
@@ -484,6 +486,8 @@ export function patchTape(
     });
   }
 
+  applyOntologyBindings(updated, restOpts);
+
   // Validate both tape and all --set-data overrides before writing anything to disk
   if (setData && setData.length > 0) {
     applyBuilderDataOverrides(rootDir, setData, { dryRun: true });
@@ -518,7 +522,8 @@ if (isMain) {
   clone <srcId> <newId> [--title "..."] [--charter "..."] [--tags "@p1,@neg"] [--persona-role "..."] [--persona-builder "..."] [--dry-run] [--json]
   patch <scenarioId> [--set-title "..."] [--set-charter "..."] [--add-tag "@tag"] [--remove-tag "@tag"]
                      [--set-data "Builder.fn().prop=val"] [--set-step <idx> <field=val>] [--remove-step <idx>]
-                     [--set-expect <idx> <field=val>] [--add-expect "Target|assertion|value"] [--remove-expect <idx>] [--dry-run] [--json]`);
+                     [--set-expect <idx> <field=val>] [--add-expect "Target|assertion|value"] [--remove-expect <idx>]
+                     [--bind-entity <Name>] [--bind-action <name>] [--bind-transition <Entity:from->to>] [--bind-invariant <id>] [--dry-run] [--json]`);
     process.exit(0);
   }
 
@@ -600,19 +605,14 @@ if (isMain) {
     } else if (sub === 'patch') {
       const pos = [];
       const opts = {
-        addTags: [],
-        removeTags: [],
-        setSteps: [],
-        removeSteps: [],
-        setExpects: [],
-        addExpects: [],
-        removeExpects: [],
-        setData: [],
-        dryRun: false,
+        addTags: [], removeTags: [], setSteps: [], removeSteps: [],
+        setExpects: [], addExpects: [], removeExpects: [], setData: [], dryRun: false,
       };
       for (let i = 1; i < args.length; i++) {
         const a = args[i];
-        if (a === '--json') jsonOnly = true;
+        const ontIdx = tryConsumeOntologyFlag(args, i, opts, requireVal);
+        if (ontIdx !== null) { i = ontIdx; }
+        else if (a === '--json') jsonOnly = true;
         else if (a === '--dry-run') dryRun = true;
         else if (a === '--set-title') opts.setTitle = requireVal(args, ++i, a);
         else if (a === '--set-charter') opts.setCharter = requireVal(args, ++i, a);
