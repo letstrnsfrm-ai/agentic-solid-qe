@@ -70,4 +70,46 @@ describe('v0.51.0 case-study regression fixes', () => {
     assert.equal(map.get('@e26')?.nth, undefined);
     assert.equal(map.get('@e40')?.nth, 3);
   });
+
+  it('#88: finalizeDraftTape shifts expectedStates[].afterStepIndex by +1 when prepending synthetic goto', async () => {
+    const { finalizeDraftTape } = await import('../explore-session.mjs');
+    const tape = finalizeDraftTape(
+      {
+        schemaVersion: '1.0.0',
+        scenarioId: 'pim-check',
+        title: 'PIM check',
+        charter: 'happy-path-baseline',
+        baseUrl: 'https://example.test/web/index.php/pim/viewPimModule',
+        tags: ['@p0'],
+        persona: { role: 'primary', dataBuilderRef: 'UserBuilder.standardUser()' },
+        semanticSteps: [
+          {
+            stepIndex: 1,
+            intent: 'click Add Employee',
+            businessStep: 'Open Add Employee',
+            pageRoute: '/web/index.php/pim/viewEmployeeList',
+            componentCandidate: 'PimSectionComponent',
+            action: 'click',
+            locatorContract: { strategy: 'getByRole', role: 'link', value: 'Add Employee' },
+          },
+        ],
+        expectedStates: [
+          {
+            description: 'Heading visible',
+            businessStep: 'Open Add Employee',
+            targetComponent: 'PimSectionComponent',
+            targetProperty: 'heading',
+            assertionType: 'toBeVisible',
+            expectedValueRef: 'true',
+            afterStepIndex: 0,
+          },
+        ],
+      },
+      'pim-check'
+    );
+    assert.equal(tape.semanticSteps[0].action, 'goto');
+    assert.equal(tape.semanticSteps[0].stepIndex, 1);
+    assert.equal(tape.semanticSteps[1].stepIndex, 2);
+    assert.equal(tape.expectedStates[0].afterStepIndex, 1, 'assertion should run AFTER synthetic goto (stepIndex 1)');
+  });
 });

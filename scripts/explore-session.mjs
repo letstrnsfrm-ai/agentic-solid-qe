@@ -564,29 +564,31 @@ export function finalizeDraftTape(draftTape, scenarioId) {
   } catch {
     /* keep raw baseUrl */
   }
-  if (cleanedSteps.length > 0 && cleanedSteps[0].action !== 'goto' && startRoute && startRoute !== '/') {
+  const shiftedGoto = cleanedSteps.length > 0 && cleanedSteps[0].action !== 'goto' && Boolean(startRoute && startRoute !== '/');
+  if (shiftedGoto) {
     const firstStep = cleanedSteps[0];
-    const targetRoute = startRoute;
     cleanedSteps.unshift({
       stepIndex: 1,
-      intent: `Navigate to ${targetRoute}`,
-      businessStep: firstStep.businessStep || `Navigate to ${targetRoute}`,
-      pageRoute: targetRoute,
+      intent: `Navigate to ${startRoute}`,
+      businessStep: firstStep.businessStep || `Navigate to ${startRoute}`,
+      pageRoute: startRoute,
       componentCandidate: firstStep.componentCandidate || 'MainSectionComponent',
       action: 'goto',
-      locatorContract: { strategy: 'url', value: targetRoute },
+      locatorContract: { strategy: 'url', value: startRoute },
       ...(firstStep.actor ? { actor: firstStep.actor } : {}),
     });
-    cleanedSteps.forEach((st, i) => {
-      st.stepIndex = i + 1;
-    });
+    cleanedSteps.forEach((st, i) => { st.stepIndex = i + 1; });
   }
+  const shiftArr = (arr, key) => (Array.isArray(arr) ? arr : []).map((x) => (shiftedGoto && typeof x?.[key] === 'number' ? { ...x, [key]: x[key] + 1 } : x));
+  const capturedVariables = shiftArr(draftTape.capturedVariables, 'capturedAtStep');
   const finalized = {
     ...draftTape,
     scenarioId: safeId,
     baseUrl,
     recordedAt: new Date().toISOString(),
     semanticSteps: cleanedSteps,
+    expectedStates: shiftArr(draftTape.expectedStates, 'afterStepIndex'),
+    ...(capturedVariables.length > 0 ? { capturedVariables } : {}),
     networkContracts: Array.isArray(draftTape.networkContracts) ? draftTape.networkContracts : [],
   };
   delete finalized.__recordedBuilderValues;
