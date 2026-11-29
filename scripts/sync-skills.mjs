@@ -1151,26 +1151,19 @@ function configurePlaywrightConfig() {
   const pwConfigPath = path.join(TARGET_ROOT, 'playwright.config.ts');
   if (isUnsafeDest(pwConfigPath)) return;
   const serializedUrl = JSON.stringify(resolvedUrl);
+  const patchUrl = (src) => {
+    const next = src.replace(/(if\s*\(\s*!candidate\s*\)\s*return\s*)(['"][^'"]+['"])/, (_, p) => `${p}${serializedUrl}`);
+    return next !== src ? next : src.replace(/baseURL:\s*process\.env\.BASE_URL\s*\|\|\s*['"][^'"]+['"]/, () => `baseURL: process.env.BASE_URL || ${serializedUrl}`);
+  };
   if (!fs.existsSync(pwConfigPath)) {
-    const templateConfig = fs.readFileSync(path.join(SOURCE_ROOT, 'playwright.config.ts'), 'utf8');
-    const customized = templateConfig.replace(
-      /baseURL:\s*process\.env\.BASE_URL\s*\|\|\s*['"][^'"]+['"]/,
-      () => `baseURL: process.env.BASE_URL || ${serializedUrl}`
-    );
-    if (!dryRun) {
-      fs.writeFileSync(pwConfigPath, customized, 'utf8');
-    }
+    const customized = patchUrl(fs.readFileSync(path.join(SOURCE_ROOT, 'playwright.config.ts'), 'utf8'));
+    if (!dryRun) fs.writeFileSync(pwConfigPath, customized, 'utf8');
     console.log(`${dryRun ? '🔍 [DRY-RUN] Would create' : '🌱 Created'}: playwright.config.ts (baseURL -> ${resolvedUrl})`);
   } else if (appUrl || resetDemo) {
     const existing = fs.readFileSync(pwConfigPath, 'utf8');
-    const updated = existing.replace(
-      /baseURL:\s*process\.env\.BASE_URL\s*\|\|\s*['"][^'"]+['"]/,
-      () => `baseURL: process.env.BASE_URL || ${serializedUrl}`
-    );
+    const updated = patchUrl(existing);
     if (updated !== existing) {
-      if (!dryRun) {
-        fs.writeFileSync(pwConfigPath, updated, 'utf8');
-      }
+      if (!dryRun) fs.writeFileSync(pwConfigPath, updated, 'utf8');
       console.log(`${dryRun ? '🔍 [DRY-RUN] Would update' : '🔧 Updated'} baseURL in playwright.config.ts -> ${resolvedUrl}`);
     }
   }
