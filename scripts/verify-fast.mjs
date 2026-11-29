@@ -280,11 +280,10 @@ export async function runFastVerify({
       ...(r.skipped ? { skipped: true } : {}),
     };
     if (r.status !== 0 && !failedStage) {
-      failedStage = {
-        stage: r.name,
-        status: r.status,
-        output: [r.stderr, r.stdout].filter(Boolean).join('\n').trim().slice(0, 2000),
-      };
+      const combined = [r.stderr, r.stdout].filter(Boolean).join('\n').trim();
+      const errIdx = combined.indexOf('❌');
+      const output = errIdx >= 0 ? combined.slice(errIdx, errIdx + 2000) : combined.slice(-2000);
+      failedStage = { stage: r.name, status: r.status, output };
     }
   }
 

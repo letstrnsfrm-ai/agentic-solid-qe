@@ -633,10 +633,10 @@ for (const file of specFiles) {
 
   if (
     testMatches.length > 0 &&
-    !/@(?:p0|p1|p2|smoke|regression|api-contract)\b/i.test(codeWithoutComments)
+    !/@(?:p0|p1|p2|smoke|regression|api-contract|a11y|perf|security|nfr|visual)\b/i.test(codeWithoutComments)
   ) {
     violations.push(
-      `[CI Tagging Rule] ${specRel} is missing an execution tag (@p0, @smoke, @regression, or @api-contract) for sharded CI filtering.`
+      `[CI Tagging Rule] ${specRel} is missing an execution tag (@p0, @smoke, @regression, @api-contract, or @a11y/@perf/@security/@nfr) for sharded CI filtering.`
     );
   }
 

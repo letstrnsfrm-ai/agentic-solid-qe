@@ -128,4 +128,22 @@ describe('v0.51.0 case-study regression fixes', () => {
       fs.rmSync(tmp, { recursive: true, force: true });
     }
   });
+
+  it('#91: audit:solid CI Tagging Rule accepts dedicated @a11y/@perf/@security/@nfr specs', () => {
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'asqe-nfr-91-'));
+    try {
+      execFileSync(process.execPath, [SYNC_SCRIPT, 'init', tmp, '--url', 'https://example.test'], {
+        cwd: ROOT,
+        stdio: 'pipe',
+      });
+      fs.mkdirSync(path.join(tmp, 'tests', 'nfr'), { recursive: true });
+      fs.writeFileSync(
+        path.join(tmp, 'tests', 'nfr', 'a11y.spec.ts'),
+        `import { test, expect } from '@fixtures/app.fixture';\nimport { NfrBudgetBuilder } from '@data/nfr-budget.builder';\ntest('a11y baseline @a11y @nfr', async ({ page, a11yCollector }) => {\n  await test.step('Audit page accessibility', async () => {\n    const r = await a11yCollector.audit(page, NfrBudgetBuilder.wcagAAFallbackDom());\n    expect(r.blockingViolations).toEqual([]);\n  });\n});\n`
+      );
+      execFileSync(process.execPath, [path.join(tmp, 'scripts', 'audit-solid.mjs')], { cwd: tmp, stdio: 'pipe' });
+    } finally {
+      fs.rmSync(tmp, { recursive: true, force: true });
+    }
+  });
 });
