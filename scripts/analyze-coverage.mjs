@@ -188,7 +188,7 @@ const tapes = tapeFiles.map((f) => {
       ...new Set(steps.map((s) => s.portalUrl).filter(Boolean)),
     ];
     let milestoneStepIndex = 0;
-    for (let idx = 0; idx < steps.length - 1; idx++) {
+    for (let idx = 0; idx < steps.length - 2; idx++) {
       const s = steps[idx];
       if (
         s.capturesVariable ||
@@ -212,19 +212,21 @@ const tapes = tapeFiles.map((f) => {
     if (!data.resumesFrom && splitReasons.length > 0) {
       const suggestedSplitStep =
         milestoneStepIndex > 0 ? Math.min(milestoneStepIndex + 1, stepCount) : Math.ceil(stepCount / 2) + 1;
-      const hasApiSignals =
-        (Array.isArray(data.networkContracts) && data.networkContracts.length > 0) ||
-        steps.some((s) => s.action === 'apiCall');
-      const recommendedHandoffStrategy = hasApiSignals ? 'api-seed' : 'checkpoint-state';
-      handoffRecommendations.push({
-        scenarioId,
-        stepCount,
-        distinctRoutesCount: distinctRoutes.length,
-        reasons: splitReasons,
-        suggestedSplitStep,
-        recommendedHandoffStrategy,
-        suggestedNextAction: `Split '${scenarioId}' at step ${suggestedSplitStep} into '${scenarioId}-part-1' -> '${scenarioId}-part-2' with resumesFrom ({ scenarioId: '${scenarioId}-part-1', handoffStrategy: '${recommendedHandoffStrategy}' }) or run 'npm run test:explore' to attach at Point B.`,
-      });
+      if (suggestedSplitStep < stepCount) {
+        const hasApiSignals =
+          (Array.isArray(data.networkContracts) && data.networkContracts.length > 0) ||
+          steps.some((s) => s.action === 'apiCall');
+        const recommendedHandoffStrategy = hasApiSignals ? 'api-seed' : 'checkpoint-state';
+        handoffRecommendations.push({
+          scenarioId,
+          stepCount,
+          distinctRoutesCount: distinctRoutes.length,
+          reasons: splitReasons,
+          suggestedSplitStep,
+          recommendedHandoffStrategy,
+          suggestedNextAction: `Split '${scenarioId}' at step ${suggestedSplitStep} into '${scenarioId}-part-1' -> '${scenarioId}-part-2' with resumesFrom ({ scenarioId: '${scenarioId}-part-1', handoffStrategy: '${recommendedHandoffStrategy}' }) or run 'npm run test:explore' to attach at Point B.`,
+        });
+      }
     }
 
     return {
