@@ -146,4 +146,86 @@ describe('v0.51.0 case-study regression fixes', () => {
       fs.rmSync(tmp, { recursive: true, force: true });
     }
   });
+
+  it('#95: cortex tape patch binds ontology entities/actions/transitions/invariants and deduplicates', () => {
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'asqe-tape-95-'));
+    try {
+      const tapesDir = path.join(tmp, '.exploratory', 'tapes');
+      fs.mkdirSync(tapesDir, { recursive: true });
+      const tapePath = path.join(tapesDir, 'admin-users.json');
+      fs.writeFileSync(
+        tapePath,
+        JSON.stringify(
+          {
+            schemaVersion: '1.0.0',
+            scenarioId: 'admin-users',
+            title: 'Admin Users',
+            recordedAt: '2026-11-29T00:00:00.000Z',
+            charter: 'happy-path-baseline',
+            baseUrl: 'https://example.test/admin/users',
+            tags: ['@p0'],
+            persona: { role: 'primary', dataBuilderRef: 'UserBuilder.standardUser()' },
+            preconditions: [],
+            networkContracts: [],
+            semanticSteps: [
+              {
+                stepIndex: 1,
+                intent: 'open admin users page',
+                businessStep: 'Navigate to Admin Users',
+                pageRoute: '/admin/users',
+                componentCandidate: 'AdminUsersComponent',
+                action: 'goto',
+                locatorContract: { strategy: 'url', value: '/admin/users' },
+              },
+            ],
+            expectedStates: [
+              {
+                description: 'Heading visible',
+                businessStep: 'Verify Admin Users heading',
+                targetComponent: 'AdminUsersComponent',
+                targetProperty: 'heading',
+                assertionType: 'toBeVisible',
+                expectedValueRef: 'true',
+                afterStepIndex: 1,
+              },
+            ],
+          },
+          null,
+          2
+        )
+      );
+
+      const tapeCli = path.join(ROOT, 'scripts', 'tape-cli.mjs');
+      execFileSync(
+        process.execPath,
+        [
+          tapeCli,
+          'patch',
+          'admin-users',
+          '--bind-entity',
+          'User',
+          '--bind-entity',
+          'User',
+          '--bind-action',
+          'adminUsersP0',
+          '--bind-transition',
+          'User:initial->active',
+          '--bind-invariant',
+          'inv-admin-users-p0',
+        ],
+        { cwd: tmp, stdio: 'pipe' }
+      );
+
+      const patched = JSON.parse(fs.readFileSync(tapePath, 'utf8'));
+      assert.deepEqual(patched.ontology, {
+        entities: ['User'],
+        actions: ['adminUsersP0'],
+        transitions: ['User:initial->active'],
+        invariants: ['inv-admin-users-p0'],
+      });
+    } finally {
+      fs.rmSync(tmp, { recursive: true, force: true });
+    }
+  });
 });
+
