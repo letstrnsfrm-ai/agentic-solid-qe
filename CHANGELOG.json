@@ -1,7 +1,17 @@
 {
   "schemaVersion": "1.0.0",
-  "latestVersion": "0.51.1",
+  "latestVersion": "0.51.2",
   "releases": [
+    {
+      "version": "0.51.2",
+      "date": "2026-11-29",
+      "highlights": [
+        "feat(tape-cli): add --bind-entity, --bind-action, --bind-transition, and --bind-invariant flags to cortex tape patch (#95) (#96)"
+      ],
+      "nextActions": [
+        "Run `npx cortex upgrade` to sync v0.51.2."
+      ]
+    },
     {
       "version": "0.51.1",
       "date": "2026-11-29",
