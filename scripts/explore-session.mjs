@@ -16,6 +16,7 @@ import { fileURLToPath } from 'node:url';
 import { assertSafeTargetHttpUrl } from './report-cloud.mjs';
 import { isSafeRegexPattern } from './dotnet-enterprise-analyzer.mjs';
 import { buildAgentBrowserEnv, buildAgentBrowserNetworkFlags } from './lib/explore-proxy.mjs';
+import { captureCheckpointStorageState } from './lib/explore-checkpoint.mjs';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const ROOT = process.cwd();
@@ -181,7 +182,7 @@ export function findFreePort(host = '127.0.0.1') {
 
 export function parseSnapshotRefs(snapshotText = '') {
   const refMap = new Map();
-  const roleNamelessCounts = new Map();
+  const roleTotalCounts = new Map();
   const roleNamedEntries = new Map();
   const extractHint = (line) => {
     const hm = line.match(/\bhint=["']([^"']+)["']/i);
@@ -196,11 +197,9 @@ export function parseSnapshotRefs(snapshotText = '') {
       const role = m[1].toLowerCase();
       const name = m[2] || '';
       const hint = extractHint(line);
-      let nth;
-      if (!name) {
-        nth = roleNamelessCounts.get(role) || 0;
-        roleNamelessCounts.set(role, nth + 1);
-      }
+      const roleIdx = roleTotalCounts.get(role) || 0;
+      roleTotalCounts.set(role, roleIdx + 1);
+      const nth = !name ? roleIdx : undefined;
       const refKey = `@${m[3]}`;
       refMap.set(refKey, { role, name, ...(nth !== undefined ? { nth } : {}), ...(hint ? { hint } : {}), rawLine: line });
       if (name) {
@@ -216,11 +215,9 @@ export function parseSnapshotRefs(snapshotText = '') {
       const role = m[2].toLowerCase();
       const name = m[3] || '';
       const hint = extractHint(line);
-      let nth;
-      if (!name) {
-        nth = roleNamelessCounts.get(role) || 0;
-        roleNamelessCounts.set(role, nth + 1);
-      }
+      const roleIdx = roleTotalCounts.get(role) || 0;
+      roleTotalCounts.set(role, roleIdx + 1);
+      const nth = !name ? roleIdx : undefined;
       const refKey = `@${m[1]}`;
       refMap.set(refKey, { role, name, ...(nth !== undefined ? { nth } : {}), ...(hint ? { hint } : {}), rawLine: line });
       if (name) {
@@ -567,29 +564,31 @@ export function finalizeDraftTape(draftTape, scenarioId) {
   } catch {
     /* keep raw baseUrl */
   }
-  if (cleanedSteps.length > 0 && cleanedSteps[0].action !== 'goto' && startRoute && startRoute !== '/') {
+  const shiftedGoto = cleanedSteps.length > 0 && cleanedSteps[0].action !== 'goto' && Boolean(startRoute && startRoute !== '/');
+  if (shiftedGoto) {
     const firstStep = cleanedSteps[0];
-    const targetRoute = startRoute;
     cleanedSteps.unshift({
       stepIndex: 1,
-      intent: `Navigate to ${targetRoute}`,
-      businessStep: firstStep.businessStep || `Navigate to ${targetRoute}`,
-      pageRoute: targetRoute,
+      intent: `Navigate to ${startRoute}`,
+      businessStep: firstStep.businessStep || `Navigate to ${startRoute}`,
+      pageRoute: startRoute,
       componentCandidate: firstStep.componentCandidate || 'MainSectionComponent',
       action: 'goto',
-      locatorContract: { strategy: 'url', value: targetRoute },
+      locatorContract: { strategy: 'url', value: startRoute },
       ...(firstStep.actor ? { actor: firstStep.actor } : {}),
     });
-    cleanedSteps.forEach((st, i) => {
-      st.stepIndex = i + 1;
-    });
+    cleanedSteps.forEach((st, i) => { st.stepIndex = i + 1; });
   }
+  const shiftArr = (arr, key) => (Array.isArray(arr) ? arr : []).map((x) => (shiftedGoto && typeof x?.[key] === 'number' ? { ...x, [key]: x[key] + 1 } : x));
+  const capturedVariables = shiftArr(draftTape.capturedVariables, 'capturedAtStep');
   const finalized = {
     ...draftTape,
     scenarioId: safeId,
     baseUrl,
     recordedAt: new Date().toISOString(),
     semanticSteps: cleanedSteps,
+    expectedStates: shiftArr(draftTape.expectedStates, 'afterStepIndex'),
+    ...(capturedVariables.length > 0 ? { capturedVariables } : {}),
     networkContracts: Array.isArray(draftTape.networkContracts) ? draftTape.networkContracts : [],
   };
   delete finalized.__recordedBuilderValues;
@@ -1774,20 +1773,18 @@ async function cmdCheckpoint(args) {
     if (!parsed) {
       const rawDump = runAgentBrowser(
         session,
-        [
-          'eval',
-          'JSON.stringify({ url: location.href, localStorage: Object.fromEntries(Object.entries(localStorage)), sessionStorage: Object.fromEntries(Object.entries(sessionStorage)) })',
-        ],
+        ['eval', 'JSON.stringify({ url: location.href, localStorage: Object.fromEntries(Object.entries(localStorage)), sessionStorage: Object.fromEntries(Object.entries(sessionStorage)) })'],
         { allowFail: true }
       );
       parsed = { url: state.url, cookies: [], localStorage: {}, sessionStorage: {} };
       try {
         const inner = JSON.parse(rawDump);
-        const obj = typeof inner === 'string' ? JSON.parse(inner) : inner;
-        parsed = { ...parsed, ...obj };
-      } catch {
-        /* fallback */
-      }
+        parsed = { ...parsed, ...(typeof inner === 'string' ? JSON.parse(inner) : inner) };
+      } catch { /* fallback */ }
+    }
+    if (!Array.isArray(parsed.cookies) || parsed.cookies.length === 0) {
+      const savedState = captureCheckpointStorageState(runAgentBrowser, session);
+      if (savedState.cookies.length > 0) parsed.cookies = savedState.cookies;
     }
     const ckPath = path.join(CHECKPOINTS_DIR, `${name}.json`);
     writePrivateJson(ckPath, {
