@@ -1,69 +1,26 @@
-# Agentic-SOLID-QE (`agentic-solid-qe` · CLI: `cortex` / `asqe`)
+# Agentic-SOLID-QE
 
-> **Zero-API-key, token-efficient agent skill framework** bridging **Autonomous Live Exploration** (`agent-browser` + `cortex explore`), **Deterministic SOLID Playwright TypeScript Compilation** (`cortex compile`), **Live Drift Healing** (`cortex heal`), and **2,000-Test Enterprise Java/C# Legacy Migration** (`cortex wave`).
->
-> Works natively across **Antigravity, Claude Code, GitHub Copilot, Cursor, and Windsurf** · **MIT Licensed** · **Current Release: `v0.51.0`**
+[![Latest Release](https://img.shields.io/github/v/release/letstrnsfrm-ai/agentic-solid-qe?label=release&color=blue)](https://github.com/letstrnsfrm-ai/agentic-solid-qe/releases)
+[![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
+[![Node.js >= 20.12](https://img.shields.io/badge/node-%3E%3D20.12.0-brightgreen.svg)](package.json)
+[![Agents](https://img.shields.io/badge/agents-Antigravity%20%7C%20Claude%20Code%20%7C%20Copilot%20%7C%20Cursor%20%7C%20Windsurf-6e5494.svg)](#2-minute-quick-start)
+[![Zero API Keys](https://img.shields.io/badge/zero%20API%20keys-100%25%20local%20%C2%B7%20no%20telemetry-0f766e.svg)](#enterprise-scale--optional-cortex-cloud)
 
----
+**Turn your AI coding agent into a disciplined Playwright QA engineer.**
 
-## Why `agentic-solid-qe`?
+`agentic-solid-qe` (`cortex` / `asqe` CLI) guides AI coding agents to explore live web apps, compile repeatable **SOLID Playwright TypeScript** suites (pages, SRP components, typed data builders, DI fixtures, passive NFR guards), separate real bugs from locator drift, and cut agent token burn by **76–95%** — with **zero LLM API keys** and **zero telemetry by default**.
 
-| Problem in Ad-Hoc AI Test Automation | `agentic-solid-qe` (`v0.51.0`) Solution |
-| :--- | :--- |
-| **Token Burn & Context Rot** (monolithic prompts, noisy DOM dumps, 10+ file-read turns) | **5-Pillar Token Efficiency:** `AGENTS.md` (528 tok), `≤ 500`-tok `SKILL.md`, `≤ 800`-tok topic references, `≤ 400`-tok single-call `cortex context` packs, `cortex tape` CLI, pruned `-i` browser deltas, and failure-only `verify:fast` reporting. |
-| **Brittle, Unmaintainable Generated Specs** (inline selectors, `waitForTimeout`, `expect()` everywhere) | **Deterministic SOLID Compiler (`cortex compile`):** Enforces `≤ 150`-line SRP Components (`IdentifiableComponent`, `WizardStepContract`, `StateSeederContract`, `FlowContract`), zero `expect()` in `src/`, Data Builders (DIP), and business-domain `test.step()`. |
-| **Slow Re-Exploration of Deep Flows** | **Resume-First `cortex explore`:** Reuses existing specs (`--from-spec`), `<1s` browser checkpoints (`--checkpoint`), or API seeders (`--from-seed`) with batched actions and `--compile --verify --emit-seeder`. |
-| **Flaky CI vs. Real Bugs** | **Differential `cortex heal`:** Replays failing routes live to distinguish **Genuine Regressions** (drafting secret-redacted `defects/DEFECT-*.md` without weakening assertions) from **Safe Locator/Auth Drift** with 3-Layer Shared-Module Blast-Radius Protection. |
-| **2,000+ Legacy Selenium / RestAssured / .NET Tests** | **Squad Wave Factory (`cortex wave`):** Multi-`.csproj`/Maven squad analyzer, Wave-0 Seeder/Flow rationalization, autonomous `--run --verify` micro-batches, and HTML N:1 Parity Dashboard. |
+[2-Minute Quick Start](#2-minute-quick-start) · [What It Generates](#what-it-generates) · [100-Test Case Study](#real-world-proof-100-test-orangehrm-showcase) · [How It Works](#how-it-works) · [Core Capabilities](#core-capabilities) · [CLI & Skills](#cli--skill-reference) · [Guardrails](#enforced-quality-token--security-guardrails) · [Enterprise & Cloud](#enterprise-scale--optional-cortex-cloud)
 
 ---
 
-## Measured Token-Efficiency Benchmarks (`v0.51.0`)
+## 2-Minute Quick Start
 
-Measured with the deterministic token estimator shared by [`audit:solid`](scripts/audit-solid.mjs) and [`scripts/lib/cli-output.mjs`](scripts/lib/cli-output.mjs):
-
-| Surface | Before | `v0.51.0` | Reduction |
-| :--- | ---: | ---: | ---: |
-| `AGENTS.md` *(injected on every turn)* | 2,477 tok | **528 tok** | **-78.7%** |
-| `.github/copilot-instructions.md` *(zero eager reference preloads)* | 922 tok | **460 tok** | **-50.1%** |
-| Worst-case `references/*.md` topic load | 4,019 tok | **774 tok** *(avg 602 tok across 23 chunks)* | **-80.7%** |
-| `cortex orchestrate` *(auto-compact in agent shells)* | 249 tok (17L) | **107 tok (5L)** | **-57.0%** |
-| `cortex gaps --compact` | 1,883 tok (242L) | **97 tok (4L)** | **-94.8%** |
-| `cortex compile --compact` *(dry-run)* | 773 tok (118L) | **47 tok (3L)** | **-93.9%** |
-| `cortex heal` *(auto-compact triage card)* | 158 tok (25L) | **22 tok (2L)** | **-86.1%** |
-| Multi-file context read (`domain-memory` + `graph` + shard + tape + `src/`) | ~5,900 tok (5–8 turns) | **286–398 tok in 1 call** (`cortex context`) | **-93% to -95%** |
-| Session Tape inspection & variant cloning (raw JSON + schema) | ~6,206 tok | **42 tok (`list`) / 454 tok (`show`)** + 1-call `clone`/`patch` | **-92.7%** |
-| `npm run verify:fast` *(pass)* | verbose stream | **27 tok (1L)** *(zero-ANSI failure excerpts on fail)* | **~90%+** |
-
----
-
-## Autonomous Closed-Loop QE Lifecycle
-
-**Operating Model:** **Human = Direction & Review** (states QE goals, approves scenario/triage/PR gates, completes interactive MFA/CAPTCHA). **Agent = Autonomous Executor** (routes all commands and structured `GATE_OPTIONS` questions through `npx cortex orchestrate`).
-
-```mermaid
-flowchart LR
-  H["Human QE Goal"] --> M["/agentic-solid-qe<br/>npx cortex orchestrate --loop --compact"]
-  M --> B["--bootstrap --discover-shards<br/>(Stage 0 Live Route Shards)"]
-  B --> CTX["--context<br/>(<=400 tok pack)"]
-  CTX --> E["--explore start|batch|finish<br/>(--compile --verify)"]
-  E --> T["--tape clone|patch<br/>(--set-data Builder overrides)"]
-  T --> V["--verify [--fast]<br/>(tsc + graph + audit + tests)"]
-  V -- "Fail" --> D["--heal-action dry-run|apply<br/>(--verify-affected)"]
-  D -- "Real Bug" --> B2["defects/DEFECT-*.md"]
-  D -- "UI/Auth Drift" --> V
-  V -- "Pass" --> CI["--ci-init<br/>Sharded CI + cortex report"]
-```
-
----
-
-## 5-Minute Quick Start
-
-### 1. Install Into Any Existing or New Repository (Non-Destructive)
+### Option A: Add to Your Own Repository (Non-Destructive)
 
 ```bash
 # Requires Node.js >= 20.12.0
-npx --yes github:letstrnsfrm-ai/agentic-solid-qe#v0.51.0 init . \
+npx --yes github:letstrnsfrm-ai/agentic-solid-qe#v0.51.2 init . \
   --url https://your-app-url.com \
   --name "Your App"
 
@@ -72,170 +29,358 @@ npx playwright install chromium
 npx cortex orchestrate --bootstrap --discover-shards
 ```
 
-- **Non-destructive:** Merges `package.json` scripts & `bin.cortex`, `tsconfig.json` path aliases (`@contracts/*`, `@components/*`, `@pages/*`, `@data/*`, `@fixtures/*`, `@domains/*`, `@shared/*`), and `.gitignore` without overwriting existing `src/` or `tests/`.
-- **Legacy-safe:** Backs up pre-existing `AGENTS.md` / `.github/copilot-instructions.md` to `.agents/legacy-backups/`. Inside Java (`pom.xml`/`build.gradle`) or C# (`*.sln`/`*.csproj`) repos, auto-installs side-by-side in `e2e-playwright/`.
-- **Want the SauceDemo sandbox demo?** Pass `--demo` to `init`.
+- **Non-destructive:** Merges `package.json` scripts & `bin.cortex`, `tsconfig.json` `@*` path aliases, and `.gitignore` without overwriting existing `src/` or `tests/`.
+- **Legacy-safe:** Backs up pre-existing `AGENTS.md` / `.github/copilot-instructions.md` to `.agents/legacy-backups/`. Inside Java (`pom.xml` / `build.gradle`) or C# (`*.sln` / `*.csproj`) repos, auto-installs side-by-side in `e2e-playwright/`.
 
-### 2. Copy-Paste Prompt for Your AI Coding Agent
+### Option B: Try the 60-Second SauceDemo Sandbox (`--demo`)
 
-> *"Read `AGENTS.md` and invoke `/agentic-solid-qe`. Route all commands and questions through `npx cortex orchestrate` (`--loop --compact`, `--bootstrap --discover-shards`, `--explore`, `--tape`, `--heal-action`, `--ci-init`, `--verify`) to advance our E2E coverage 1 test at a time."*
+```bash
+mkdir asqe-demo && cd asqe-demo
+npx --yes github:letstrnsfrm-ai/agentic-solid-qe#v0.51.2 init . --demo
+npm install && npx playwright install chromium
+npx cortex orchestrate --compact
+```
 
-### 3. Day-2 Non-Destructive Upgrades
+### Hand Off to Your AI Coding Agent
+
+Pick either **Guided Mode** (pauses at human review gates) or **Autonomous Mode** (runs a goal-locked loop with scheduled check-in digests):
+
+- **Guided Mode (1 vertical slice at a time):**
+  > *"Read `AGENTS.md` and invoke `/agentic-solid-qe`. Route all commands and gate questions through `npx cortex orchestrate --loop --compact` to grow our Playwright coverage one vertical slice at a time."*
+- **Autonomous Mode (goal-locked loop with check-in intervals):**
+  > *"Read `AGENTS.md` and start autonomous QE mode via `npx cortex orchestrate --autonomous start --goal "Cover core auth and checkout flows" --interval 1h`, quarantining real regressions in `defects/` while progressing."*
+
+### Day-2 Non-Destructive Upgrades
 
 ```bash
 npx cortex upgrade --check           # Check against latest GitHub Release tag
 npx cortex upgrade --diff            # Preview config drift patches (.agents/upgrade-patches/)
-npx cortex upgrade                   # Sync skills, scripts & schemas (100% preserves domain shards, src/, tests/ & local-overrides.md)
+npx cortex upgrade                   # Sync skills, scripts & schemas (100% preserves domain shards, .agents/overrides/, src/ & tests/)
 npx cortex upgrade --apply-patches   # Opt-in config patch apply
 ```
 
 ---
 
-## Complete `cortex` CLI & Skill Reference
+## What It Generates
 
-### Core `cortex` CLI Commands (`npx cortex <cmd>`)
+### 1. Declarative, SOLID Playwright Specs (Zero Inline Selectors, Zero `waitForTimeout`)
+
+Compiled from a recorded Session Tape into [`tests/e2e-checkout.spec.ts`](tests/e2e-checkout.spec.ts) with fixture DI, typed Data Builders, and business-domain `test.step()`:
+
+```ts
+import { test, expect } from '@fixtures/app.fixture';
+import { UserBuilder } from '@data/user.builder';
+import { ProductBuilder } from '@data/product.builder';
+import { CheckoutBuilder } from '@data/checkout.builder';
+
+test.describe('Swag Labs End-to-End Checkout [@p0 @smoke @checkout]', () => {
+  test('Standard persona completes full checkout with accurate tax @p0 @smoke', async ({
+    loginPage, inventoryPage, checkoutPage,
+  }) => {
+    const standardUser = UserBuilder.standardUser();
+    const backpack = ProductBuilder.backpack();
+    const customer = CheckoutBuilder.defaultCustomer();
+    const expected = CheckoutBuilder.backpackOrderSummary();
+
+    await test.step('Authenticate as standard customer', async () => {
+      await loginPage.open();
+      await loginPage.loginAs(standardUser);
+    });
+
+    await test.step('Select product and proceed to checkout', async () => {
+      await inventoryPage.catalog.addItemToCart(backpack.name);
+      await inventoryPage.header.openCart();
+      await checkoutPage.cart.proceedToCheckout();
+    });
+
+    await test.step('Submit customer details and verify totals with tax', async () => {
+      await checkoutPage.form.submitCustomerInfo(customer);
+      await expect(checkoutPage.summary.subtotalLabel).toContainText(expected.subtotalText);
+      await expect(checkoutPage.summary.totalLabel).toContainText(expected.totalText);
+    });
+  });
+});
+```
+
+### 2. Token-Compact Agent Output
+
+Instead of flooding the agent's context window with raw logs and multi-file reads, `cortex` emits dense, structured status and gate cards:
+
+```text
+$ npx cortex orchestrate --compact
+CORTEX | Swag Labs (SauceDemo Reference Sandbox) (https://www.saucedemo.com) | Stage 2 — Persona, Boundary & Resilience Expansion
+HEALTH | shards:3 (uncovered:0, stale:0) | tapes:2 (uncompiled:0) | specs:2 | legacy:0r/0t | fails:0 | ci:ok
+NEXT   | /agentic-solid-qe -> npx cortex orchestrate --verify [auto:yes]
+WHY    | Shards covered, tapes compiled, zero drift, CI ok. Operational QE Ontology reports 4 uncovered semantic gap(s).
+GATE_OPTIONS | [1] (Recommended) Cover [P1] ontology invariant 'inv-checkout-requires-customer-info' on Order -> ...
+             | [2] Clone 'saucedemo-e2e-checkout' into a @p1 boundary/negative variant via cortex tape clone -> ...
+
+$ npm run audit:solid
+✅ SOLID & Federated Brain Audit Passed (8 skills < 500 tokens, 1 root hub + 3 shard(s) <= 150 lines,
+   6 components <= 150 lines, 3 pages, 2 specs verified against 31 Data Builder literals,
+   ontology: 4 entities (7/10 transitions, 4/5 invariants)).
+```
+
+---
+
+## Real-World Proof: 100-Test OrangeHRM Showcase
+
+See a complete, clean-room enterprise suite inside this repository at [`case-studies/orangehrm/`](case-studies/orangehrm/README.md):
+
+| Dimension | OrangeHRM OS 5.9 Reference Showcase ([`case-studies/orangehrm/`](case-studies/orangehrm/README.md)) |
+| :--- | :--- |
+| **Coverage** | **100 Playwright TypeScript tests** across **12 modules** (`14` spec files + `auth.setup.ts`) |
+| **SOLID Architecture** | **13 Pages** (`≤ 250`L), **6 SRP Components** (`≤ 150`L), **4 Data Builders**, **DI fixtures** (`app.fixture.ts`) |
+| **Seeding & NFRs** | Dynamic API client & `StateSeederContract` (`orangehrm.seeder.ts`) + passive **NFR `runtimeGuard`** & collectors |
+| **Defect Traceability** | **4 structured defect reports** filed under `case-studies/orangehrm/defects/DEFECT-*.md` linked to explicit skips |
+| **Candid Empirical Audit** | Full 3-run stability logs ([`RUN-SUMMARY.md`](case-studies/orangehrm/RUN-SUMMARY.md)) and unvarnished build report ([`orangehrm-hands-on-report.md`](case-studies/orangehrm/orangehrm-hands-on-report.md)) — including real friction findings that directly drove `v0.51` pit-of-success audit and triage hardening |
+
+### Measured Token-Efficiency Highlights
+
+Measured deterministically with [`scripts/audit-solid.mjs`](scripts/audit-solid.mjs) and [`scripts/lib/cli-output.mjs`](scripts/lib/cli-output.mjs):
+
+- **`-76.6%` always-on prompt overhead:** `AGENTS.md` is **579 tokens** (down from `2,477`), keeping every agent turn lean.
+- **`-93%` to `-95%` context-gathering cost:** `npx cortex context` packs matching shards, `src/` signatures, compact tapes, and blast-radius `IMPACT` into **1 call (`≤ 400` tok)** instead of 5–8 file reads (`~5,900` tok).
+- **`-92.9%` coverage-gap reporting & `~90%+` test feedback savings:** `cortex gaps --compact` (**134 tok**, 5 lines) and `npm run verify:fast` (**~27 tok**, 1 line on pass; zero-ANSI excerpts on fail).
+
+<details>
+<summary><strong>Full Measured Token-Efficiency Table (10 Surfaces)</strong></summary>
+
+| Surface | Before | Current (`v0.51.2`) | Reduction |
+| :--- | ---: | ---: | ---: |
+| `AGENTS.md` *(injected on every turn)* | 2,477 tok | **579 tok** | **-76.6%** |
+| `.github/copilot-instructions.md` *(zero eager reference preloads)* | 922 tok | **497 tok** | **-46.1%** |
+| Worst-case `references/*.md` topic load | 4,019 tok | **774 tok** *(avg 607 tok across 25 chunks)* | **-80.7%** |
+| `cortex gaps --compact` | 1,883 tok (242L) | **134 tok (5L)** | **-92.9%** |
+| `cortex compile --compact` *(dry-run)* | 773 tok (118L) | **137 tok (5L)** | **-82.3%** |
+| `cortex orchestrate --compact` *(incl. ontology `GATE_OPTIONS`)* | multi-step manual triage | **371 tok (6L)** | **1-call routing** |
+| `cortex ontology --gaps` | raw spec/shard scan | **198 tok (5L)** | **semantic index** |
+| Multi-file context read (`domain-memory` + `graph` + shard + tape + `src/`) | ~5,900 tok (5–8 turns) | **334 tok in 1 call** (`≤ 400` tok budget) | **-93% to -95%** |
+| Session Tape inspection & variant cloning (raw JSON + schema) | ~6,206 tok | **42 tok (`list`) / 454 tok (`show`)** + 1-call `clone`/`patch` | **-92.7%** |
+| `npm run verify:fast` *(pass)* | verbose stream | **~27 tok (1L)** *(zero-ANSI failure excerpts on fail)* | **~90%+** |
+
+</details>
+
+---
+
+## How It Works
+
+**Operating Model:** **Human = Direction & Review** (states QE goals, approves scenario/triage/PR gates, completes interactive MFA/CAPTCHA). **Agent = Autonomous Executor** (routes commands and structured `GATE_OPTIONS` questions through `npx cortex orchestrate`).
+
+```mermaid
+flowchart LR
+  H["Human QE Goal"] --> O["/agentic-solid-qe<br/>cortex orchestrate --loop --compact"]
+  O --> B["Bootstrap & Ontology<br/>--bootstrap --discover-shards<br/>cortex ontology --seed"]
+  B --> CTX["Scoped Context Pack<br/>--context (<=400 tok)"]
+  CTX --> E["Live Exploration<br/>--explore (CDP resume + NFRs)"]
+  E --> C["SOLID Compile & Variants<br/>--compile / --tape clone|patch"]
+  C --> V["Fast Gate + Passive NFRs<br/>--verify [--fast]"]
+  V -- "Fail" --> T["Triage & Heal<br/>cortex triage / cortex heal"]
+  T -- "Real App / NFR Bug" --> D["defects/DEFECT-*.md<br/>(linked traceability)"]
+  T -- "Safe UI / Auth Drift" --> V
+  V -- "Pass" --> CI["Sharded CI & Dual-Persona Map<br/>--ci-init / cortex map"]
+```
+
+---
+
+## Core Capabilities
+
+| Problem in Ad-Hoc AI Test Automation | How `agentic-solid-qe` Solves It |
+| :--- | :--- |
+| **Token Burn & Context Rot** (giant prompts, raw DOM dumps, 10+ file reads per turn) | **5-Pillar Token Efficiency:** Lean `AGENTS.md` (`579` tok), `≤ 500`-tok progressive skills, `≤ 800`-tok lazy references & sharded `.agents/overrides/<topic>.md` team policies, 1-call `≤ 400`-tok `cortex context` packs, `cortex tape` DSL, pruned `-i` browser deltas, and failure-only `verify:fast`. |
+| **Brittle, Unmaintainable Generated Specs** (inline selectors, `waitForTimeout`, `expect()` everywhere) | **Deterministic SOLID Compiler (`cortex compile`):** Generates SRP Components (`≤ 150`L), Pages (`≤ 250`L), zero `expect()` in `src/`, Fixture DI (`app.fixture.ts`), typed Data Builders, and contracts (`IdentifiableComponent`, `WizardStepContract`, `ApiClientContract`, `StateSeederContract`, `FlowContract`). |
+| **Blind Route Coverage & Missing Business Rules** | **Operational QE Ontology & Dual-Persona Map:** `cortex ontology` models domain Entities, Actions, State Transitions, and Invariants (bound via `cortex tape patch --bind-*`), flags uncovered semantic gaps, and `cortex map` renders both an Engineering architecture graph and a Stakeholder business coverage view. |
+| **Slow Re-Exploration of Deep Flows** | **Resume-First `cortex explore`:** Reuses existing specs (`--from-spec`), `<1s` browser checkpoints (`--checkpoint`), or API seeders (`--from-seed`) with batched actions, enterprise proxy/TLS support (`PLAYWRIGHT_PROXY`, `IGNORE_HTTPS_ERRORS`), and `--compile --verify --emit-seeder`. |
+| **Missed Accessibility, Perf & Runtime Errors** | **Pit-of-Success Built-In NFRs (`src/shared/nfr/`):** Passive `runtimeGuard` automatically captures console errors, uncaught page errors, and 5xx responses on every test, paired with zero-`expect()` Accessibility (`axe-core` WCAG), Performance (FCP/LCP/CLS), and Security Hygiene collectors (`npm run test:a11y\|perf\|security\|nfr`). |
+| **Flaky CI vs. Real Regressions** | **First-Class Triage (`cortex triage`) & Differential Healing (`cortex heal`):** Distinguishes **Real App/NFR Regressions** (`cortex triage --scaffold-defect` -> secret-redacted `defects/DEFECT-*.md` with enforced `test.skip` traceability, never weakening assertions) from **Safe Locator/Auth Drift** with shared-module blast-radius rollback. |
+| **2,000+ Legacy Selenium / .NET Tests & 100-Engineer Repos** | **Wave Migration Factory & Federated Brain:** `cortex wave` migrates multi-`.csproj`/Maven Java & C# suites in verified micro-batches with an HTML N:1 Parity Dashboard; `cortex sync --squad <name>` partitions 100+ engineers into conflict-free squad hubs and `src/domains/<squad>/`. |
+
+---
+
+## 4 Adoption Tracks
+
+1. **Greenfield / Single-App (5-Stage Coverage Ladder):** Advance 1 test at a time via `/agentic-solid-qe`:
+   - **Stage 0 (Foundation):** `init` + `00-env-bootstrap` (`baseUrl`, `.auth/<persona>.json`, route shards, starter `ontology.json`).
+   - **Stage 1 (`@p0` Baseline):** 1 `happy-path-baseline` vertical slice per uncovered shard (`--explore` -> `--compile --apply` -> `verify:fast`).
+   - **Stage 2 (`@smoke`/`@regression`):** Clone/patch existing tapes (`cortex tape clone|patch`) for personas, boundaries, state interruptions, ontology invariants, and NFRs.
+   - **Stage 3 (Complex Enterprise):** Conditional wizards (`WizardStepContract`), typed APIs (`ApiClientContract` + `AuthTokenBridge`), cross-portal handoffs, and composable `StateSeederContract`s.
+   - **Stage 4 (CI & Day-2 Operations):** Sharded CI (`--ci-init`), dual-persona `cortex map`, and continuous `cortex triage` / `cortex heal`.
+2. **Existing Team Prompts, Rules & Helper Scripts (`/05-skill-migrator`):**
+   ```bash
+   npm run migrate:skill -- --discover
+   npm run migrate:skill -- ./path/to/legacy-prompt-or-script --name 06-billing-seeder --squad billing --apply
+   npm run verify
+   ```
+   Decomposes oversized `.cursorrules`, `CLAUDE.md`, prompts, and `.sh`/`.js`/`.ts`/`.py` helpers into `< 500`-tok skills, secret-redacted `references/`, Session Tapes, and `.agents/overrides/` policies.
+3. **2,000-Test Enterprise Java & C#/.NET Legacy Migration (`cortex wave`):**
+   ```bash
+   npx cortex wave --scan ../legacy-dotnet-suite [--squad motor-b2c]   # multi-.csproj / Maven discovery + ledger
+   npx cortex wave --scaffold-wave0 --apply                           # scaffold shared Wave-0 StateSeeders & Flows
+   npx cortex wave --run --verify --batch-size 5 --workers 4          # resume-safe micro-batch compile + verify
+   npx cortex wave --dashboard                                        # render reports/migration-dashboard.html
+   ```
+   Handles Selenium `@FindBy`/`[FindsBy]`, God Page Object auto-splitting, `[OneTimeSetUp]`/`BaseTest`, SpecFlow/Reqnroll BDD, RestAssured/RestSharp/HttpClient APIs, and `@DataProvider`/`[TestCase]` builders.
+4. **Multi-Squad Federated Brain (100+ Engineers) & Patterns A–D:**
+   ```bash
+   npx cortex sync --squad motor-b2c
+   npx cortex sync --squad agent-portal
+   ```
+   Isolates each squad in `.agents/domain/domains/<squad>/` and `src/domains/<squad>/`, supporting **Pattern A** (Conditional Wizards + `RelativeDateHelper`), **Pattern B** (`ApiClientContract` + `AuthTokenBridge`), **Pattern C** (Cross-Portal Multi-Actor Handoffs), and **Pattern D** (Composable `StateSeederContract` auto-teardown).
+
+---
+
+## CLI & Skill Reference
+
+### Everyday Commands
 
 | Command | Purpose |
 | :--- | :--- |
-| `npx cortex orchestrate [--loop --compact]` | **Unified Single Entry Point:** Smart Auto-Drain loop + structured `gatePayload`/`GATE_OPTIONS` + sub-workflow routing (`--bootstrap --discover-shards`, `--explore`, `--tape`, `--heal-action`, `--ci-init`, `--context`, `--verify`). |
-| `npx cortex orchestrate --autonomous <start\|loop\|step\|resume\|status\|stop\|quarantine>` | **Fully Autonomous QE Mode:** Locks objectives at kickoff (`--goal`, `--focus`, `--routes`, `--interval 30m\|1h\|2h`), ranks `GATE_OPTIONS` autonomously, streams live `AUTO-DECISION` updates + `.agents/domain/autonomous-decisions.md`, quarantines regressions/ambiguous drift to keep progressing, and soft-pauses at each check-in interval with a Progress & Decision Digest. |
-| `npx cortex context [--route\|--squad\|--tape\|--spec\|--file]` | Builds a single `≤ 400`-token scoped Context Pack (matching shards, `src/` signatures, compact tape DSL, spec metadata, and blast-radius `IMPACT`). |
-| `npx cortex impact [--file <p>\|--base <ref>\|--specs-only]` | Fixture-aware blast-radius & affected-spec analyzer distinguishing shared components/builders from isolated page fixtures. |
-| `npx cortex tape list\|show\|clone\|patch [--set-data]` | Inspects and mutates v1 Session Tapes and Data Builders (`--set-data <Builder.fn().prop=val>`) without reading raw JSON; auto-validates before writing. |
-| `npx cortex explore start\|act\|batch\|capture\|checkpoint\|actor\|finish` | High-speed headless/headed `agent-browser` runner with CDP resume (`--from-spec`, `--checkpoint`, `--from-seed`), pruned `-i` deltas, secret redaction, inline assertions, builder value hydration, and `--compile --verify --emit-seeder`. |
-| `npx cortex compile <id> [--squad <sq>] [--apply] [--compact]` | Deterministic Session-Tape-to-SOLID TypeScript compiler (Components, Wizard Steps, API Clients, Seeders, Flows, Builders, Fixtures, Specs, Shard capabilities). |
-| `npx cortex heal [--spec <path>] [--apply] [--verify-affected]` | Differential failure triage: classifies Auth Drift vs. Genuine App Regression (`defects/DEFECT-*.md`) vs. high-confidence Locator Drift with transactional shared-module rollback. |
-| `npx cortex verify [--fast] [--affected] [--specs <list>] [--with-engine]` | Parallel two-tier gate (`tsc` incremental + `domain:graph` + `audit:solid` + `validate:tapes` + targeted/affected/smoke tests) with failure-only zero-ANSI output. |
-| `npx cortex wave [--scan <dir>] [--scaffold-wave0] [--run --verify] [--dashboard]` | 2,000-test enterprise Java/C#/.NET Squad Wave Factory with resume-safe ledger, Wave-0 Seeders/Flows, and HTML N:1 Parity Dashboard. |
-| `npx cortex migrate --discover \| <path> --name <id> [--apply]` | Discovers & decomposes `.cursorrules`, `CLAUDE.md`, custom prompts, helper scripts, and individual legacy Java/C# tests. |
-| `npx cortex graph` / `npx cortex map` | Compiles `.agents/domain/domain-graph.json` and renders interactive `reports/system-map.html` (including `StateSeederContract` nodes & KPI cards). |
-| `npx cortex gaps [--compact\|--summary\|--squad <sq>]` | Coverage, staleness, traceability, and `handoffRecommendations` analyzer. |
-| `npx cortex audit [--squad <sq>]` | Runs SOLID, Federated Brain, Cross-Squad Boundary, Token Budget, Release Version Sync, and Secret/Security gates. |
-| `npx cortex upgrade [--check\|--diff\|--apply-patches\|--to <tag>]` | Manifest-tracked incremental upgrader with stale-file pruning and `.agents/upgrade-patches/`. |
-| `npx cortex report [--dry-run\|--out <file>]` | Opt-in sanitized governance & `tokenFootprint` telemetry emitter for Cortex Cloud (zero telemetry by default). |
+| `npx cortex orchestrate [--loop --compact]` | Unified entry point: Smart Auto-Drain loop, ranked `GATE_OPTIONS`, and sub-workflow routing (`--bootstrap`, `--explore`, `--tape`, `--heal-action`, `--ci-init`, `--context`, `--verify`, `--autonomous`, `--resume-gate`). |
+| `npx cortex context [--route\|--squad\|--tape\|--spec\|--file]` | Builds a single `≤ 400`-tok Context Pack (shards, `src/` signatures, compact tape DSL, and blast-radius `IMPACT`). |
+| `npx cortex explore start\|act\|batch\|checkpoint\|finish` | Live `agent-browser` runner with CDP resume (`--from-spec`, `--checkpoint`, `--from-seed`), proxy/TLS support, pruned `-i` deltas, and `--compile --verify --emit-seeder`. |
+| `npx cortex compile <id> [--squad <sq>] [--apply]` | Deterministic Session-Tape-to-SOLID TypeScript compiler (Components, Pages, Steps, APIs, Seeders, Flows, Builders, Fixtures, Specs). |
+| `npx cortex triage [--scaffold-defect "<title>"]` / `cortex heal` | Separates real App/NFR Bugs (`defects/DEFECT-*.md`) from safe Locator/Auth Drift with transactional shared-module rollback. |
+| `npx cortex verify [--fast] [--affected] [--with-engine]` | Parallel gate (`tsc` + `domain:graph` + `audit:solid` + `validate:tapes` + targeted/affected/smoke tests) with failure-only output. |
 
-### The 8 Progressive-Disclosure Skills (`.agents/skills/`)
+<details>
+<summary><strong>Full <code>cortex</code> CLI Reference (All 23 Subcommands)</strong></summary>
+
+| Command | Purpose |
+| :--- | :--- |
+| `npx cortex init <dir> [--url <url> --name <name> --demo]` | Non-destructive install/scaffold into any repo (or SauceDemo `--demo` sandbox). |
+| `npx cortex sync [--squad <sq>] [--org-brain <dir>]` | Syncs framework skills/scripts or scaffolds isolated multi-squad domain hubs & folders. |
+| `npx cortex orchestrate [--loop --compact]` / `status` | Unified single entry point, Smart Auto-Drain loop, `GATE_OPTIONS`, and `--resume-gate`. |
+| `npx cortex orchestrate --autonomous <start\|loop\|step\|resume\|status\|stop\|quarantine>` | Goal-locked autonomous QE mode (`--goal`, `--focus`, `--routes`, `--interval 30m\|1h\|2h`) with live `AUTO-DECISION` logs, defect quarantine, and check-in digests. |
+| `npx cortex context [--route\|--squad\|--tape\|--spec\|--file\|--entity\|--action]` | Single-call `≤ 400`-tok scoped Context Pack (shards, `src/` signatures, tape DSL, ontology, and blast-radius `IMPACT`). |
+| `npx cortex impact [--file <path>\|--base <ref>\|--specs-only]` | Fixture-aware blast-radius & affected-spec analyzer distinguishing shared components/builders from isolated pages. |
+| `npx cortex ontology [--gaps\|--validate\|--seed]` | Operational QE Ontology CLI: infers, validates, and reports uncovered Entities, Actions, State Transitions, and Invariants. |
+| `npx cortex tape list\|show\|clone\|patch [--set-data] [--bind-entity\|--bind-action\|--bind-transition\|--bind-invariant]` | Inspects, clones, patches, and ontology-binds v1 Session Tapes and Data Builders without reading raw JSON. |
+| `npx cortex explore start\|act\|batch\|capture\|checkpoint\|actor\|finish` | High-speed `agent-browser` runner with CDP resume, proxy/TLS env support, secret redaction, and `--compile --verify --emit-seeder`. |
+| `npx cortex compile <id> [--squad <sq>] [--apply] [--compact]` | Deterministic Session-Tape-to-SOLID TypeScript compiler. |
+| `npx cortex triage [--scaffold-defect "<title>" --kind <kind> --spec <path>]` | First-class failure triage & structured `defects/DEFECT-*.md` scaffolder (defaults to dry-run live triage). |
+| `npx cortex heal [--spec <path>] [--apply] [--verify-affected]` | Differential live drift healer with transactional shared-module rollback. |
+| `npx cortex verify [--fast] [--affected] [--specs <list>] [--with-engine]` | Parallel static + test verification gate with zero-ANSI failure excerpts. |
+| `npx cortex wave [--scan <dir>] [--scaffold-wave0] [--run --verify] [--dashboard]` | 2,000-test Java & C#/.NET Squad Wave Factory with resume-safe ledger and HTML N:1 Parity Dashboard. |
+| `npx cortex migrate --discover \| <path> --name <id> [--apply]` | Decomposes `.cursorrules`, `CLAUDE.md`, prompts, scripts, and legacy tests into lean skills/tapes/shards. |
+| `npx cortex graph` | Compiles `.agents/domain/domain-graph.json` route, capability, and seeder index. |
+| `npx cortex map [--serve]` | Renders interactive `reports/system-map.html` with Dual-Persona Engineering Architecture & Stakeholder Business Coverage views. |
+| `npx cortex gaps [--compact\|--summary\|--squad <sq>]` | Coverage, staleness, traceability, ontology gap, and `handoffRecommendations` analyzer. |
+| `npx cortex audit [--squad <sq>]` | Runs SOLID, Pit-of-Success DI/Defect, Ontology, Federated Brain, Token Budget, Script Ratchet, Release Sync, and Security gates. |
+| `npx cortex upgrade [--check\|--diff\|--apply-patches\|--to <tag>]` | Manifest-tracked non-destructive upgrader with stale-file pruning and `.agents/upgrade-patches/`. |
+| `npx cortex runner start --cloud-url <url>` | Zero-LLM-API-Key outbound pull-only VPC Runner Daemon for Cortex Cloud work orders. |
+| `npx cortex auth push\|pull\|status --persona <id>` | Zero-dependency AES-256-GCM encrypted VPC Auth Vault for `.auth/<persona>.json` with strict TTL enforcement. |
+| `npx cortex report [--dry-run\|--out <file>]` | Opt-in sanitized governance & `tokenFootprint` telemetry emitter for Cortex Cloud (`CORTEX_OFFLINE=1` disables automatically). |
+
+</details>
+
+<details>
+<summary><strong>The 8 Progressive-Disclosure Skills (<code>.agents/skills/</code>)</strong></summary>
 
 | Skill ID | Slash Command | Responsibility |
 | :--- | :--- | :--- |
 | `agentic-solid-qe` | `/agentic-solid-qe` | Single entry point, Smart Auto-Drain loop, 5-Stage Coverage Ladder, onboarding/upgrades & optional subagent isolation. |
 | `00-env-bootstrap` | `/00-env-bootstrap` | Configures `baseUrl`, captures reusable `.auth/<persona>.json` (`storageState`) for SSO/MFA apps, and seeds route shards. |
-| `01-cli-explorer` | `/01-cli-explorer` | Live `cortex explore` / `agent-browser` recon, multi-oracle checks (functional, API, boundary, a11y, visual), defects & Session Tapes. |
-| `02-solid-architect` | `/02-solid-architect` | Compiles 1 Session Tape at a time into SOLID TypeScript (`src/` + `tests/`) and heals until `verify:fast` / `verify` is green. |
-| `03-drift-healer` | `/03-drift-healer` | 8-way live root-cause triage (app bug ➔ `defects/DEFECT-*.md` vs. safe UI/wizard/API/auth drift healing). |
-| `04-ci-pipeline` | `/04-ci-pipeline` | Curates `@p0`/`@smoke`/`@regression`/`@api-contract` tags and sharded GitHub Actions / Azure DevOps CI pipelines. |
-| `05-skill-migrator` | `/05-skill-migrator` | Migrates legacy rules, prompts, helper scripts, and Java/C#/.NET test suites into `<500`-tok skills, tapes, and SOLID suites. |
+| `01-cli-explorer` | `/01-cli-explorer` | Live `cortex explore` / `agent-browser` recon, multi-oracle checks (functional, API, boundary, NFR), defects & Session Tapes. |
+| `02-solid-architect` | `/02-solid-architect` | Compiles 1 Session Tape at a time into SOLID TypeScript (`src/` + `tests/`) and iterates until `verify:fast` / `verify` is green. |
+| `03-drift-healer` | `/03-drift-healer` | 8-way live root-cause triage (app/NFR bug -> `defects/DEFECT-*.md` vs. safe UI/wizard/API/auth drift healing). |
+| `04-ci-pipeline` | `/04-ci-pipeline` | Curates `@p0`/`@smoke`/`@regression`/`@api-contract`/`@nfr` tags and sharded GitHub Actions / Azure DevOps CI pipelines. |
+| `05-skill-migrator` | `/05-skill-migrator` | Migrates legacy rules, prompts, helper scripts, and Java/C#/.NET suites into `< 500`-tok skills, tapes, and SOLID suites. |
 | `agent-browser` | `/agent-browser` | Compact Rust-backed browser CLI syntax (`open`, `--cdp`, `snapshot -i`, `a11y`, `state save`, network mocking). |
 
----
-
-## 4 Onboarding Tracks
-
-### Track 1: Greenfield / Single-App Coverage (5-Stage Ladder)
-Advance coverage **1 test at a time** via `/agentic-solid-qe`:
-- **Stage 0 (Foundation):** `init` + `00-env-bootstrap` (`baseUrl`, `.auth/<persona>.json`, route shards).
-- **Stage 1 (`@p0` Baseline):** 1 `happy-path-baseline` vertical slice per uncovered shard (`cortex explore` ➔ `cortex compile --apply` ➔ `verify:fast`).
-- **Stage 2 (`@smoke`/`@regression`):** Reuse existing Pages/Components/Builders for `multi-persona-auth`, `boundary-analysis`, `state-interruption`, and `accessibility` via `cortex tape clone|patch`.
-- **Stage 3 (Complex Enterprise):** Conditional wizards (`WizardStepContract`), backend APIs (`ApiClientContract` + `AuthTokenBridge`), cross-portal handoffs, and composable `StateSeederContract`s.
-- **Stage 4 (CI & Day-2 Healing):** Sharded CI pipelines (`04-ci-pipeline`) + continuous `cortex heal`.
-
-### Track 2: Existing Team Prompts, Rules & Helper Scripts (`/05-skill-migrator`)
-```bash
-npm run migrate:skill -- --discover
-npm run migrate:skill -- ./path/to/legacy-prompt-or-script --name 06-billing-seeder --squad billing --apply
-npm run verify
-```
-Decomposes oversized `.cursorrules`, `CLAUDE.md`, prompts, and `.sh`/`.js`/`.ts`/`.py` helpers into `<500`-tok `SKILL.md` bundles, secret-redacted `references/` & `scripts/`, Session Tapes, and `≤150`-line Domain Shards.
-
-### Track 3: 2,000-Test Enterprise Java & C#/.NET Legacy Migration (`cortex wave`)
-```bash
-npx cortex wave --scan ../legacy-dotnet-suite [--squad motor-b2c]   # multi-.csproj / Maven squad discovery + ledger
-npx cortex wave --scaffold-wave0 --apply                           # scaffold shared Wave-0 StateSeeders & Flows
-npx cortex wave --run --verify --batch-size 5 --workers 4          # autonomous resilient micro-batch compile + verify
-npx cortex wave --dashboard                                        # render reports/migration-dashboard.html
-```
-Handles Selenium `@FindBy`/`[FindsBy]`, God Page Object auto-splitting, `[OneTimeSetUp]` / `BaseTest` inheritance, SpecFlow/Reqnroll BDD, RestAssured/RestSharp/HttpClient API tests, and `@DataProvider`/`[TestCase]` builder extraction.
-
-### Track 4: Multi-Squad Federated Brain (100+ Engineers) & Patterns A–D
-Partition squads without merge conflicts or context bloat:
-```bash
-npx cortex sync --squad motor-b2c
-npx cortex sync --squad agent-portal
-```
-Each squad owns isolated `.agents/domain/domains/<squad>/` hubs/shards and `src/domains/<squad>/{api,components,pages,steps,seeders,flows,data,fixtures}/`, supporting:
-- **Pattern A:** Conditional multi-step wizards (`WizardStepContract<TRiskProfile>` + `RelativeDateHelper`).
-- **Pattern B:** Typed backend API clients (`ApiClientContract` + `AuthTokenBridge`) for `@api-contract` tests and `<300ms` precondition seeding.
-- **Pattern C:** Cross-portal multi-actor handoffs (`actors[]` + isolated `BrowserContext`s + `capturedVariables`).
-- **Pattern D:** Executable `resumesFrom` (`api-seed`, `checkpoint-state`, `ui-prereq`) + `StateSeederContract` fixture auto-teardown.
-
----
-
-## Repository Architecture
-
-```text
-agentic-solid-qe/
-├── AGENTS.md                           # Universal lean agent router (<= 600 tok)
-├── .github/copilot-instructions.md     # Lean Copilot router (<= 600 tok, zero eager preloads)
-├── .agents/
-│   ├── domain/
-│   │   ├── domain-memory.md            # Tier 0 Root Domain Hub (<= 150 lines)
-│   │   ├── domain-graph.json           # Compiled route/capability index
-│   │   ├── session-tape.schema.json    # v1 Session Tape JSON Schema (managed via cortex tape/explore)
-│   │   ├── shards/*.md                 # Feature shards (<= 150 lines)
-│   │   └── domains/<squad>/            # Optional Tier 1/2 Federated Squad Hubs & Shards
-│   └── skills/<id>/
-│       ├── SKILL.md                    # Progressive-disclosure workflow (<= 500 tok)
-│       └── references/*.md             # Focused lazy-loaded topic chunks (<= 800 tok each)
-├── .exploratory/tapes/*.json           # Schema-validated v1 Session Tapes
-├── defects/DEFECT-*.md                 # Secret-redacted regression reports
-├── src/
-│   ├── contracts/                      # IdentifiableComponent, ErrorBanner, WizardStep, ApiClient, StateSeeder, Flow
-│   ├── components/                     # SRP UI components (<= 150 lines, zero expect())
-│   ├── pages/                          # Page orchestrators (<= 250 lines, zero expect())
-│   ├── data/                           # Typed Data Builders (DIP, zero hardcoded secrets)
-│   ├── fixtures/app.fixture.ts         # OCP/ISP fixtures + overlay handlers + explorePause CDP hook
-│   └── shared/                         # AuthTokenBridge, RelativeDateHelper, explore-handshake, overlay-handler
-├── tests/*.spec.ts                     # Declarative specs with business-domain test.step() & CI tags
-└── scripts/
-    ├── lib/cli-output.mjs              # Shared token estimator, compact mode, ANSI strip & failure summaries
-    ├── context-pack.mjs                # `cortex context` (<= 400 tok single-call packs)
-    ├── tape-cli.mjs                    # `cortex tape` (list/show/clone/patch)
-    ├── orchestrate.mjs                 # `cortex orchestrate --loop --compact`
-    ├── explore-session.mjs             # `cortex explore` (CDP resume, batch DSL, pruned -i deltas)
-    ├── compile-tape.mjs                # `cortex compile`
-    ├── heal-drift.mjs                  # `cortex heal`
-    ├── verify-fast.mjs                 # `verify:fast` & `verify` (parallel static + failure-only test runner)
-    ├── audit-solid.mjs                 # SOLID, token budget, version-sync & security gate
-    ├── validate-tapes.mjs              # Session Tape schema & security validator
-    ├── migration-wave-factory.mjs      # `cortex wave` + dotnet-enterprise-analyzer.mjs + legacy-test-migrator.mjs
-    ├── build-domain-graph.mjs          # `cortex graph` + build-system-map.mjs (`cortex map`)
-    ├── sync-skills.mjs                 # `cortex init|sync` & CLI dispatcher
-    ├── upgrade-framework.mjs           # `cortex upgrade`
-    ├── report-cloud.mjs                # `cortex report` (opt-in sanitized governance telemetry)
-    └── self-test.mjs                   # 38-suite deterministic engine self-test harness
-```
+</details>
 
 ---
 
 ## Enforced Quality, Token & Security Guardrails
 
-Running `npm run verify:fast` (inner loop, `<1s` static gate) or `npm run verify` (full gate with `self-test.mjs` + `@smoke|@p0`) enforces:
-- **Token Budgets (`audit:solid`):** `AGENTS.md ≤ 600` tok, `.github/copilot-instructions.md ≤ 600` tok, `SKILL.md ≤ 500` tok, `references/*.md ≤ 800` tok (preserving `local-overrides.md`), zero orphaned skill references.
-- **SOLID & Scale Caps (`audit:solid`):** Zero `expect()` outside `tests/*.spec.ts`, Components/Steps/Seeders `≤ 150` lines, Pages `≤ 250` lines, Fixtures/Builders `≤ 200` lines, `≤ 10` tests/spec, required CI tags, zero `test.only`/`waitForTimeout`/`networkidle`, business-domain `test.step()`.
-- **Security Hardening:** Strict Playwright locator allowlist, secret & BiDi/Trojan-Source redaction in `DEFECT-*.md` and migrated refs, path-traversal confinement, IPv4/IPv6 SSRF & offline-egress blocking, git-staged `.env`/`.auth` leak prevention, exact pinned dependencies, and `npx --no-install` in CI.
-- **Release Integrity:** Framework `package.json` ↔ `CHANGELOG.json` version consistency enforced in `audit:solid`.
+Running `npm run verify:fast` (inner loop) or `npm run verify` (full gate including **104 passing deterministic engine tests** across `scripts/self-test.mjs` and `scripts/tests/*.test.mjs`) enforces:
+
+- **Token & Governance Budgets (`audit:solid`):** `AGENTS.md ≤ 600` tok, `.github/copilot-instructions.md ≤ 600` tok, `SKILL.md ≤ 500` tok, `references/*.md` & `.agents/overrides/*.md ≤ 800` tok, zero orphaned skill references, and framework script line-count ratchet.
+- **SOLID & Pit-of-Success Rules (`audit:solid`):** Zero `expect()` outside `tests/*.spec.ts`, Components/Steps/Seeders `≤ 150`L, Pages `≤ 250`L, Fixtures/Builders `≤ 200`L, `≤ 10` tests/spec, **Fixture DI enforcement** (no direct `new *Page()` / `new *Component()` in specs), **Defect Traceability** on `test.skip`/`test.fixme`, Ontology integrity, scoped reviewed suppressions, required CI tags, business-domain `test.step()`, and zero `test.only`/`waitForTimeout`/`networkidle`.
+- **Security Hardening:** Strict Playwright locator allowlist, secret & BiDi/Trojan-Source redaction in `DEFECT-*.md` and migrated refs, path-traversal & symlink confinement, IPv4/IPv6 SSRF & offline-egress blocking, destructive-flag stripping at subcommand boundaries, git-staged `.env`/`.auth` leak prevention, exact pinned dependencies, and `npx --no-install` in CI.
+- **Release Integrity:** `package.json` ↔ `CHANGELOG.json` ↔ git tag version consistency verified automatically in `audit:solid`.
+
+<details>
+<summary><strong>Repository Architecture & File Layout</strong></summary>
+
+```text
+agentic-solid-qe/
+├── AGENTS.md                           # Universal lean agent router (<= 600 tok)
+├── .github/copilot-instructions.md     # Lean Copilot router (<= 600 tok, zero eager preloads)
+├── Dockerfile.runner                   # Non-root Node 22 Zero-API-Key VPC Runner image
+├── .agents/
+│   ├── domain/
+│   │   ├── domain-memory.md            # Tier 0 Root Domain Hub (<= 150 lines)
+│   │   ├── domain-graph.json           # Compiled route/capability index
+│   │   ├── ontology.json               # Operational QE Ontology (entities/actions/transitions/invariants)
+│   │   ├── session-tape.schema.json    # v1 Session Tape JSON Schema
+│   │   ├── shards/*.md                 # Feature shards (<= 150 lines)
+│   │   └── domains/<squad>/            # Optional Tier 1/2 Federated Squad Hubs & Shards
+│   ├── overrides/<topic>.md            # Sharded team policy overrides (<= 800 tok each, upgrade-safe)
+│   └── skills/<id>/
+│       ├── SKILL.md                    # Progressive-disclosure workflow (<= 500 tok)
+│       └── references/*.md             # Lazy-loaded topic chunks (<= 800 tok each)
+├── .exploratory/tapes/*.json           # Schema-validated v1 Session Tapes
+├── defects/DEFECT-*.md                 # Secret-redacted regression reports
+├── case-studies/orangehrm/             # 100-test clean-room OrangeHRM reference showcase & empirical report
+├── src/
+│   ├── contracts/                      # IdentifiableComponent, ErrorBanner, WizardStep, ApiClient, StateSeeder, Flow, StatelessHelper
+│   ├── components/                     # SRP UI components (<= 150 lines, zero expect())
+│   ├── pages/                          # Page orchestrators (<= 250 lines, zero expect())
+│   ├── data/                           # Typed Data Builders (DIP, zero hardcoded secrets)
+│   ├── fixtures/app.fixture.ts         # OCP/ISP DI fixtures + overlay handlers + explorePause CDP hook
+│   └── shared/
+│       ├── api/                        # AppApiClient, AuthTokenBridge
+│       ├── nfr/                        # Passive runtimeGuard + Accessibility, Performance & Security collectors
+│       └── ui/                         # RelativeDateHelper, explore-handshake, overlay-handler
+├── tests/*.spec.ts                     # Declarative specs with business-domain test.step() & CI tags
+└── scripts/
+    ├── orchestrate.mjs                 # `cortex orchestrate --loop --compact | --autonomous`
+    ├── context-pack.mjs                # `cortex context` (<= 400 tok single-call packs)
+    ├── impact-graph.mjs                # `cortex impact` (fixture-aware blast-radius analyzer)
+    ├── tape-cli.mjs                    # `cortex tape` (list/show/clone/patch/ontology bindings)
+    ├── explore-session.mjs             # `cortex explore` (CDP resume, batch DSL, proxy-aware, pruned -i deltas)
+    ├── compile-tape.mjs                # `cortex compile`
+    ├── heal-drift.mjs                  # `cortex heal`
+    ├── verify-fast.mjs                 # `cortex verify` (`verify:fast` & full `verify`)
+    ├── audit-solid.mjs                 # SOLID, token budget, pit-of-success, ontology & security gate
+    ├── validate-tapes.mjs              # Session Tape schema & security validator
+    ├── migration-wave-factory.mjs      # `cortex wave` + dotnet-enterprise-analyzer.mjs + legacy-test-migrator.mjs
+    ├── build-domain-graph.mjs          # `cortex graph` + build-system-map.mjs (`cortex map`)
+    ├── sync-skills.mjs                 # `cortex init|sync` & unified CLI dispatcher
+    ├── upgrade-framework.mjs           # `cortex upgrade`
+    ├── runner-daemon.mjs               # `cortex runner` (Zero-API-Key VPC Runner Daemon)
+    ├── auth-vault.mjs                  # `cortex auth` (AES-256-GCM VPC Auth Vault)
+    ├── report-cloud.mjs                # `cortex report` (opt-in sanitized governance telemetry)
+    ├── lib/                            # cli-output, ontology/, triage-cli, autonomous-mode, audit-solid-rules, overrides
+    ├── self-test.mjs                   # Core deterministic engine test harness
+    └── tests/*.test.mjs                # Focused regression & feature test suites (104 engine tests total)
+```
+
+</details>
 
 ---
 
-## Opt-In Governance Telemetry (`Cortex Cloud`)
+## Enterprise Scale & Optional Cortex Cloud
 
-The MIT core operates **100% locally with zero API keys and zero telemetry by default**. Teams wanting multi-repo Stage 0–4 maturity dashboards, `tokenFootprint` tracking, and automated GitHub/Azure DevOps PR comment bots can opt in via CI:
+The MIT core runs **100% locally with zero LLM API keys and zero telemetry by default**. Teams scaling across multiple repositories or regulated VPC environments can optionally connect to **Cortex Cloud**:
 
-```bash
-npx cortex report --dry-run   # Inspect exact sanitized JSON payload (counts, stage, solidPassed, tokenFootprint)
-# Upload with CORTEX_CLOUD_URL & CORTEX_CLOUD_TOKEN (disabled automatically when CORTEX_OFFLINE=1)
-npx cortex report
-```
+- **Opt-In Governance Telemetry (`cortex report`):** Emits a sanitized JSON rollup (Stage 0–4 maturity, SOLID audit status, shard/tape counts, `tokenFootprint`) for cross-repo dashboards and automated GitHub/Azure DevOps PR comments. Automatically disabled whenever `CORTEX_OFFLINE=1`.
+  ```bash
+  npx cortex report --dry-run   # Inspect exact sanitized JSON payload before sending
+  # Upload in CI when CORTEX_CLOUD_URL & CORTEX_CLOUD_TOKEN are set:
+  npx cortex report
+  ```
+- **Zero-API-Key VPC Runner Daemon (`cortex runner` + [`Dockerfile.runner`](Dockerfile.runner)):** Outbound pull-only worker (zero bundled LLM SDKs, zero static LLM API keys) that runs inside your VPC, executes deterministic or enterprise agent-seat work orders, and parks cleanly on human approval gates (`--resume-gate`).
+  ```bash
+  CORTEX_CLOUD_TOKEN=<token> npx cortex runner start \
+    --cloud-url https://your-cortex-cloud-host \
+    --executor deterministic
+  ```
+- **Encrypted VPC Auth Vault (`cortex auth`):** Zero-dependency AES-256-GCM envelope encryption for `.auth/<persona>.json` Playwright `storageState` with strict TTLs so session cookies stay strictly inside your VPC vault (`file://` or `aws-sm://`) and are never sent to Cortex Cloud:
+  ```bash
+  npx cortex auth push --persona standard --ttl 8h --vault aws-sm://qe-auth
+  ```
 
 ---
 
