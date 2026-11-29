@@ -182,7 +182,7 @@ export function findFreePort(host = '127.0.0.1') {
 
 export function parseSnapshotRefs(snapshotText = '') {
   const refMap = new Map();
-  const roleNamelessCounts = new Map();
+  const roleTotalCounts = new Map();
   const roleNamedEntries = new Map();
   const extractHint = (line) => {
     const hm = line.match(/\bhint=["']([^"']+)["']/i);
@@ -197,11 +197,9 @@ export function parseSnapshotRefs(snapshotText = '') {
       const role = m[1].toLowerCase();
       const name = m[2] || '';
       const hint = extractHint(line);
-      let nth;
-      if (!name) {
-        nth = roleNamelessCounts.get(role) || 0;
-        roleNamelessCounts.set(role, nth + 1);
-      }
+      const roleIdx = roleTotalCounts.get(role) || 0;
+      roleTotalCounts.set(role, roleIdx + 1);
+      const nth = !name ? roleIdx : undefined;
       const refKey = `@${m[3]}`;
       refMap.set(refKey, { role, name, ...(nth !== undefined ? { nth } : {}), ...(hint ? { hint } : {}), rawLine: line });
       if (name) {
@@ -217,11 +215,9 @@ export function parseSnapshotRefs(snapshotText = '') {
       const role = m[2].toLowerCase();
       const name = m[3] || '';
       const hint = extractHint(line);
-      let nth;
-      if (!name) {
-        nth = roleNamelessCounts.get(role) || 0;
-        roleNamelessCounts.set(role, nth + 1);
-      }
+      const roleIdx = roleTotalCounts.get(role) || 0;
+      roleTotalCounts.set(role, roleIdx + 1);
+      const nth = !name ? roleIdx : undefined;
       const refKey = `@${m[1]}`;
       refMap.set(refKey, { role, name, ...(nth !== undefined ? { nth } : {}), ...(hint ? { hint } : {}), rawLine: line });
       if (name) {

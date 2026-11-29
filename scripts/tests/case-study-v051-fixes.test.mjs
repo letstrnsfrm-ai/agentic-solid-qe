@@ -55,4 +55,19 @@ describe('v0.51.0 case-study regression fixes', () => {
     assert.equal(res.cookies[0].httpOnly, true);
     assert.equal(fs.existsSync(path.dirname(savedPath)), false, 'temp dir should be cleaned up');
   });
+
+  it('#87: parseSnapshotRefs assigns unnamed roles their DOM-order nth across named + unnamed elements', async () => {
+    const { parseSnapshotRefs } = await import('../explore-session.mjs');
+    const snap = [
+      '- textbox "Search" [ref=e34]',
+      '- textbox [ref=e13]',
+      '- textbox "Type for hints..." [ref=e26]',
+      '- textbox [ref=e40]',
+    ].join('\n');
+    const map = parseSnapshotRefs(snap);
+    assert.equal(map.get('@e34')?.nth, undefined);
+    assert.equal(map.get('@e13')?.nth, 1);
+    assert.equal(map.get('@e26')?.nth, undefined);
+    assert.equal(map.get('@e40')?.nth, 3);
+  });
 });
