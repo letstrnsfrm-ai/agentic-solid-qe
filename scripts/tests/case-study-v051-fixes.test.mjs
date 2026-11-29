@@ -112,4 +112,20 @@ describe('v0.51.0 case-study regression fixes', () => {
     assert.equal(tape.semanticSteps[1].stepIndex, 2);
     assert.equal(tape.expectedStates[0].afterStepIndex, 1, 'assertion should run AFTER synthetic goto (stepIndex 1)');
   });
+
+  it('#89: init adds test:a11y, test:perf, test:security, and test:nfr to adopter package.json', () => {
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'asqe-init-89-'));
+    try {
+      execFileSync(process.execPath, [SYNC_SCRIPT, 'init', tmp, '--url', 'https://example.test'], {
+        cwd: ROOT,
+        stdio: 'pipe',
+      });
+      const pkg = JSON.parse(fs.readFileSync(path.join(tmp, 'package.json'), 'utf8'));
+      for (const key of ['test:a11y', 'test:perf', 'test:security', 'test:nfr']) {
+        assert.equal(typeof pkg.scripts?.[key], 'string', `missing script ${key}`);
+      }
+    } finally {
+      fs.rmSync(tmp, { recursive: true, force: true });
+    }
+  });
 });
