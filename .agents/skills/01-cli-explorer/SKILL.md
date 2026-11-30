@@ -5,9 +5,9 @@ description: Autonomous feature discovery, multi-page/multi-portal exploration, 
 
 # Skill 01: CLI Explorer & Coverage Curator
 
-## 1. Recon & Resume-First Start (FR-1.1)
-1. Run `npx cortex context [--route <p>|--squad <s>]` (`≤ 400` tok), `npm run coverage:gaps -- --compact`, and `npx cortex ontology --gaps`.
-2. **Start (`npx cortex explore`, headless):** Prefer `--from-spec <spec> [--until-step "<step>"]`, `--from-seed <seeder> --url <url>`, or `--checkpoint <name>`; use `--url <baseUrl>` only for new routes.
+## 1. Reuse Gate & Resume-First Start (FR-1.1)
+1. Run `npx cortex context [--route <p>|--entity <E>]` (`≤ 400` tok) or `npx cortex reuse`. If `SPEC_REUSE`, skip browser and clone/patch Tape or extend spec.
+2. **Start (`npx cortex explore`, headless):** Prefer `--checkpoint <name>`, `--from-seed <seeder> --url <url>`, or `--from-spec <spec> [--until-step "<step>"]`; bare `--url` only for greenfield routes.
 3. **Checkpoint 1:** Present **Top 3 Uncovered Scenarios** (`references/charters.md`); pick **1**.
 
 ## 2. Batched Exploration & Variants (FR-1.2, FR-1.3)

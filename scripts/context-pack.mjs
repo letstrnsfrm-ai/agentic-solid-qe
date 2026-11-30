@@ -22,6 +22,7 @@ import { capToTokens, estimateTokens } from './lib/cli-output.mjs';
 import { collectOverrides, formatOverridesForContextPack } from './lib/overrides-store.mjs';
 import { buildImpactGraph, getFileImpact } from './impact-graph.mjs';
 import { resolveContextOntologySlice, collectOntologyKeywords, formatContextOntologyLines } from './lib/ontology.mjs';
+import { collectEnrichedScopeKeywords, computeReusePlan, formatReusePlanLines } from './lib/spec-reuse-index.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 
@@ -201,16 +202,21 @@ function collectShards(rootDir, { route = '', squad = '' } = {}) {
       }) ||
       (routeSlug.length > 0 && path.basename(file, '.md').toLowerCase().includes(routeSlug));
     if (matchesSquad && matchesRoute) {
+      const capMatch = content.match(/\*\*Published Capabilities:\*\*\s*(.+)/i);
+      const publishedCapabilities = capMatch
+        ? capMatch[1].split(',').map((s) => s.trim().replace(/^`|`$/g, '')).filter(Boolean)
+        : [];
       const bullets = content
         .split('\n')
-        .filter((l) => /^\s*[-*]\s+/.test(l))
+        .filter((l) => /^\s*[-*]\s+/.test(l) && !/^\s*[-*]\s+\*\*(?:Owner Squad|Last Verified|Routes|Published Capabilities):\*\*/i.test(l))
         .map((l) => l.trim().slice(0, 110))
-        .slice(0, 6);
+        .slice(0, 4);
       shards.push({
         rel,
         squad: shardSquad,
         title: titleMatch ? titleMatch[1].trim() : path.basename(file, '.md'),
         routes,
+        publishedCapabilities,
         bullets,
       });
     }
@@ -224,7 +230,7 @@ function collectArchitecture(rootDir, { squad = '', keywords = [] } = {}) {
     throw new Error(`Security Error: Invalid --squad '${squad}'. Must match /^[a-z0-9-]+$/.`);
   }
   const resolvedRoot = path.resolve(rootDir);
-  const kwLower = keywords.map((k) => String(k || '').toLowerCase()).filter((k) => k.length >= 2);
+  const kwLower = [...new Set(keywords.map((k) => String(k || '').toLowerCase()).filter((k) => k.length >= 2))];
   const srcRoot = normSquad
     ? path.resolve(resolvedRoot, 'src/domains', normSquad)
     : path.resolve(resolvedRoot, 'src');
@@ -254,11 +260,21 @@ function collectArchitecture(rootDir, { squad = '', keywords = [] } = {}) {
       }
     }
     if (kwLower.length > 0) {
-      const matched = out.filter((item) => {
-        const hay = `${item.rel} ${item.className} ${item.methods.join(' ')} ${item.locators.join(' ')}`.toLowerCase();
-        return kwLower.some((k) => hay.includes(k));
-      });
-      return matched.length > 0 ? matched : out.slice(0, 4);
+      const scored = out
+        .map((item) => {
+          const idHay = `${item.rel} ${item.className}`.toLowerCase();
+          const bodyHay = `${item.methods.join(' ')} ${item.locators.join(' ')}`.toLowerCase();
+          let score = 0;
+          for (const k of kwLower) {
+            if (idHay.includes(k)) score += 10 + k.length;
+            else if (bodyHay.includes(k)) score += 2 + Math.min(k.length, 6);
+          }
+          return { item, score };
+        })
+        .filter((x) => x.score > 0)
+        .sort((a, b) => b.score - a.score || a.item.className.localeCompare(b.item.className))
+        .map((x) => x.item);
+      return scored.length > 0 ? scored : out.slice(0, 4);
     }
     return out;
   };
@@ -355,6 +371,9 @@ export function buildContextPack(
   }
 
   let shards = collectShards(rootDir, { route: route || ontologySlice?.entity?.routes?.[0] || '', squad });
+  if (route || squad || ontologySlice) {
+    keywords.push(...collectEnrichedScopeKeywords({ route, entity, action, shards, ontologySlice }));
+  }
   const arch = collectArchitecture(rootDir, { squad, keywords });
 
   // Compute reverse-dependency blast radius for --file or shared modules consumed by --spec
@@ -390,12 +409,6 @@ export function buildContextPack(
     return score;
   };
 
-  // Issue #63: when --tape/--spec/--file scopes the pack without an explicit
-  // --route/--squad, collectShards returns every shard alphabetically and the
-  // SHARDS block crowds the architecture lines out of the <=400-token budget.
-  // Rank shards by the same keywords used for tapes/specs and keep only the
-  // matching ones (falling back to the top 3 when nothing matches, mirroring
-  // collectArchitecture's fallback), so the relevant shard is shown first.
   if (!route && !squad && lowerKeywords.length > 0) {
     const scored = shards
       .map((sh) => ({
@@ -427,11 +440,23 @@ export function buildContextPack(
     .sort((a, b) => scoreRelevance(b) - scoreRelevance(a) || a.localeCompare(b));
 
   const overrides = collectOverrides(rootDir, { route, squad, skill, keywords: lowerKeywords });
+  const reusePlan = computeReusePlan(rootDir, {
+    route: route || ontologySlice?.entity?.routes?.[0] || '',
+    squad,
+    entity,
+    action,
+    baseUrl,
+    shards,
+    arch,
+    tapes: allTapes,
+    ontologySlice,
+  });
 
   return {
     scope: { route: route || null, squad: squad || null, tape: tape || null, spec: spec || null, file: file || null, skill: skill || null, entity: entity || null, action: action || null },
     app: { baseUrl, authSessions },
     ...(ontologySlice ? { ontologySlice } : {}),
+    reusePlan,
     shards,
     overrides,
     architecture: arch,
@@ -464,30 +489,34 @@ export function formatContextPack(pack, { maxTokens = 400 } = {}) {
     lines.push(`IMPACT | Shared deps (prefer additive OCP or run affected): ${items}`);
   }
 
+  if (pack.reusePlan && !pack.tapeSummary) {
+    lines.push(...formatReusePlanLines(pack.reusePlan, { includeSpecs: !pack.specInfo }));
+  }
+
   if (pack.tapeSummary) lines.push(pack.tapeSummary);
   if (pack.overrides?.length > 0) lines.push(...formatOverridesForContextPack(pack.overrides));
 
   if (pack.shards.length > 0) {
     lines.push(`SHARDS (${pack.shards.length}):`);
-    for (const sh of pack.shards.slice(0, 5)) {
+    for (const sh of pack.shards.slice(0, 4)) {
       lines.push(`  - ${sh.rel} [${sh.routes.join(', ') || 'no-routes'}]: ${sh.title}`);
       if (pack.scope.route || pack.scope.squad) {
-        for (const b of sh.bullets.slice(0, 3)) lines.push(`    ${b}`);
+        for (const b of sh.bullets.slice(0, 1)) lines.push(`    ${b}`);
       }
     }
   }
 
   const fmtSig = (item) => {
     const parts = [];
-    if (item.methods.length) parts.push(`fn:${item.methods.slice(0, 5).join(',')}`);
-    if (item.locators.length) parts.push(`loc:${item.locators.slice(0, 5).join(',')}`);
+    if (item.methods.length) parts.push(`fn:${item.methods.slice(0, 4).join(',')}`);
+    if (item.locators.length) parts.push(`loc:${item.locators.slice(0, 4).join(',')}`);
     return `${item.className}(${parts.join('; ')})`;
   };
 
   const { pages, components, builders, apiClients, seeders, flows } = pack.architecture;
-  if (pages.length) lines.push(`PAGES  | ${pages.slice(0, 6).map(fmtSig).join(' | ')}`);
-  if (components.length) lines.push(`COMPS  | ${components.slice(0, 8).map(fmtSig).join(' | ')}`);
-  if (builders.length) lines.push(`DATA   | ${builders.slice(0, 6).map(fmtSig).join(' | ')}`);
+  if (pages.length) lines.push(`PAGES  | ${pages.slice(0, 4).map(fmtSig).join(' | ')}`);
+  if (components.length) lines.push(`COMPS  | ${components.slice(0, 5).map(fmtSig).join(' | ')}`);
+  if (builders.length) lines.push(`DATA   | ${builders.slice(0, 4).map(fmtSig).join(' | ')}`);
   if (apiClients.length) lines.push(`API    | ${apiClients.slice(0, 4).map(fmtSig).join(' | ')}`);
   if (seeders.length) lines.push(`SEEDS  | ${seeders.slice(0, 4).map(fmtSig).join(' | ')}`);
   if (flows.length) lines.push(`FLOWS  | ${flows.slice(0, 4).map(fmtSig).join(' | ')}`);
@@ -495,7 +524,10 @@ export function formatContextPack(pack, { maxTokens = 400 } = {}) {
   if (!pack.tapeSummary && pack.tapes.length > 0) {
     lines.push(`TAPES  | ${pack.tapes.slice(0, 8).map((t) => `${t.scenarioId}(${t.steps}s)`).join(', ')}`);
   }
-  if (!pack.specInfo && pack.specs.length > 0) lines.push(`SPECS  | ${pack.specs.slice(0, 8).join(', ')}`);
+  const hasRichSpecs = Boolean(pack.reusePlan && !pack.tapeSummary && pack.reusePlan.matchedSpecs?.length > 0);
+  if (!pack.specInfo && !hasRichSpecs && pack.specs.length > 0) {
+    lines.push(`SPECS  | ${pack.specs.slice(0, 8).join(', ')}`);
+  }
 
   return capToTokens(lines.join('\n'), maxTokens, 'narrow --route/--squad/--tape/--spec/--file/--entity/--action or raise --max-tokens');
 }

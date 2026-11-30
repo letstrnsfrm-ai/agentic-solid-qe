@@ -10,6 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { buildDomainGraph } from './build-domain-graph.mjs';
 import { isCompactMode } from './lib/cli-output.mjs';
 import { buildOntologyCoverageSection, formatCompactOntologyCoverageLine } from './lib/ontology.mjs';
+import { computeCoverageReuseSummary } from './lib/spec-reuse-index.mjs';
 
 const MAX_SCAN_FILE_BYTES = 1024 * 1024; // 1 MB cap
 
@@ -432,7 +433,7 @@ if (scopedMissingAuthSessions.length > 0) {
 } else if (scopedStale.length > 0) {
   recommendedNextAction = `Invoke /03-drift-healer or /01-cli-explorer to re-verify stale domain shard(s): ${scopedStale.join(', ')}`;
 } else {
-  recommendedNextAction = `All ${scopedShards.length} domain shard(s) and ${scopedTapes.length} tape(s) have spec coverage. Invoke /agentic-solid-qe to plan the next incremental coverage stage, /01-cli-explorer for the next single P1/P2 business scenario or backend API contract, /03-drift-healer to triage test failures, or /04-ci-pipeline to curate CI tags & sharded workflows.`;
+  recommendedNextAction = `All ${scopedShards.length} domain shard(s) and ${scopedTapes.length} tape(s) have spec coverage. Prefer spec/tape reuse ('npx cortex reuse' / 'npx cortex tape clone') or '--from-spec' over fresh live exploration, run /03-drift-healer for failures, or /04-ci-pipeline for CI.`;
 }
 
 const pendingUpgradePatches = walkFiles(path.join(ROOT, '.agents/upgrade-patches')).map((f) =>
@@ -534,6 +535,14 @@ const nfrCoverage = {
 };
 
 const ontologyCoverage = buildOntologyCoverageSection(domainGraph);
+const reuseReadiness = computeCoverageReuseSummary({
+  shardsCount: scopedShards.length,
+  uncoveredCount: scopedUncovered.length,
+  specsCount: scopedSpecs.length,
+  componentsCount: components.length,
+  pagesCount: pages.length,
+  apiClientsCount: apiClients.length,
+});
 const isCompact = !forceFull && (forceSummary || scopedSpecs.length + scopedTapes.length > 25);
 
 const report = isCompact
@@ -542,6 +551,7 @@ const report = isCompact
       mode: 'compact-summary',
       ...(filterSquad ? { squadFilter: filterSquad } : {}),
       coverageMaturityStage,
+      reuseReadiness,
       upgradeStatus,
       ...(legacyMigrationProgress ? { legacyMigrationProgress } : {}),
       targetApp: {
@@ -581,6 +591,7 @@ const report = isCompact
       masterOrchestratorSkill: '/agentic-solid-qe',
       ...(filterSquad ? { squadFilter: filterSquad } : {}),
       coverageMaturityStage,
+      reuseReadiness,
       upgradeStatus,
       ...(legacyMigrationProgress ? { legacyMigrationProgress } : {}),
       targetApp: { appName, baseUrl, needsTargetUrlConfig, savedAuthSessions, missingAuthSessions: scopedMissingAuthSessions },
@@ -624,6 +635,7 @@ export function formatCompactCoverage(report) {
     `APP    | ${report.targetApp?.baseUrl || 'unconfigured'}${missingAuth.length ? ` | missingAuth=[${missingAuth.join(', ')}]` : ''}`,
     `COUNTS | shards=${counts.domainShards} uncovered=${counts.uncoveredShards} tapes=${counts.recordedTapes} uncompiled=${counts.uncompiledTapes} specs=${counts.automatedSpecs} comps=${counts.components} defects=${counts.openDefects}`,
   ];
+  if (report.reuseReadiness?.compactLine && counts.automatedSpecs > 0) lines.push(report.reuseReadiness.compactLine);
   const ontLine = formatCompactOntologyCoverageLine(report);
   if (ontLine) lines.push(ontLine);
   if (uncompiled.length) lines.push(`UNCOMP | ${uncompiled.join(', ')}`);

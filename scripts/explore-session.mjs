@@ -17,6 +17,7 @@ import { assertSafeTargetHttpUrl } from './report-cloud.mjs';
 import { isSafeRegexPattern } from './dotnet-enterprise-analyzer.mjs';
 import { buildAgentBrowserEnv, buildAgentBrowserNetworkFlags } from './lib/explore-proxy.mjs';
 import { captureCheckpointStorageState } from './lib/explore-checkpoint.mjs';
+import { getExploreStartReuseHint } from './lib/spec-reuse-index.mjs';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const ROOT = process.cwd();
@@ -1381,21 +1382,14 @@ async function cmdStart(args) {
   });
 
   const prunedStart = pruneSnapshotLines(snap, { scope });
-  emitOutput(
-    {
-      status: 'ready',
-      session,
-      scenarioId,
-      actor: actorId,
-      cdpPort,
-      url: liveUrl.replace(/^"|"$/g, ''),
-      checkpointPath,
-      variables,
-      interactiveRefs: parseSnapshotRefs(snap).size,
-      snapshot: prunedStart.lines,
-    },
-    { json: jsonOut }
-  );
+  const reuseHint = !fromSpec && !checkpointName && !fromSeed ? getExploreStartReuseHint(ROOT, { currentUrl: liveUrl, scenarioId }) : null;
+  if (reuseHint && !jsonOut) console.log(reuseHint.message);
+  emitOutput({
+    status: 'ready', session, scenarioId, actor: actorId, cdpPort,
+    url: liveUrl.replace(/^"|"$/g, ''), checkpointPath, variables,
+    interactiveRefs: parseSnapshotRefs(snap).size, snapshot: prunedStart.lines,
+    ...(reuseHint ? { reuseHint } : {}),
+  }, { json: jsonOut });
 }
 
 export function validateExploreActionTuple(tuple, variables = {}) {
