@@ -20,6 +20,7 @@ import { performance } from 'node:perf_hooks';
 import { fileURLToPath } from 'node:url';
 import { analyzeCoverage } from './analyze-coverage.mjs';
 import { appendOntologyGateOptions } from './lib/ontology.mjs';
+import { prepareSmartExploreArgs } from './lib/spec-reuse-index.mjs';
 import { buildDomainGraph } from './build-domain-graph.mjs';
 import { compileSessionTape, finalizeBatchDomainRefresh } from './compile-tape.mjs';
 import { analyzeAndHealDrift, healDriftWithGuardrail } from './heal-drift.mjs';
@@ -535,7 +536,7 @@ export function buildOrchestrationBlueprint(rootDir = process.cwd(), options = {
 
     const stageOptions = [];
     const whyParts = ['All domain shards are covered, tapes compiled, zero drift detected, and CI is configured.'];
-    const hasOntologyGaps = appendOntologyGateOptions(coverage, stageOptions, whyParts);
+    const hasOntologyGaps = appendOntologyGateOptions(coverage, stageOptions, whyParts, rootDir);
     if (stageNum === 2) {
       stageOptions.push({
         id: 'stage2-clone-negative',
@@ -2397,20 +2398,9 @@ Usage:
       const hasUrl = hasFlag('--url') || hasFlag('--from-spec') || hasFlag('--checkpoint') || hasFlag('--from-seed');
       if (!hasUrl || targetShard) {
         const bp = buildOrchestrationBlueprint(rootDir);
-        const baseUrl = String(bp.targetApp.baseUrl || 'http://localhost:3000').replace(/\/$/, '');
-        const rawCandidate = targetShard || bp.queuePreview.uncoveredShards[0] || 'main';
-        const shardSlug = path.basename(String(rawCandidate), '.md').replace(/[^a-z0-9-]/gi, '-').toLowerCase() || 'main';
-        let shardRoute = '/';
-        const shardFile = path.join(rootDir, '.agents/domain/shards', `${shardSlug}.md`);
-        if (fs.existsSync(shardFile)) {
-          const m = readTextSafe(shardFile).match(/`(\/[a-zA-Z0-9._/-]*)`/);
-          if (m) shardRoute = m[1];
-        }
-        if (!hasUrl) {
-          subArgs.push('--url', `${baseUrl}${shardRoute.startsWith('/') ? shardRoute : `/${shardRoute}`}`);
-        }
-        if (!hasFlag('--scenario')) {
-          subArgs.push('--scenario', `${shardSlug}-p0`);
+        const { shardRoute, plan } = prepareSmartExploreArgs(rootDir, subArgs, { targetShard, bp });
+        if (plan.tier === 'SPEC_REUSE' && !subArgs.includes('--json')) {
+          console.log(`REUSE_ADVISORY | ${plan.reason} Prefer: ${plan.recommendedCommand}`);
         }
         const ctxRes = spawnSync(process.execPath, [path.join(__dirname, 'context-pack.mjs'), '--route', shardRoute], {
           cwd: rootDir,
@@ -2429,6 +2419,16 @@ Usage:
       const updatedBp = buildOrchestrationBlueprint(rootDir);
       console.log('\n' + formatCompactBlueprint(updatedBp));
     }
+    process.exit(res.status ?? 1);
+  }
+
+  const reuseIdx = args.indexOf('--reuse');
+  if (reuseIdx !== -1) {
+    const reuseArgs = filterDelegatedArgs('reuse', args.slice(reuseIdx + 1));
+    const res = spawnSync(process.execPath, [path.join(__dirname, 'lib/reuse-cli.mjs'), ...reuseArgs], {
+      cwd: rootDir,
+      stdio: 'inherit',
+    });
     process.exit(res.status ?? 1);
   }
 

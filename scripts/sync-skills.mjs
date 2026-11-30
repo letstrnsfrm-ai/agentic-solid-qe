@@ -70,6 +70,7 @@ const subcommandDelegateMap = {
   runner: 'runner-daemon.mjs',
   auth: 'auth-vault.mjs',
   ontology: 'lib/ontology.mjs',
+  reuse: 'lib/reuse-cli.mjs',
 };
 // Flags that change state destructively are stripped at subcommand boundaries unless allowlisted.
 const DESTRUCTIVE_FLAGS = new Set([
@@ -137,6 +138,7 @@ Usage:
   cortex graph                 Compile 3-Tier Federated Brain (.agents/domain/domain-graph.json)
   cortex map [--serve|--out]   Generate or live-serve Executive Business Coverage & System Map (reports/system-map.html)
   cortex context [options]     Build single-call <=400-token Context Pack (--route/--squad/--tape/--spec/--file)
+  cortex reuse [options]       Spec-First Reuse Advisor (SPEC_REUSE vs RESUME_EXPLORE vs FRESH_EXPLORE)
   cortex impact [options]      Fixture-aware blast-radius & affected-spec analyzer (--file/--base/--specs-only)
   cortex tape <cmd> [args]     Compact Session Tape CLI (list | show | clone | patch) with v1 validation
   cortex gaps                  Run Coverage, Staleness & Traceability Analyzer
@@ -851,6 +853,7 @@ function mergeConsumerPackageJson() {
     'map:serve': 'node scripts/build-system-map.mjs --serve',
     'compile:tape': 'node scripts/compile-tape.mjs',
     context: 'node scripts/context-pack.mjs',
+    reuse: 'node scripts/lib/reuse-cli.mjs',
     tape: 'node scripts/tape-cli.mjs',
     'migrate:skill': 'node scripts/migrate-skill.mjs',
     'migrate:wave': 'node scripts/migration-wave-factory.mjs',

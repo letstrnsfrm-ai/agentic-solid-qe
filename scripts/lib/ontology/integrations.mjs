@@ -8,6 +8,7 @@ import path from 'node:path';
 import { ONTOLOGY_REL_PATH, loadOntology } from './core.mjs';
 import { validateOntology } from './validate.mjs';
 import { compileOntologyIndex, querySemanticImpact } from './compile.mjs';
+import { computeReusePlan } from '../spec-reuse-index.mjs';
 
 /** Progressive Strictness ontology audit hook for `audit-solid.mjs`. */
 export function auditOntologyGate(rootDir, { violations, warnings }) {
@@ -31,7 +32,7 @@ export function auditOntologyGate(rootDir, { violations, warnings }) {
   if (compiled.coverage.transitions.uncovered.length > 0) {
     const sample = compiled.coverage.transitions.uncovered.slice(0, 4).map((t) => t.key).join(', ');
     warnings.push(
-      `[Ontology Coverage Gap] ${compiled.coverage.transitions.uncovered.length} uncovered state transition(s): ${sample}${compiled.coverage.transitions.uncovered.length > 4 ? ' ...' : ''}. Run 'npx cortex coverage --compact' to guide --explore.`
+      `[Ontology Coverage Gap] ${compiled.coverage.transitions.uncovered.length} uncovered state transition(s): ${sample}${compiled.coverage.transitions.uncovered.length > 4 ? ' ...' : ''}. Run 'npx cortex reuse' or 'npx cortex coverage --compact' to guide spec-first expansion.`
     );
   }
   return `, ontology: ${os.entities} entities (${os.coveredTransitions}/${os.transitions} transitions, ${os.coveredInvariants}/${os.invariants} invariants)`;
@@ -58,24 +59,56 @@ export function formatCompactOntologyCoverageLine(report) {
   return `ONTOL  | entities=${os.coveredEntities}/${os.entities} transitions=${os.coveredTransitions}/${os.transitions} invariants=${os.coveredInvariants}/${os.invariants}${topGapTargets.length ? ` | gaps=[${topGapTargets.join(', ')}]` : ''}`;
 }
 
-/** Stage 2+ GATE_OPTIONS enrichment for `orchestrate.mjs`. */
-export function appendOntologyGateOptions(coverage, stageOptions, whyParts) {
+/** Stage 2+ GATE_OPTIONS enrichment for `orchestrate.mjs` (Spec-First Reuse aware). */
+export function appendOntologyGateOptions(coverage, stageOptions, whyParts, rootDir = null) {
   const ontCov = coverage?.ontologyCoverage || null;
   const topGaps = Array.isArray(ontCov?.topGaps) ? ontCov.topGaps : [];
   if (topGaps.length > 0) {
     const topGap = topGaps[0];
     const safeTarget = String(topGap.target || 'gap').replace(/[^a-zA-Z0-9_>:-]/g, '');
     const safeEntity = String(topGap.entity || 'domain').replace(/[^a-zA-Z0-9_-]/g, '');
+    const priority = String(topGap.priority || 'p1').toUpperCase();
     const safeSlug = `${safeEntity}-${topGap.kind === 'invariant' ? safeTarget : 'transition'}`
       .toLowerCase()
       .replace(/[^a-z0-9-]+/g, '-')
       .replace(/^-+|-+$/g, '')
       .slice(0, 48);
-    stageOptions.push({
-      id: 'ontology-gap-explore',
-      label: `(Recommended) Cover [${String(topGap.priority || 'p1').toUpperCase()}] ontology ${topGap.kind} '${safeTarget}' on ${safeEntity}`,
-      command: `npx cortex orchestrate --explore start --scenario ${safeSlug}`,
-    });
+
+    const plan = rootDir
+      ? computeReusePlan(rootDir, {
+          entity: safeEntity,
+          scenario: safeSlug,
+          baseUrl: coverage?.targetApp?.baseUrl || '',
+          ontologySlice: resolveContextOntologySlice(rootDir, { entity: safeEntity }),
+        })
+      : null;
+
+    if (plan?.tier === 'SPEC_REUSE') {
+      const cmd = plan.bestTape
+        ? `npx cortex orchestrate --tape clone ${plan.bestTape.scenarioId} ${safeSlug} --charter boundary-analysis --tags @p1,@regression`
+        : `npx cortex orchestrate --context --entity ${safeEntity}`;
+      const via = plan.bestTape ? `clone tape '${plan.bestTape.scenarioId}'` : `extend ${plan.bestSpec?.rel}`;
+      stageOptions.push({
+        id: 'ontology-gap-reuse',
+        label: `(Recommended) Cover [${priority}] ontology ${topGap.kind} '${safeTarget}' on ${safeEntity} via ${via} (zero explore)`,
+        command: cmd,
+      });
+    } else if (plan?.tier === 'RESUME_EXPLORE' && (plan.bestCheckpoint || plan.bestSpec)) {
+      const resumeCmd = plan.bestCheckpoint
+        ? `npx cortex orchestrate --explore start --checkpoint ${plan.bestCheckpoint.name} --scenario ${safeSlug}`
+        : `npx cortex orchestrate --explore start --from-spec ${plan.bestSpec.rel} --scenario ${safeSlug}`;
+      stageOptions.push({
+        id: 'ontology-gap-explore',
+        label: `(Recommended) Cover [${priority}] ontology ${topGap.kind} '${safeTarget}' on ${safeEntity} (resume from existing spec/checkpoint)`,
+        command: resumeCmd,
+      });
+    } else {
+      stageOptions.push({
+        id: 'ontology-gap-explore',
+        label: `(Recommended) Cover [${priority}] ontology ${topGap.kind} '${safeTarget}' on ${safeEntity}`,
+        command: `npx cortex orchestrate --explore start --scenario ${safeSlug}`,
+      });
+    }
     whyParts.push(`Operational QE Ontology reports ${topGaps.length} uncovered semantic gap(s) (top: ${topGap.target}).`);
     return true;
   }

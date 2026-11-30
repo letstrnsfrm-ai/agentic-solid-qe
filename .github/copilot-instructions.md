@@ -3,8 +3,8 @@
 Route all Quality Engineering tasks through `.agents/skills/agentic-solid-qe/SKILL.md` (`/agentic-solid-qe`).
 
 ## Token-Efficient Execution Rules
-1. **Single Entry Point (`npx cortex orchestrate`):** Run `--loop --compact` (or `--autonomous start|loop|resume`) to diagnose Stage 0–4 maturity, auto-drain safe steps, and surface `GATE_OPTIONS`. Route all commands via `npx cortex orchestrate` (`--bootstrap`, `--explore`, `--tape`, `--heal-action`, `--ci-init`, `--context`, `--verify`).
-2. **Context Packs first:** Run `--context [--route|--squad|--tape|--spec|--skill]` (`≤ 400` tok) before file reads; use `--tape show|clone|patch`.
+1. **Single Entry Point (`npx cortex orchestrate`):** Run `--loop --compact` (or `--autonomous start|loop|resume`) to diagnose Stage 0–4 maturity, auto-drain safe steps, and surface `GATE_OPTIONS`. Route commands via `npx cortex orchestrate` (`--bootstrap`, `--reuse`, `--explore`, `--tape`, `--heal-action`, `--ci-init`, `--context`, `--verify`).
+2. **Context & Spec-First Reuse:** Run `--context [--route|--entity|--squad|--tape|--spec]` (`≤ 400` tok) or `--reuse` first. Prefer `SPEC_REUSE` (`--tape clone|patch` or extend existing spec, zero explore) ➔ `RESUME_EXPLORE` (`--checkpoint`/`--from-seed`/`--from-spec`) ➔ `FRESH_EXPLORE` (unmapped routes only).
 3. **Lazy-load skills & references:** Read only the active `SKILL.md` (`≤ 500` tok) and `references/*.md` (`≤ 800` tok) *only* when needed.
 4. **Write-routing:** Never edit core `SKILL.md` for app/team rules; route app quirks ➔ `.agents/domain/` shards and team policies ➔ `.agents/overrides/<topic>.md` (`**Scope:**`, `≤ 800` tok; split, never summarize).
 

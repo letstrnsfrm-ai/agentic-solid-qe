@@ -56,6 +56,7 @@
     "map:serve": "node scripts/build-system-map.mjs --serve",
     "compile:tape": "node scripts/compile-tape.mjs",
     "context": "node scripts/context-pack.mjs",
+    "reuse": "node scripts/lib/reuse-cli.mjs",
     "impact": "node scripts/impact-graph.mjs",
     "ontology": "node scripts/lib/ontology.mjs",
     "tape": "node scripts/tape-cli.mjs",
