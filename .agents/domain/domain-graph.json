@@ -21,7 +21,20 @@
       "coveredActions": 5,
       "coveredTransitions": 7,
       "coveredInvariants": 4,
-      "uncoveredP0Invariants": 0
+      "uncoveredP0Invariants": 0,
+      "hasRuntimeState": false,
+      "verifiedEntities": 0,
+      "unverifiedEntities": 4,
+      "failingEntities": 0,
+      "verifiedActions": 0,
+      "unverifiedActions": 5,
+      "failingActions": 0,
+      "verifiedTransitions": 0,
+      "unverifiedTransitions": 7,
+      "failingTransitions": 0,
+      "verifiedInvariants": 0,
+      "unverifiedInvariants": 4,
+      "failingInvariants": 0
     }
   },
   "domainHubs": [],
@@ -135,7 +148,20 @@
       "coveredActions": 5,
       "coveredTransitions": 7,
       "coveredInvariants": 4,
-      "uncoveredP0Invariants": 0
+      "uncoveredP0Invariants": 0,
+      "hasRuntimeState": false,
+      "verifiedEntities": 0,
+      "unverifiedEntities": 4,
+      "failingEntities": 0,
+      "verifiedActions": 0,
+      "unverifiedActions": 5,
+      "failingActions": 0,
+      "verifiedTransitions": 0,
+      "unverifiedTransitions": 7,
+      "failingTransitions": 0,
+      "verifiedInvariants": 0,
+      "unverifiedInvariants": 4,
+      "failingInvariants": 0
     },
     "links": [
       {
@@ -171,7 +197,10 @@
       "entities": {
         "total": 4,
         "covered": 4,
-        "uncovered": []
+        "uncovered": [],
+        "verified": 0,
+        "unverified": 4,
+        "failing": 0
       },
       "actions": {
         "total": 7,
@@ -179,7 +208,10 @@
         "uncovered": [
           "logoutUser",
           "removeItemFromCart"
-        ]
+        ],
+        "verified": 0,
+        "unverified": 5,
+        "failing": 0
       },
       "transitions": {
         "total": 10,
@@ -206,7 +238,10 @@
             "to": "empty",
             "viaAction": "removeItemFromCart"
           }
-        ]
+        ],
+        "verified": 0,
+        "unverified": 7,
+        "failing": 0
       },
       "invariants": {
         "total": 5,
@@ -219,7 +254,10 @@
             "action": "submitShippingInfo",
             "description": "Submitting Checkout Step One with missing first name, last name, or postal code displays a validation error and stays on /checkout-step-one.html."
           }
-        ]
+        ],
+        "verified": 0,
+        "unverified": 4,
+        "failing": 0
       },
       "gaps": [
         {
@@ -294,7 +332,8 @@
           "specs": [
             "tests/e2e-checkout.spec.ts",
             "tests/auth-and-inventory.spec.ts"
-          ]
+          ],
+          "executionStatus": "unverified"
         },
         "Product": {
           "id": "Product",
@@ -329,7 +368,8 @@
           "specs": [
             "tests/e2e-checkout.spec.ts",
             "tests/auth-and-inventory.spec.ts"
-          ]
+          ],
+          "executionStatus": "unverified"
         },
         "Cart": {
           "id": "Cart",
@@ -372,7 +412,8 @@
           "specs": [
             "tests/e2e-checkout.spec.ts",
             "tests/auth-and-inventory.spec.ts"
-          ]
+          ],
+          "executionStatus": "unverified"
         },
         "Order": {
           "id": "Order",
@@ -414,7 +455,8 @@
           ],
           "specs": [
             "tests/e2e-checkout.spec.ts"
-          ]
+          ],
+          "executionStatus": "unverified"
         }
       },
       "byAction": {
@@ -450,7 +492,8 @@
           "specs": [
             "tests/e2e-checkout.spec.ts",
             "tests/auth-and-inventory.spec.ts"
-          ]
+          ],
+          "executionStatus": "unverified"
         },
         "logoutUser": {
           "id": "logoutUser",
@@ -471,7 +514,8 @@
           ],
           "invariants": [],
           "tapes": [],
-          "specs": []
+          "specs": [],
+          "executionStatus": "uncovered"
         },
         "addItemToCart": {
           "id": "addItemToCart",
@@ -503,7 +547,8 @@
           "specs": [
             "tests/e2e-checkout.spec.ts",
             "tests/auth-and-inventory.spec.ts"
-          ]
+          ],
+          "executionStatus": "unverified"
         },
         "removeItemFromCart": {
           "id": "removeItemFromCart",
@@ -528,7 +573,8 @@
           ],
           "invariants": [],
           "tapes": [],
-          "specs": []
+          "specs": [],
+          "executionStatus": "uncovered"
         },
         "proceedToCheckout": {
           "id": "proceedToCheckout",
@@ -556,7 +602,8 @@
           ],
           "specs": [
             "tests/e2e-checkout.spec.ts"
-          ]
+          ],
+          "executionStatus": "unverified"
         },
         "submitShippingInfo": {
           "id": "submitShippingInfo",
@@ -583,7 +630,8 @@
           ],
           "specs": [
             "tests/e2e-checkout.spec.ts"
-          ]
+          ],
+          "executionStatus": "unverified"
         },
         "completeOrder": {
           "id": "completeOrder",
@@ -610,7 +658,8 @@
           ],
           "specs": [
             "tests/e2e-checkout.spec.ts"
-          ]
+          ],
+          "executionStatus": "unverified"
         }
       },
       "byComponent": {
@@ -912,7 +961,8 @@
           "specs": [
             "tests/e2e-checkout.spec.ts",
             "tests/auth-and-inventory.spec.ts"
-          ]
+          ],
+          "executionStatus": "unverified"
         },
         "inv-locked-user-denied-inventory": {
           "id": "inv-locked-user-denied-inventory",
@@ -936,7 +986,8 @@
           ],
           "specs": [
             "tests/auth-and-inventory.spec.ts"
-          ]
+          ],
+          "executionStatus": "unverified"
         },
         "inv-cart-badge-matches-item-count": {
           "id": "inv-cart-badge-matches-item-count",
@@ -964,7 +1015,8 @@
           "specs": [
             "tests/e2e-checkout.spec.ts",
             "tests/auth-and-inventory.spec.ts"
-          ]
+          ],
+          "executionStatus": "unverified"
         },
         "inv-order-confirmation-shown": {
           "id": "inv-order-confirmation-shown",
@@ -989,7 +1041,8 @@
           ],
           "specs": [
             "tests/e2e-checkout.spec.ts"
-          ]
+          ],
+          "executionStatus": "unverified"
         },
         "inv-checkout-requires-customer-info": {
           "id": "inv-checkout-requires-customer-info",
@@ -1009,7 +1062,8 @@
           ],
           "apiEndpoints": [],
           "tapes": [],
-          "specs": []
+          "specs": [],
+          "executionStatus": "uncovered"
         }
       }
     }

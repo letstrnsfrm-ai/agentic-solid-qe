@@ -5,11 +5,102 @@
  * then automatically refreshes `reports/system-map.html` after local test runs
  * and CI `playwright merge-reports`.
  */
+import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { buildSystemMap, recordPlaywrightRunState } from './build-system-map.mjs';
+import { normalizeNfrAnnotations, normalizeRuntimeAnomalies } from './lib/nfr-map-panel.mjs';
+
+const MAX_ATTACHMENT_BYTES = 1024 * 1024;
+const NFR_ANNOTATION_TYPE_RE = /a11y|accessibility|perf|performance|security|visual|layout|responsive|resilience|chaos|nfr/i;
+const PLAYWRIGHT_BUILTIN_ANNOTATIONS = new Set(['skip', 'fixme', 'fail', 'slow']);
+
+function isWithinDir(baseDir, targetPath) {
+  const rel = path.relative(baseDir, targetPath);
+  return Boolean(rel) && !rel.startsWith('..') && !path.isAbsolute(rel);
+}
+
+function isSafeAttachmentPath(resolved, rootDir) {
+  const resolvedRoot = rootDir ? path.resolve(rootDir) : null;
+  const resolvedTmp = path.resolve(os.tmpdir());
+  let allowedBase = null;
+  if (resolvedRoot && isWithinDir(resolvedRoot, resolved)) {
+    allowedBase = resolvedRoot;
+  } else if (isWithinDir(resolvedTmp, resolved)) {
+    allowedBase = resolvedTmp;
+  } else {
+    return false;
+  }
+  let cur = resolved;
+  while (cur !== allowedBase) {
+    const st = fs.lstatSync(cur);
+    if (st.isSymbolicLink()) return false;
+    if (cur === resolved && (!st.isFile() || st.size > MAX_ATTACHMENT_BYTES)) return false;
+    const parent = path.dirname(cur);
+    if (parent === cur) return false;
+    cur = parent;
+  }
+  const realBase = fs.realpathSync(allowedBase);
+  const realTarget = fs.realpathSync(resolved);
+  return isWithinDir(realBase, realTarget);
+}
+
+function readAttachmentJson(att, rootDir) {
+  let rawText = null;
+  if (att?.body !== undefined && att?.body !== null) {
+    rawText = Buffer.isBuffer(att.body) ? att.body.toString('utf8') : String(att.body);
+  } else if (typeof att?.path === 'string' && att.path.trim()) {
+    const resolved = path.resolve(att.path);
+    if (!isSafeAttachmentPath(resolved, rootDir)) return null;
+    rawText = fs.readFileSync(resolved, 'utf8');
+  }
+  if (!rawText || rawText.length > MAX_ATTACHMENT_BYTES) return null;
+  return JSON.parse(rawText);
+}
+
+function extractRuntimeAnomalies(result, specFile, testTitle, rootDir) {
+  const attachments = Array.isArray(result?.attachments) ? result.attachments : [];
+  const collected = [];
+  for (const att of attachments) {
+    if (!att || att.name !== 'runtime-anomalies.json') continue;
+    try {
+      const parsed = readAttachmentJson(att, rootDir);
+      const list = Array.isArray(parsed) ? parsed : Array.isArray(parsed?.anomalies) ? parsed.anomalies : [];
+      for (const item of list) {
+        if (!item || typeof item !== 'object' || Array.isArray(item)) continue;
+        collected.push({ ...item, specFile, testTitle });
+      }
+    } catch {
+      /* ignore malformed attachment */
+    }
+  }
+  return normalizeRuntimeAnomalies(collected);
+}
+
+function extractNfrAnnotations(test, result, specFile, testTitle) {
+  const combined = [
+    ...(Array.isArray(test?.annotations) ? test.annotations : []),
+    ...(Array.isArray(result?.annotations) ? result.annotations : []),
+  ];
+  const seen = new Set();
+  const collected = [];
+  for (const ann of combined) {
+    if (!ann || typeof ann !== 'object') continue;
+    const type = String(ann.type || '').trim();
+    if (!type || PLAYWRIGHT_BUILTIN_ANNOTATIONS.has(type.toLowerCase())) continue;
+    if (!NFR_ANNOTATION_TYPE_RE.test(type)) continue;
+    const description = String(ann.description ?? '').trim();
+    const dedupKey = `${type}\0${description}`;
+    if (seen.has(dedupKey)) continue;
+    seen.add(dedupKey);
+    collected.push({ specFile, testTitle, type, description });
+  }
+  return normalizeNfrAnnotations(collected);
+}
 
 export default class SystemMapReporter {
   constructor(options = {}) {
+    this.explicitRootDir = Boolean(options.rootDir);
     this.rootDir = options.rootDir ? path.resolve(options.rootDir) : process.cwd();
     this.resultsByKey = new Map();
     this.startedAt = Date.now();
@@ -17,7 +108,7 @@ export default class SystemMapReporter {
 
   onBegin(config) {
     this.startedAt = Date.now();
-    if (config?.rootDir) {
+    if (!this.explicitRootDir && config?.rootDir) {
       // config.rootDir is typically `<repo>/tests`; resolve workspace root cleanly
       const candidate = path.resolve(config.rootDir);
       this.rootDir = path.basename(candidate) === 'tests' ? path.dirname(candidate) : process.cwd();
@@ -46,6 +137,9 @@ export default class SystemMapReporter {
             .filter(Boolean)
         : [];
 
+      const runtimeAnomalies = extractRuntimeAnomalies(result, relFile, test.title, this.rootDir);
+      const nfrAnnotations = extractNfrAnnotations(test, result, relFile, test.title);
+
       const key = `${relFile}::${test.title}`;
       this.resultsByKey.set(key, {
         specFile: relFile,
@@ -53,6 +147,8 @@ export default class SystemMapReporter {
         status,
         durationMs: Number(result.duration || 0),
         steps,
+        runtimeAnomalies,
+        nfrAnnotations,
       });
     } catch {
       /* never fail test suite due to reporting */

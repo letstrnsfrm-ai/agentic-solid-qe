@@ -6,6 +6,7 @@ import { registerOverlayHandlers } from '@shared/ui/overlay-handler';
 import { holdForExplore } from '@shared/ui/explore-handshake';
 import {
   AccessibilityCollector,
+  LayoutCollector,
   PerformanceCollector,
   SecurityHygieneCollector,
   attachRuntimeGuard,
@@ -23,6 +24,7 @@ export interface AppFixtures {
   a11yCollector: AccessibilityCollector;
   perfCollector: PerformanceCollector;
   securityCollector: SecurityHygieneCollector;
+  layoutCollector: LayoutCollector;
   runtimeGuard: void;
   explorePause: void;
 }
@@ -50,14 +52,22 @@ export const test = base.extend<AppFixtures>({
   securityCollector: async ({}, use) => {
     await use(new SecurityHygieneCollector());
   },
+  layoutCollector: async ({}, use) => {
+    await use(new LayoutCollector());
+  },
   runtimeGuard: [
     async ({ page }, use, testInfo) => {
       const guard = attachRuntimeGuard(page, NfrBudgetBuilder.runtimeGuard());
+      let testError: unknown;
       try {
         await use();
+      } catch (err) {
+        testError = err;
+        throw err;
       } finally {
         guard.detach();
         await guard.attachReport(testInfo);
+        if (!testError) guard.assertClean();
       }
     },
     { auto: true },

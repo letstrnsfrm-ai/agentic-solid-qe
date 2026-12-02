@@ -19,6 +19,13 @@ import { buildDomainGraph, seedShardsFromTapes } from './build-domain-graph.mjs'
 import { isCompactMode } from './lib/cli-output.mjs';
 import { extendFixtureContent } from './lib/fixture-patcher.mjs';
 import {
+  NFR_ASSERTION_TYPES,
+  compileChaosRouteStep,
+  compileNetworkLatencyChecks,
+  compileNfrAssertion,
+  getNfrFixtureEntries,
+} from './lib/compile-nfr-helpers.mjs';
+import {
   FORBIDDEN_IDENTIFIERS,
   isSafeClassName,
   isSafeMemberRef,
@@ -926,11 +933,6 @@ export class ${clientClass} implements ApiClientContract {
   }
 
   // Also inspect expectedStates to ensure any referenced targetProperty exists on the target component
-  const NFR_ASSERTION_TYPES = new Set([
-    'toPassAxeAudit',
-    'toMeetPerformanceBudget',
-    'toMeetSecurityHygiene',
-  ]);
   const expectedPropsBySubProp = new Map(); // subPropName -> Map(targetProperty -> locatorContract|null)
   for (const state of tape.expectedStates || []) {
     if (NFR_ASSERTION_TYPES.has(state.assertionType)) continue;
@@ -1516,22 +1518,8 @@ export class ${seederClass} implements StateSeederContract<Record<string, unknow
     }
   }
 
-  const nfrFixtureSpecs = [
-    { assertionType: 'toPassAxeAudit', propName: 'a11yCollector', typeName: 'AccessibilityCollector' },
-    { assertionType: 'toMeetPerformanceBudget', propName: 'perfCollector', typeName: 'PerformanceCollector' },
-    { assertionType: 'toMeetSecurityHygiene', propName: 'securityCollector', typeName: 'SecurityHygieneCollector' },
-  ];
   const usesNfrAssertions = (tape.expectedStates || []).some((s) => NFR_ASSERTION_TYPES.has(s.assertionType));
-  for (const nf of nfrFixtureSpecs) {
-    if ((tape.expectedStates || []).some((s) => s.assertionType === nf.assertionType)) {
-      allFixtureEntries.push({
-        propName: nf.propName,
-        typeName: nf.typeName,
-        importAlias: '@shared/nfr',
-        kind: 'nfr',
-      });
-    }
-  }
+  allFixtureEntries.push(...getNfrFixtureEntries(tape.expectedStates));
 
   if (fs.existsSync(fixtureFullPath)) {
     let fixtureContent = fs.readFileSync(fixtureFullPath, 'utf8');
@@ -1781,14 +1769,11 @@ export { expect };
           }
         }
       } else if (step.action === 'route') {
-        if (!injectedFixtures.includes('page')) injectedFixtures.push('page');
-        const rawPattern = step.locatorContract?.value || '/api/**';
-        const routeGlob = rawPattern.startsWith('http') || rawPattern.startsWith('**')
-          ? rawPattern
-          : `**${rawPattern.startsWith('/') ? '' : '/'}${rawPattern}`;
-        const chaosNc = (tape.networkContracts || []).find((nc) => nc.chaosFaultInjected) || (tape.networkContracts || [])[0];
-        const statusCode = Number(chaosNc?.expectedStatus) || 500;
-        stmt = `await page.route(${JSON.stringify(routeGlob)}, (route) => route.fulfill({ status: ${statusCode}, contentType: 'application/json', body: JSON.stringify({ error: 'Injected chaos fault' }) }));`;
+        const chaosCompiled = compileChaosRouteStep(step, tape);
+        for (const fix of chaosCompiled.requiredFixtures) {
+          if (!injectedFixtures.includes(fix)) injectedFixtures.push(fix);
+        }
+        stmt = chaosCompiled.stmt;
       } else if (primaryPageFixture && step.__compiledComponentProp && step.__compiledLocatorProp) {
         let stepPageFixture = primaryPageFixture;
         let stepCompProp = step.__compiledComponentProp;
@@ -1978,18 +1963,9 @@ export { expect };
           : [];
         const maskProp = masks.length > 0 ? `, mask: [${masks.join(', ')}]` : '';
         assertStmt = `await expect(${targetExpr}).toHaveScreenshot(String(${valExpr}), { animations: 'disabled', maxDiffPixelRatio: ${ratio}${maskProp} });`;
-      } else if (state.assertionType === 'toPassAxeAudit') {
-        const policyExpr = valExpr || 'NfrBudgetBuilder.wcagAA()';
+      } else if (NFR_ASSERTION_TYPES.has(state.assertionType)) {
         const varIdx = (tape.expectedStates || []).indexOf(state) + 1;
-        assertStmt = `const a11yReport${varIdx} = await a11yCollector.audit(page, ${policyExpr});\n      for (const w of a11yReport${varIdx}.warnings) test.info().annotations.push({ type: 'a11y-warning', description: \`\${w.id}: \${w.help}\` });\n      expect(a11yReport${varIdx}.blockingViolations, a11yReport${varIdx}.summary).toEqual([]);`;
-      } else if (state.assertionType === 'toMeetPerformanceBudget') {
-        const policyExpr = valExpr || 'NfrBudgetBuilder.webVitalsStandard()';
-        const varIdx = (tape.expectedStates || []).indexOf(state) + 1;
-        assertStmt = `const perfReport${varIdx} = await perfCollector.audit(page, ${policyExpr});\n      for (const w of perfReport${varIdx}.softWarnings) test.info().annotations.push({ type: 'perf-warning', description: w.message });\n      expect(perfReport${varIdx}.hardFailures, perfReport${varIdx}.summary).toEqual([]);`;
-      } else if (state.assertionType === 'toMeetSecurityHygiene') {
-        const policyExpr = valExpr || 'NfrBudgetBuilder.securityBaseline()';
-        const varIdx = (tape.expectedStates || []).indexOf(state) + 1;
-        assertStmt = `const securityReport${varIdx} = await securityCollector.audit(page, ${policyExpr});\n      for (const w of securityReport${varIdx}.warnings) test.info().annotations.push({ type: 'security-warning', description: w.message });\n      expect(securityReport${varIdx}.hardFailures, securityReport${varIdx}.summary).toEqual([]);`;
+        assertStmt = compileNfrAssertion(state, { valExpr, index: varIdx });
       } else {
         assertStmt = `await expect(${targetExpr}).${state.assertionType}(String(${valExpr}));`;
       }
@@ -2168,6 +2144,13 @@ ${flowCallBlock}
         )
         .replace(/\s+/g, ' ')
         .trim() || 'Execute workflow step';
+    const latencyChecks = compileNetworkLatencyChecks(tape);
+    let latencyPreamble = '';
+    if (latencyChecks.hasChecks) {
+      if (!injectedFixtures.includes('page')) injectedFixtures.push('page');
+      latencyPreamble = `${latencyChecks.preambleLines.join('\n')}\n\n`;
+      businessGroups.push(latencyChecks.stepBlock);
+    }
     const stepBlocks = businessGroups.map((group) => {
       const body = group.statements
         .map((s) => `      ${s.replace(/\n/g, '\n      ')}`)
@@ -2175,7 +2158,7 @@ ${flowCallBlock}
       return `    await test.step(${JSON.stringify(sanitizeStepTitle(group.title))}, async () => {\n${body}\n    });`;
     });
 
-    const specBody = `${personaPreamble}${capturedVarsPreamble}${resumesFromPreamble}${stepBlocks.join('\n\n')}`;
+    const specBody = `${personaPreamble}${capturedVarsPreamble}${latencyPreamble}${resumesFromPreamble}${stepBlocks.join('\n\n')}`;
     const usedFixtures = injectedFixtures.filter((f) => new RegExp(`\\b${f}\\b`).test(specBody));
     const finalFixtures = usedFixtures.length > 0 ? usedFixtures : injectedFixtures.slice(0, 1);
     const activeBuilderImportLines = [...builderImports.entries()]

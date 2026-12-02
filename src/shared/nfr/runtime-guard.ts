@@ -1,10 +1,15 @@
 import type { ConsoleMessage, Page, Response, TestInfo } from '@playwright/test';
 import type { RuntimeAnomaly, RuntimeGuardPolicy } from './nfr.types';
 
+export type RuntimeGuardOptions = Partial<RuntimeGuardPolicy>;
+
 export interface RuntimeGuardHandle {
   readonly anomalies: readonly RuntimeAnomaly[];
+  readonly strict: boolean;
   detach(): void;
   attachReport(testInfo: TestInfo): Promise<void>;
+  assertClean(): void;
+  flush(testInfo: TestInfo): Promise<void>;
 }
 
 const DEFAULT_POLICY: RuntimeGuardPolicy = {
@@ -15,6 +20,14 @@ const DEFAULT_POLICY: RuntimeGuardPolicy = {
   ignoreMessagePatterns: [],
   maxAnomaliesPerTest: 50,
 };
+
+export function isStrictRuntimeGuardEnabled(policy: RuntimeGuardOptions = {}): boolean {
+  if (typeof policy.failOnRuntimeAnomalies === 'boolean') {
+    return policy.failOnRuntimeAnomalies;
+  }
+  const raw = process.env.ASQE_STRICT_RUNTIME_GUARD?.trim().toLowerCase();
+  return raw === '1' || raw === 'true';
+}
 
 function matchesAnyPattern(value: string | undefined, patterns: readonly string[] | undefined): boolean {
   if (!value || !patterns || patterns.length === 0) return false;
@@ -28,16 +41,16 @@ function matchesAnyPattern(value: string | undefined, patterns: readonly string[
 }
 
 /**
- * Passive runtime NFR & defect telemetry guard (SRP: zero expect() calls).
- * Automatically records uncaught pageerror exceptions, console.error logs,
- * and HTTP >= 500 responses during every test and attaches them to TestInfo
- * so hidden functional/NFR defects surface even in green UI runs.
+ * Runtime NFR & defect telemetry guard (SRP: zero expect() calls).
+ * Passive by default; opt-in strict mode via ASQE_STRICT_RUNTIME_GUARD=1 or failOnRuntimeAnomalies: true
+ * throws a descriptive Error on assertClean() / flush() when uncaught runtime anomalies occur.
  */
 export function attachRuntimeGuard(
   page: Page,
-  overrides: Partial<RuntimeGuardPolicy> = {}
+  overrides: RuntimeGuardOptions = {}
 ): RuntimeGuardHandle {
   const policy: RuntimeGuardPolicy = { ...DEFAULT_POLICY, ...overrides };
+  const strict = isStrictRuntimeGuardEnabled(policy);
   const maxAnomalies = policy.maxAnomaliesPerTest ?? 50;
   const anomalies: RuntimeAnomaly[] = [];
 
@@ -83,8 +96,9 @@ export function attachRuntimeGuard(
   if (policy.captureConsoleErrors) page.on('console', onConsole);
   if (policy.captureServerErrors) page.on('response', onResponse);
 
-  return {
+  const handle: RuntimeGuardHandle = {
     anomalies,
+    strict,
     detach(): void {
       if (policy.capturePageErrors) page.off('pageerror', onPageError);
       if (policy.captureConsoleErrors) page.off('console', onConsole);
@@ -97,5 +111,22 @@ export function attachRuntimeGuard(
         contentType: 'application/json',
       });
     },
+    assertClean(): void {
+      if (!strict || anomalies.length === 0) return;
+      const preview = anomalies
+        .slice(0, 5)
+        .map((a) => `[${a.kind}] ${a.message}`)
+        .join('\n  - ');
+      throw new Error(
+        `[runtimeGuard] Strict mode detected ${anomalies.length} runtime anomaly(ies):\n  - ${preview}`
+      );
+    },
+    async flush(testInfo: TestInfo): Promise<void> {
+      handle.detach();
+      await handle.attachReport(testInfo);
+      handle.assertClean();
+    },
   };
+
+  return handle;
 }

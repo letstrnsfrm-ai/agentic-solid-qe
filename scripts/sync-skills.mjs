@@ -20,6 +20,7 @@ import {
 } from './legacy-test-migrator.mjs';
 import { isKnownUnmodifiedLegacyFile } from './lib/sync-legacy-hashes.mjs';
 import { scaffoldStarterTemplates } from './lib/init-scaffolds.mjs';
+import { filterDelegatedArgs } from './lib/cli-guardrails.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -71,38 +72,8 @@ const subcommandDelegateMap = {
   auth: 'auth-vault.mjs',
   ontology: 'lib/ontology.mjs',
   reuse: 'lib/reuse-cli.mjs',
+  'ci-summary': 'lib/ci-summary.mjs',
 };
-// Flags that change state destructively are stripped at subcommand boundaries unless allowlisted.
-const DESTRUCTIVE_FLAGS = new Set([
-  '--apply', '--force', '--reset', '--delete', '--remove', '--overwrite', '--yes', '--purge', '--destroy', '--wipe', '--force-shared', '--force-spec', '--apply-patches', '--clean',
-]);
-const DESTRUCTIVE_FLAG_ALLOWLIST = {
-  compile: new Set(['--apply', '--force-spec']),
-  heal: new Set(['--apply', '--force-shared']),
-  migrate: new Set(['--apply']),
-  upgrade: new Set(['--force', '--apply-patches']),
-  ontology: new Set(['--force']),
-  orchestrate: new Set(['--reset', '--force-shared']),
-  status: new Set(['--reset']),
-};
-
-function filterDelegatedArgs(subcommand, args) {
-  const allowed = DESTRUCTIVE_FLAG_ALLOWLIST[subcommand] || new Set();
-  const kept = [];
-  for (const arg of args) {
-    if (typeof arg === 'string' && arg.startsWith('--')) {
-      const flag = arg.split('=')[0];
-      if (DESTRUCTIVE_FLAGS.has(flag) && !allowed.has(flag)) {
-        console.warn(
-          `⚠️  Stripped '${flag}' at the '${subcommand}' boundary: it is not a documented flag of that subcommand.`
-        );
-        continue;
-      }
-    }
-    kept.push(arg);
-  }
-  return kept;
-}
 
 if (rawArgs[0] && Object.hasOwn(subcommandDelegateMap, rawArgs[0])) {
   const scriptFile = path.join(__dirname, subcommandDelegateMap[rawArgs[0]]);
@@ -143,6 +114,7 @@ Usage:
   cortex tape <cmd> [args]     Compact Session Tape CLI (list | show | clone | patch) with v1 validation
   cortex gaps                  Run Coverage, Staleness & Traceability Analyzer
   cortex audit                 Run SOLID, Token Budget & Domain Shard Gate
+  cortex ci-summary [options]  Generate PR Teammate Markdown summary (coverage matrix, NFR, ontology, anomalies, defects)
 `);
   process.exit(0);
 }

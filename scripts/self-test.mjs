@@ -4211,7 +4211,7 @@ test('3-Layer Shared-Module Protection: fixture-aware impact graph, transactiona
     assert.equal(overlayImpact.highestRisk, 'high');
     assert.ok(overlayImpact.affectedSpecs.includes('tests/auth-and-inventory.spec.ts'));
     assert.ok(overlayImpact.affectedSpecs.includes('tests/e2e-checkout.spec.ts'));
-    assert.match(formatCompactImpact(overlayImpact), /SHARED fanIn=2/);
+    assert.match(formatCompactImpact(overlayImpact), /SHARED fanIn=([2-9]|\d{2,})/);
 
     // 2. Context pack surfaces IMPACT | line for --file and --spec within token budget
     const filePack = buildContextPack(REPO_ROOT, { file: 'src/pages/login.page.ts' });

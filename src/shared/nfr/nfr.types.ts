@@ -45,6 +45,10 @@ export interface PerformanceBudgetPolicy {
   readonly loadWarnMs: number;
   readonly loadMaxMs: number;
   readonly ciTimingMultiplier: number;
+  readonly maxInpMs?: number;
+  readonly maxTbtMs?: number;
+  readonly maxTransferBytes?: number;
+  readonly maxRequests?: number;
 }
 
 export interface WebVitalsSnapshot {
@@ -55,10 +59,16 @@ export interface WebVitalsSnapshot {
   readonly cls: number | null;
   readonly domContentLoadedMs: number | null;
   readonly loadEventMs: number | null;
+  readonly inpMs?: number | null;
+  readonly tbtMs?: number | null;
+  readonly transferBytes?: number | null;
+  readonly requestCount?: number | null;
 }
 
 export interface PerformanceFinding {
-  readonly metric: 'lcpMs' | 'cls' | 'ttfbMs' | 'domContentLoadedMs' | 'loadEventMs';
+  readonly metric:
+    | 'lcpMs' | 'cls' | 'ttfbMs' | 'domContentLoadedMs' | 'loadEventMs'
+    | 'inpMs' | 'tbtMs' | 'transferBytes' | 'requestCount';
   readonly actual: number;
   readonly threshold: number;
   readonly severity: NfrSeverity;
@@ -83,10 +93,12 @@ export interface SecurityHygienePolicy {
   readonly checkMixedContent: boolean;
   readonly skipHttpsChecksOnLocalhost: boolean;
   readonly authCookieNamePattern: string;
+  readonly checkStorageSecrets?: boolean;
+  readonly checkCspStrength?: boolean;
 }
 
 export interface SecurityFinding {
-  readonly category: 'header' | 'cookie' | 'mixed-content';
+  readonly category: 'header' | 'cookie' | 'mixed-content' | 'storage' | 'csp';
   readonly rule: string;
   readonly severity: NfrSeverity;
   readonly message: string;
@@ -119,5 +131,6 @@ export interface RuntimeGuardPolicy {
   readonly ignoreUrlPatterns?: readonly string[];
   readonly ignoreMessagePatterns?: readonly string[];
   readonly maxAnomaliesPerTest?: number;
+  readonly failOnRuntimeAnomalies?: boolean;
 }
 

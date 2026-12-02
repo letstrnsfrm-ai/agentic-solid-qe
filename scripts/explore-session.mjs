@@ -798,15 +798,10 @@ export function appendRecordedAssertion(
   { refOrSelector, assertionType = 'toBeVisible', expectedValue = 'true', refMap, pageRoute, businessStep, actor, domainGraph, scope = '' }
 ) {
   const allowedAssertions = new Set([
-    'toBeVisible',
-    'toContainText',
-    'toHaveText',
-    'toHaveValue',
-    'toHaveURL',
-    'toBeEnabled',
-    'toBeDisabled',
-    'toBeChecked',
-    'toBeHidden',
+    'toBeVisible', 'toBeHidden', 'toBeEnabled', 'toBeDisabled', 'toBeChecked',
+    'toHaveText', 'toContainText', 'toHaveCount', 'toHaveURL', 'toHaveValue',
+    'toHaveStatus', 'toMatchObject', 'toMatchAriaSnapshot', 'toHaveScreenshot',
+    'toPassAxeAudit', 'toMeetPerformanceBudget', 'toMeetSecurityHygiene',
   ]);
   const safeAssertion = allowedAssertions.has(assertionType) ? assertionType : 'toBeVisible';
   const loc = resolveSemanticLocator(refOrSelector, refMap);
@@ -1120,7 +1115,7 @@ Options:
   --title "<title>"     Human-readable scenario title
   --charter <charter>   Valid values: happy-path-baseline, boundary-analysis, state-interruption,
                         chaos-network-500, multi-persona-auth, api-contract, cross-portal-handoff,
-                        accessibility, visual-regression, performance-budget, security-hygiene, e2e-migration
+                        accessibility, visual-regression, performance-budget, security-hygiene
   --tags "@p0,@smoke"   Comma-separated Playwright execution tags
   --assert-url <route>  Append a toHaveURL expectedState before finalizing
   --assert-text "<txt>" Append a toContainText expectedState before finalizing

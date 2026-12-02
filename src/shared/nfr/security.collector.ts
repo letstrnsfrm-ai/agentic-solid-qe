@@ -1,29 +1,23 @@
 import type { Page, Response } from '@playwright/test';
 import type { SecurityFinding, SecurityHygienePolicy, SecurityHygieneReport } from './nfr.types';
+import {
+  auditCspStrength,
+  auditStorageEntries,
+  isLocalhostUrl,
+  parseUrlSafe,
+  readBrowserStorageEntries,
+} from './security.helpers';
 
-function parseUrlSafe(rawUrl: string): URL | null {
-  try {
-    return new URL(rawUrl);
-  } catch {
-    return null;
-  }
-}
-
-function isLocalhostUrl(rawUrl: string): boolean {
-  const host = parseUrlSafe(rawUrl)?.hostname.toLowerCase() ?? '';
-  return host === 'localhost' || host === '127.0.0.1' || host === '::1' || host === '[::1]';
+function pushFindings(items: readonly SecurityFinding[], hard: SecurityFinding[], warn: SecurityFinding[]): void {
+  for (const f of items) (f.severity === 'hard-fail' ? hard : warn).push(f);
 }
 
 /**
  * Pure Web Security Hygiene Collector (SRP — zero dependencies, zero expect()).
- * Audits HTTP security headers, cookie flags (HttpOnly/Secure/SameSite), and HTTPS mixed content.
+ * Audits HTTP security headers, CSP strength, cookie flags, mixed content, and browser storage leaks.
  */
 export class SecurityHygieneCollector {
-  async audit(
-    page: Page,
-    policy: SecurityHygienePolicy,
-    navigationResponse?: Response | null
-  ): Promise<SecurityHygieneReport> {
+  async audit(page: Page, policy: SecurityHygienePolicy, navigationResponse?: Response | null): Promise<SecurityHygieneReport> {
     const url = page.url();
     const isLocalhost = isLocalhostUrl(url);
     const skipHttps = isLocalhost && policy.skipHttpsChecksOnLocalhost;
@@ -31,7 +25,13 @@ export class SecurityHygieneCollector {
     const warnings: SecurityFinding[] = [];
 
     const headers = await this.resolveHeaders(page, navigationResponse);
-    this.auditHeaders(headers, policy, skipHttps, hardFailures, warnings);
+    const normHeaders: Record<string, string> = {};
+    for (const [k, v] of Object.entries(headers)) normHeaders[k.toLowerCase()] = v;
+
+    this.auditHeaders(normHeaders, policy, skipHttps, hardFailures, warnings);
+    if (policy.checkCspStrength !== false) {
+      pushFindings(auditCspStrength(normHeaders['content-security-policy']), hardFailures, warnings);
+    }
 
     const cookies = await page.context().cookies(url ? [url] : undefined);
     this.auditCookies(cookies, policy, skipHttps, hardFailures, warnings);
@@ -39,12 +39,16 @@ export class SecurityHygieneCollector {
     if (policy.checkMixedContent && parseUrlSafe(url)?.protocol === 'https:') {
       for (const mixed of (await this.detectMixedContent(page)).slice(0, 5)) {
         hardFailures.push({
-          category: 'mixed-content',
-          rule: 'no-mixed-content',
-          severity: 'hard-fail',
+          category: 'mixed-content', rule: 'no-mixed-content', severity: 'hard-fail',
           message: `HTTPS page loads insecure http:// resource: ${mixed}`,
         });
       }
+    }
+
+    if (policy.checkStorageSecrets !== false) {
+      let entries: Awaited<ReturnType<typeof readBrowserStorageEntries>> = [];
+      try { entries = await page.evaluate(readBrowserStorageEntries); } catch { entries = []; }
+      pushFindings(auditStorageEntries(entries), hardFailures, warnings);
     }
 
     const summary =
@@ -62,23 +66,16 @@ export class SecurityHygieneCollector {
     if (navigationResponse) return navigationResponse.allHeaders();
     const url = page.url();
     if (!/^https?:\/\//i.test(url)) return {};
-    try {
-      return (await page.request.get(url, { failOnStatusCode: false })).headers();
-    } catch {
-      return {};
-    }
+    try { return (await page.request.get(url, { failOnStatusCode: false })).headers(); } catch { return {}; }
   }
 
   private auditHeaders(
-    headers: Record<string, string>,
+    norm: Record<string, string>,
     policy: SecurityHygienePolicy,
     skipHttps: boolean,
     hardFailures: SecurityFinding[],
     warnings: SecurityFinding[]
   ): void {
-    const norm: Record<string, string> = {};
-    for (const [k, v] of Object.entries(headers)) norm[k.toLowerCase()] = v;
-
     const check = (headerName: string, severity: 'hard-fail' | 'warning') => {
       const key = headerName.toLowerCase();
       if (skipHttps && key === 'strict-transport-security') return;
@@ -91,7 +88,6 @@ export class SecurityHygieneCollector {
         hardFailures.push({ category: 'header', rule: 'invalid-x-content-type-options', severity: 'hard-fail', message: `Expected 'x-content-type-options: nosniff', got '${val}'.` });
       }
     };
-
     for (const h of policy.requiredHeaders) check(h, 'hard-fail');
     for (const h of policy.recommendedHeaders) check(h, 'warning');
   }
