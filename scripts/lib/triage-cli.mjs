@@ -5,7 +5,7 @@
  * Bridges the mental-model gap where consumers treat `heal` as selector-only:
  *   1. `--scaffold-defect "<title>"` writes a structured `defects/DEFECT-<date>-<slug>.md`
  *      for functional bugs, UI/API mismatches, validation regressions, or NFR anomalies,
- *      and prints the traceability link for `test.skip()` / `test.fixme()`.
+ *      and prints the traceability link for `test.fail()` (recommended live probe) / `test.skip()` / `test.fixme()`.
  *   2. Default mode runs dry-run live triage via `scripts/heal-drift.mjs` to separate
  *      App/NFR Bugs (-> defects/) from Data/Auth Drift from Locator Drift.
  */
@@ -118,9 +118,10 @@ ${actual || '_Describe observed UI/API/runtime behavior (include exact counts, m
 ${evidence || '_Attach annotated screenshot (`defects/evidence.png`), `runtime-anomalies.json`, or live probe output._'}
 
 ## Spec Traceability Link
-Add this comment directly above any linked \`test.skip()\` or \`test.fixme()\`:
+Add this comment directly above any linked \`test.fail()\` (recommended live defect probe — stays active and turns red once the bug is fixed), \`test.skip()\`, or \`test.fixme()\`:
 \`\`\`ts
 // See ${relPath}
+test.fail(); // Preferred over test.skip()/test.fixme() so CI alerts when the defect is resolved
 \`\`\`
 `;
 
@@ -167,7 +168,7 @@ if (isDirectRun) {
       outDir: opts.outDir,
     });
     console.log(`🐞 Created defect report: ${created.relPath}`);
-    console.log(`🔗 Link in skipped/failing spec: // See ${created.relPath}`);
+    console.log(`🔗 Link in test.fail() / test.skip() / test.fixme() spec: // See ${created.relPath}`);
     process.exit(0);
   }
 

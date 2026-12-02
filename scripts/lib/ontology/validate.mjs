@@ -399,5 +399,34 @@ export function validateTapeOntologyBindings(tape, file, ontology = null) {
   checkArr('actions', ID_REGEX, actIds, '');
   checkArr('transitions', TRANSITION_REF_REGEX, transitionKeys, "Expected 'Entity:from->to'.");
   checkArr('invariants', KEBAB_REGEX, invIds, '');
+
+  const boundEntities = new Set(Array.isArray(tape.ontology.entities) ? tape.ontology.entities : []);
+  const boundTransitions = new Set(Array.isArray(tape.ontology.transitions) ? tape.ontology.transitions : []);
+  if (boundEntities.size > 0 && Array.isArray(tape.ontology.transitions)) {
+    for (const tr of tape.ontology.transitions) {
+      if (typeof tr === 'string' && TRANSITION_REF_REGEX.test(tr)) {
+        const entityId = tr.split(':')[0];
+        if (!boundEntities.has(entityId)) {
+          errors.push(
+            `[${file}] ontology.transitions references entity '${entityId}' via '${tr}' which is not listed in ontology.entities.`
+          );
+        }
+      }
+    }
+  }
+  if (actList && Array.isArray(tape.ontology.actions)) {
+    const actionsById = new Map(actList.filter((a) => a?.id).map((a) => [a.id, a]));
+    for (const actionId of tape.ontology.actions) {
+      const act = actionsById.get(actionId);
+      if (act?.targetEntity && act?.fromState && act?.toState) {
+        const expectedTr = `${act.targetEntity}:${act.fromState}->${act.toState}`;
+        if (!boundTransitions.has(expectedTr)) {
+          errors.push(
+            `[${file}] ontology.actions binds '${actionId}' whose transition '${expectedTr}' is missing from ontology.transitions.`
+          );
+        }
+      }
+    }
+  }
   return errors;
 }

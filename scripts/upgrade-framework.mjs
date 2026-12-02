@@ -983,16 +983,11 @@ Options:
   }
 
   // Pin the release to the commit the tag resolves to BEFORE executing
-  // anything: a tag can be moved after it is read, so the npx spec uses the
-  // full commit SHA instead of the tag. The tarball/clone fallback below is
-  // verified against the same SHA.
+  // anything: a tag can be moved after it is read. Prefer the SHA-verified
+  // HTTPS release tarball (with shallow git clone fallback) on all platforms
+  // to avoid npm 12+ EALLOWGIT failures and Windows npx.cmd shell hazards.
   const expectedSha = resolveTagCommitSha(repoSlug, targetTag);
   console.log(`\n🔒 Target release: ${targetTag} (commit ${expectedSha})\n`);
-
-  const syncFlags = ['--yes', `github:${repoSlug}#${expectedSha}`, 'sync', targetRoot];
-  if (dryRun) syncFlags.push('--dry-run');
-  if (force) syncFlags.push('--force');
-  if (squadName) syncFlags.push('--squad', squadName);
 
   if (/[&|<>^%!"'`()\t\r\n;$]/.test(targetRoot) || path.basename(targetRoot).startsWith('-')) {
     console.error(
@@ -1001,56 +996,16 @@ Options:
     process.exit(1);
   }
 
-  const npxCliJs = resolveSafeNpxCliJs();
-  // Never spawn npx.cmd with shell: true on Windows (CVE-2024-24576 / argument-splitting injection);
-  // when npx-cli.js cannot be resolved directly on Windows, use verified HTTPS tarball/clone sync directly.
-  if (!npxCliJs && process.platform === 'win32') {
-    const fallbackStatus = await runTarballOrCloneSync({
-      repoSlug,
-      targetTag,
-      targetRoot,
-      dryRun,
-      force,
-      squadName,
-      expectedSha,
-    });
-    process.exit(fallbackStatus);
-  }
-
-  console.log(`\n⚡ Running: npx ${syncFlags.join(' ')}\n`);
-  const res = npxCliJs
-    ? spawnSync(process.execPath, [npxCliJs, ...syncFlags], {
-        stdio: 'pipe',
-        encoding: 'utf8',
-        shell: false,
-      })
-    : spawnSync('npx', syncFlags, {
-        stdio: 'pipe',
-        encoding: 'utf8',
-        shell: false,
-      });
-  if (res.stdout) process.stdout.write(res.stdout);
-  if (res.status !== 0 && isEallowgitError(`${res.stderr || ''}\n${res.stdout || ''}`)) {
-    console.warn(
-      `\n⚠️  npm blocked git-type fetches (EALLOWGIT). Falling back to HTTPS release tarball / shallow git clone for ${targetTag}...\n`
-    );
-    const fallbackStatus = await runTarballOrCloneSync({
-      repoSlug,
-      targetTag,
-      targetRoot,
-      dryRun,
-      force,
-      squadName,
-      expectedSha,
-    });
-    process.exit(fallbackStatus);
-  }
-  if (res.stderr) process.stderr.write(res.stderr);
-  if (res.error) {
-    console.error(`❌ Failed to invoke npx: ${res.error.message}`);
-    process.exit(1);
-  }
-  process.exit(res.status ?? 1);
+  const syncStatus = await runTarballOrCloneSync({
+    repoSlug,
+    targetTag,
+    targetRoot,
+    dryRun,
+    force,
+    squadName,
+    expectedSha,
+  });
+  process.exit(syncStatus);
 }
 
 const isDirectExecution =

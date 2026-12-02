@@ -523,7 +523,7 @@ if (isMain) {
   patch <scenarioId> [--set-title "..."] [--set-charter "..."] [--add-tag "@tag"] [--remove-tag "@tag"]
                      [--set-data "Builder.fn().prop=val"] [--set-step <idx> <field=val>] [--remove-step <idx>]
                      [--set-expect <idx> <field=val>] [--add-expect "Target|assertion|value"] [--remove-expect <idx>]
-                     [--bind-entity <Name>] [--bind-action <name>] [--bind-transition <Entity:from->to>] [--bind-invariant <id>] [--dry-run] [--json]`);
+                     [--bind-entity|--unbind-entity <Name>] [--bind-action|--unbind-action <name>] [--bind-transition|--unbind-transition <Entity:from->to>] [--bind-invariant|--unbind-invariant <id>] [--clear-ontology] [--dry-run] [--json]`);
     process.exit(0);
   }
 
