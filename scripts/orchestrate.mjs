@@ -24,7 +24,14 @@ import { prepareSmartExploreArgs } from './lib/spec-reuse-index.mjs';
 import { buildDomainGraph } from './build-domain-graph.mjs';
 import { compileSessionTape, finalizeBatchDomainRefresh } from './compile-tape.mjs';
 import { analyzeAndHealDrift, healDriftWithGuardrail } from './heal-drift.mjs';
-import { isCompactMode } from './lib/cli-output.mjs';
+import { estimateTokens, isCompactMode } from './lib/cli-output.mjs';
+import { filterDelegatedArgs } from './lib/cli-guardrails.mjs';
+import {
+  appendNfrGateOptions,
+  buildNfrHealthSnapshot,
+  formatCompactNfrHealth,
+  formatMarkdownNfrHealth,
+} from './lib/nfr-orchestration.mjs';
 import { discoverLegacyTests, MIGRATION_MANIFEST_REL_PATH } from './legacy-test-migrator.mjs';
 import {
   selectNextWaveBatch,
@@ -453,8 +460,8 @@ export function buildOrchestrationBlueprint(rootDir = process.cwd(), options = {
           },
           {
             id: `${shardSlug}-a11y`,
-            label: `@p2 Accessibility & State Interruption Check on ${shardRoute} (accessibility-audit)`,
-            charter: 'accessibility-audit',
+            label: `@p2 Accessibility & State Interruption Check on ${shardRoute} (accessibility)`,
+            charter: 'accessibility',
             command: `npx cortex orchestrate --explore start --shard ${shardSlug} --scenario ${shardSlug}-a11y`,
           },
         ],
@@ -554,6 +561,12 @@ export function buildOrchestrationBlueprint(rootDir = process.cwd(), options = {
         command: `npx cortex orchestrate --tape show ${safeScenarioId}`,
       });
     }
+    const hasNfrGaps = appendNfrGateOptions(coverage, stageOptions, whyParts, {
+      firstTapeSlug,
+      stageNum,
+      hasRecommended: hasOntologyGaps || stageNum === 2,
+      hasTapes: tapeFiles.length > 0,
+    });
     stageOptions.push({
       id: 'verify-suite',
       label: 'Run full verification gate (tsc + domain:graph + audit:solid + validate:tapes + smoke)',
@@ -563,7 +576,7 @@ export function buildOrchestrationBlueprint(rootDir = process.cwd(), options = {
     else if (stageNum === 3) whyParts.push('Ready for Stage 3 enterprise wizard/API/seeder expansion.');
     if (handoffs.length > 0) whyParts.push(`${handoffs.length} long tape(s) eligible for Point-to-Point handoff segmentation.`);
 
-    const hasExpansionOptions = stageNum < 4 || handoffs.length > 0 || hasOntologyGaps;
+    const hasExpansionOptions = stageNum < 4 || handoffs.length > 0 || hasOntologyGaps || hasNfrGaps;
     nextAction = {
       priority: 7,
       skill: 'agentic-solid-qe',
@@ -579,7 +592,11 @@ export function buildOrchestrationBlueprint(rootDir = process.cwd(), options = {
             gatePayload: {
               gateId: `stage${stageNum}-expansion-advisory`,
               question: `All ${counts.domainShards || 0} shard(s) have baseline coverage (${maturityStage}). Select next optional expansion or verify:`,
-              options: stageOptions,
+              options: stageOptions.slice(0, 20).map((o) => ({
+                ...o,
+                label: String(o.label || '').slice(0, 200),
+                command: String(o.command || '').slice(0, 500),
+              })),
             },
           }
         : {}),
@@ -615,6 +632,7 @@ export function buildOrchestrationBlueprint(rootDir = process.cwd(), options = {
       failingTestArtifacts: failingArtifacts.length,
       openDefects: openDefects.length,
       handoffRecommendations: counts.handoffRecommendations || 0,
+      ...buildNfrHealthSnapshot(coverage),
       ciConfigured,
     },
     queuePreview: {
@@ -644,7 +662,7 @@ export function formatCompactBlueprint(bp) {
   const h = bp.healthSnapshot;
   const lines = [
     `CORTEX | ${bp.targetApp.appName} (${bp.targetApp.baseUrl || 'unconfigured'}) | ${bp.maturityStage}`,
-    `HEALTH | shards:${h.domainShards} (uncovered:${h.uncoveredShards}, stale:${h.staleShards}) | tapes:${h.recordedTapes} (uncompiled:${h.uncompiledTapes}) | specs:${h.automatedSpecs} | legacy:${h.legacySkillsAndPrompts}r/${h.legacyCodeTestsPending}t | fails:${h.failingTestArtifacts} | ci:${h.ciConfigured ? 'ok' : 'missing'}`,
+    `HEALTH | shards:${h.domainShards} (uncovered:${h.uncoveredShards}, stale:${h.staleShards}) | tapes:${h.recordedTapes} (uncompiled:${h.uncompiledTapes}) | specs:${h.automatedSpecs} | ${formatCompactNfrHealth(h)} | legacy:${h.legacySkillsAndPrompts}r/${h.legacyCodeTestsPending}t | fails:${h.failingTestArtifacts} | ci:${h.ciConfigured ? 'ok' : 'missing'}`,
     `NEXT   | /${bp.nextAction.skill} -> ${bp.nextAction.command} [auto:${bp.nextAction.autoRunnable ? 'yes' : 'no'}]`,
     `WHY    | ${bp.nextAction.why}`,
     `GATE   | ${bp.nextAction.humanGate}`,
@@ -670,6 +688,7 @@ function formatBlueprintMarkdown(bp) {
     `  - **Domain Brain:** ${h.domainShards} Feature Shard(s) (${h.uncoveredShards} uncovered, ${h.staleShards} stale)`,
     `  - **Session Tapes:** ${h.recordedTapes} recorded (${h.uncompiledTapes} uncompiled)`,
     `  - **SOLID Suite:** ${h.components} Components, ${h.wizardSteps} Wizard Steps, ${h.pages} Pages, ${h.apiClients} API Clients, ${h.automatedSpecs} Specs`,
+    formatMarkdownNfrHealth(h),
     `  - **Legacy & Triage Signals:** ${h.legacySkillsAndPrompts} legacy rules/prompts, ${h.legacyCodeTestsPending} pending Java/C# tests, ${h.failingTestArtifacts} failing test artifact(s), ${h.openDefects} open defect(s), CI ${h.ciConfigured ? 'configured' : 'missing'}`,
     ``,
     `#### 🎯 Autonomous Agent Action & Human Review Gate (1 Test at a Time)`,
@@ -1042,6 +1061,15 @@ jobs:
   return { status: 'created', file: targetRel };
 }
 
+const MAX_CLOUD_TOKEN_USED = 50_000_000;
+function estimateLoopTokenUsed(payload, extraTexts = []) {
+  let total = estimateTokens(typeof payload === 'string' ? payload : JSON.stringify(payload || {}));
+  for (const text of extraTexts) {
+    if (text) total += estimateTokens(String(text));
+  }
+  return Math.max(0, Math.min(MAX_CLOUD_TOKEN_USED, Math.trunc(total)));
+}
+
 /**
  * Smart Auto-Drain Orchestrator Loop (`npx cortex orchestrate --loop`).
  *
@@ -1069,6 +1097,7 @@ export async function runOrchestratorLoop(
   const stepsExecuted = [];
   const mutatedSpecs = new Set();
   const seenFingerprints = new Set();
+  let stepContextTokens = 0;
   let didMutate = false;
   let stoppedReason = 'max-steps-reached';
   let humanGate = null;
@@ -1091,6 +1120,7 @@ export async function runOrchestratorLoop(
       humanGate = bp.nextAction.humanGate;
       break;
     }
+    stepContextTokens += estimateTokens(formatCompactBlueprint(bp));
 
     // Priority 2: Failing test artifacts -> dry-run triage first; auto-apply ONLY high-confidence locator drift
     if (bp.nextAction.skill === '03-drift-healer') {
@@ -1361,6 +1391,7 @@ export async function runOrchestratorLoop(
     totalMs: Math.round(performance.now() - tStart),
     finalBlueprint,
   };
+  summary.tokenUsed = Math.min(MAX_CLOUD_TOKEN_USED, estimateLoopTokenUsed(summary) + stepContextTokens);
 
   if (!quiet) {
     console.log(formatCompactBlueprint(finalBlueprint));
@@ -2175,15 +2206,16 @@ if (isMain) {
 
 Usage:
   npx cortex orchestrate [--squad <squad>] [--json] [--compact] [--run]
-  npx cortex orchestrate --loop [--max-steps 10] [--workers 4] [--fast-only] [--skip-tests] [--verify-waves] [--compact] [--json]
-  npx cortex orchestrate --autonomous <start|step|loop|resume|status|stop|quarantine> [--goal "<objective>"] [--focus full|baseline|regression|migrate|heal] [--interval 30m|1h|2h] [--routes <csv>] [--max-runtime <dur>] [--max-cycles <n>] [--target-specs <n>] [--json]
+  npx cortex orchestrate --loop [--max-steps 10] [--workers 4] [--fast-only] [--skip-tests] [--verify-waves] [--resume-gate <id> --choice <n>] [--compact] [--json]
+  npx cortex orchestrate --autonomous <start|step|loop|resume|status|stop|quarantine> [--goal "<objective>"] [--focus full|baseline|regression|nfr|migrate|heal] [--interval 30m|1h|2h] [--routes <csv>] [--squad <squad>] [--target-stage <n>] [--target-specs <n>] [--max-runtime <dur>] [--max-cycles <n>] [--dry-run] [--workers <n>] [--max-steps <n>] [--skip-tests] [--json]
   npx cortex orchestrate --bootstrap [--url <url>] [--name "<App Name>"] [--reset] [--discover-shards] [--max-shards 6] [--filter <pattern>]
+  npx cortex orchestrate --reuse [--route <path>] [--shard <id>] [--entity <Entity>] [--action <Action>] [--squad <squad>] [--scenario <id>] [--json]
   npx cortex orchestrate --explore <start|act|batch|finish|status|actor|capture|checkpoint> [--shard <id>] [explore-args...]
   npx cortex orchestrate --tape <list|show|clone|patch> [tape-args...]
-  npx cortex orchestrate --heal-action <dry-run|apply> [--spec <path>] [--to <locator>] [--verify-affected]
+  npx cortex orchestrate --heal-action <dry-run|apply> [--spec <path>] [--to <locator>] [--verify-affected] [--force-shared]
   npx cortex orchestrate --ci-init [--verify]
   npx cortex orchestrate --context [--route <r>|--squad <s>|--tape <t>|--spec <p>]
-  npx cortex orchestrate --verify [--fast]
+  npx cortex orchestrate --verify [--fast] [--with-engine] [--repeat <n>] [--with-nfr]
 `);
     process.exit(0);
   }
@@ -2323,58 +2355,7 @@ Usage:
     }
   } else {
 
-  // 1. Unified Sub-Workflow Routing via agentic-solid-qe
-  // Flags that change state destructively. They are stripped from args
-  // forwarded to a subcommand unless that subcommand documents them as its
-  // own flag — otherwise a flag meant for one command (or smuggled in as a
-  // value) can be reinterpreted by another subcommand as --apply/--force.
-  // (Twin of the same helper in sync-skills.mjs, which guards the CLI
-  // delegate boundary.) Flags the orchestrator adds itself intentionally
-  // (e.g. --apply for --heal-action apply) are added after filtering.
-  const DESTRUCTIVE_FLAGS = new Set([
-    '--apply',
-    '--force',
-    '--reset',
-    '--delete',
-    '--remove',
-    '--overwrite',
-    '--yes',
-    '--purge',
-    '--destroy',
-    '--wipe',
-    '--force-shared',
-    '--force-spec',
-    '--apply-patches',
-    '--clean',
-  ]);
-  const DESTRUCTIVE_FLAG_ALLOWLIST = {
-    compile: new Set(['--apply', '--force-spec']),
-    // NOTE: '--apply' is deliberately NOT allowed for heal — the
-    // --heal-action apply branch adds it itself, and a user-supplied
-    // '--apply' forwarded here would override '--dry-run' in heal-drift
-    // (args.includes('--apply')) and mutate during a dry run.
-    heal: new Set(['--force-shared']),
-    migrate: new Set(['--apply']),
-    upgrade: new Set(['--force', '--apply-patches']),
-    orchestrate: new Set(['--reset']),
-  };
-  const filterDelegatedArgs = (subcommand, forwardedArgs) => {
-    const allowed = DESTRUCTIVE_FLAG_ALLOWLIST[subcommand] || new Set();
-    const kept = [];
-    for (const arg of forwardedArgs) {
-      if (typeof arg === 'string' && arg.startsWith('--')) {
-        const flag = arg.split('=')[0];
-        if (DESTRUCTIVE_FLAGS.has(flag) && !allowed.has(flag)) {
-          console.warn(
-            `⚠️  Stripped '${flag}' at the '${subcommand}' boundary: it is not a documented flag of that subcommand.`
-          );
-          continue;
-        }
-      }
-      kept.push(arg);
-    }
-    return kept;
-  };
+  // 1. Unified Sub-Workflow Routing via agentic-solid-qe (guardrails in ./lib/cli-guardrails.mjs)
 
   const exploreIdx = args.indexOf('--explore');
   if (exploreIdx !== -1) {
@@ -2461,7 +2442,9 @@ Usage:
       console.error(`❌ Invalid --heal-action mode '${mode}'. Expected 'dry-run' or 'apply'.`);
       process.exit(1);
     }
-    const extraHealArgs = filterDelegatedArgs('heal', args.slice(healIdx + (hasExplicitMode ? 2 : 1)));
+    const extraHealArgs = filterDelegatedArgs('heal-action', args.slice(healIdx + (hasExplicitMode ? 2 : 1)), {
+      boundaryLabel: 'heal',
+    });
     const healCliArgs = mode === 'apply' ? ['--apply', ...extraHealArgs] : ['--dry-run', ...extraHealArgs];
     const res = spawnSync(process.execPath, [path.join(__dirname, 'heal-drift.mjs'), ...healCliArgs], {
       cwd: rootDir,
@@ -2596,12 +2579,14 @@ Usage:
   }
 
   let resumedGateInfo = null;
+  let resumedGateExtraTokens = 0;
   if (resumeGate) {
     const blueprint = buildOrchestrationBlueprint(rootDir, { squad });
     const resolved = resolveGateChoice(blueprint, resumeGate, gateChoice);
     if (!resolved.ok) {
       if (jsonOut) {
-        console.log(JSON.stringify({ resumed: false, executed: false, error: resolved.error, gateId: resumeGate }, null, 2));
+        const errPayload = { resumed: false, executed: false, error: resolved.error, gateId: resumeGate };
+        console.log(JSON.stringify({ ...errPayload, tokenUsed: estimateLoopTokenUsed(errPayload) }, null, 2));
       } else {
         console.error(`❌ --resume-gate failed: ${resolved.error}`);
       }
@@ -2614,7 +2599,8 @@ Usage:
     };
     if (!loopMode) {
       if (jsonOut) {
-        console.log(JSON.stringify({ resumed: true, executed: false, ...resumedGateInfo }, null, 2));
+        const resolvedPayload = { resumed: true, executed: false, ...resumedGateInfo };
+        console.log(JSON.stringify({ ...resolvedPayload, tokenUsed: estimateLoopTokenUsed(resolvedPayload) }, null, 2));
       } else {
         console.log(
           `✅ Resolved gate '${resolved.gateId}' with choice #${resolved.choice}: ${resolved.option.label} -> ${resolved.option.command}`
@@ -2627,31 +2613,15 @@ Usage:
     const execRes = executeSafeGateOption(rootDir, resolved.option);
     if (execRes.canceled) {
       if (jsonOut) {
-        console.log(
-          JSON.stringify(
-            { resumed: true, executed: true, canceled: true, stoppedReason: 'canceled', resumedGate: resumedGateInfo },
-            null,
-            2
-          )
-        );
+        const cancelPayload = { resumed: true, executed: true, canceled: true, stoppedReason: 'canceled', resumedGate: resumedGateInfo };
+        console.log(JSON.stringify({ ...cancelPayload, tokenUsed: estimateLoopTokenUsed(cancelPayload) }, null, 2));
       }
       process.exit(0);
     }
     if (execRes.requiresAgentSeat) {
       if (jsonOut) {
-        console.log(
-          JSON.stringify(
-            {
-              resumed: true,
-              executed: false,
-              requiresAgentSeat: true,
-              error: execRes.reason,
-              resumedGate: resumedGateInfo,
-            },
-            null,
-            2
-          )
-        );
+        const seatPayload = { resumed: true, executed: false, requiresAgentSeat: true, error: execRes.reason, resumedGate: resumedGateInfo };
+        console.log(JSON.stringify({ ...seatPayload, tokenUsed: estimateLoopTokenUsed(seatPayload) }, null, 2));
       } else {
         console.error(`❌ ${execRes.reason}`);
       }
@@ -2659,15 +2629,10 @@ Usage:
     }
     if (execRes.exitCode !== 0) {
       if (jsonOut) {
+        const failPayload = { resumed: true, executed: true, exitCode: execRes.exitCode, error: execRes.error, resumedGate: resumedGateInfo };
         console.log(
           JSON.stringify(
-            {
-              resumed: true,
-              executed: true,
-              exitCode: execRes.exitCode,
-              error: execRes.error,
-              resumedGate: resumedGateInfo,
-            },
+            { ...failPayload, tokenUsed: estimateLoopTokenUsed(failPayload, [execRes.stdout, execRes.stderr]) },
             null,
             2
           )
@@ -2677,6 +2642,7 @@ Usage:
       }
       process.exit(1);
     }
+    resumedGateExtraTokens = estimateTokens(execRes.stdout) + estimateTokens(execRes.stderr);
     resumedGateInfo = { ...resumedGateInfo, executed: true, exitCode: 0 };
   }
 
@@ -2691,7 +2657,16 @@ Usage:
       quiet: jsonOut,
     })
       .then((res) => {
-        const output = resumedGateInfo ? { ...res, resumedGate: resumedGateInfo } : res;
+        const output = resumedGateInfo
+          ? {
+              ...res,
+              resumedGate: resumedGateInfo,
+              tokenUsed: Math.min(
+                MAX_CLOUD_TOKEN_USED,
+                res.tokenUsed + estimateLoopTokenUsed(resumedGateInfo) + resumedGateExtraTokens
+              ),
+            }
+          : res;
         if (jsonOut) {
           console.log(JSON.stringify(output, null, 2));
         }

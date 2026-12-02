@@ -8,6 +8,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { assertSafeTargetHttpUrl } from './report-cloud.mjs';
 import { loadOntology, validateTapeOntologyBindings } from './lib/ontology.mjs';
+import { EXTRA_CHAOS_KEYS, indexDataBuilders, validateChaosAndLatencyContracts, validateTapeBuilderRefs } from './lib/tape-ref-validator.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -48,7 +49,7 @@ const VALID_ACTOR_KEYS = new Set(Object.keys(schema.properties.actors.items.prop
 const VALID_CAPTURED_VAR_KEYS = new Set(
   Object.keys(schema.properties.capturedVariables.items.properties)
 );
-const VALID_STEP_KEYS = new Set(Object.keys(schema.properties.semanticSteps.items.properties));
+const VALID_STEP_KEYS = new Set([...Object.keys(schema.properties.semanticSteps.items.properties), ...EXTRA_CHAOS_KEYS]);
 const VALID_LOCATOR_KEYS = new Set(
   Object.keys(schema.properties.semanticSteps.items.properties.locatorContract.properties)
 );
@@ -57,7 +58,7 @@ const VALID_PARENT_SCOPE_KEYS = new Set(
     schema.properties.semanticSteps.items.properties.locatorContract.properties.parentScope.properties
   )
 );
-const VALID_NETWORK_KEYS = new Set(Object.keys(schema.properties.networkContracts.items.properties));
+const VALID_NETWORK_KEYS = new Set([...Object.keys(schema.properties.networkContracts.items.properties), ...EXTRA_CHAOS_KEYS]);
 const VALID_STATE_KEYS = new Set(Object.keys(schema.properties.expectedStates.items.properties));
 const VALID_RESUMES_FROM_KEYS = new Set(Object.keys(schema.properties.resumesFrom.properties));
 const VALID_HANDOFF_STRATEGIES = new Set(
@@ -133,7 +134,7 @@ function checkUnknownKeys(obj, allowedSet, contextLabel, errorsList) {
   }
 }
 
-export function validateTapeObject(tape, file = 'session-tape.json', { expectedScenarioId, ontology = null } = {}) {
+export function validateTapeObject(tape, file = 'session-tape.json', { expectedScenarioId, ontology = null, builderIndex = null, rootDir = null, strictRefs = false, warnings = null } = {}) {
   const errors = [];
   if (!tape || typeof tape !== 'object' || Array.isArray(tape)) {
     errors.push(`[${file}] Session Tape root must be a JSON object.`);
@@ -723,6 +724,12 @@ export function validateTapeObject(tape, file = 'session-tape.json', { expectedS
     }
   }
   errors.push(...validateTapeOntologyBindings(tape, file, ontology));
+  errors.push(...validateChaosAndLatencyContracts(tape, file));
+  if (builderIndex || rootDir) {
+    const refCheck = validateTapeBuilderRefs(tape, file, { rootDir, builderIndex, strictRefs });
+    errors.push(...refCheck.errors);
+    if (Array.isArray(warnings)) warnings.push(...refCheck.warnings);
+  }
   return errors;
 }
 
@@ -732,6 +739,9 @@ if (isMain) {
     console.log('ℹ️ No .exploratory/tapes directory found. Skipping tape validation.');
     process.exit(0);
   }
+  const strictRefs = process.argv.includes('--strict-refs');
+  const builderIndex = indexDataBuilders(ROOT);
+  const warnings = [];
   const loadedOnt = loadOntology(ROOT);
   const activeOntology = loadedOnt.exists && loadedOnt.ontology ? loadedOnt.ontology : null;
   const tapeFiles = fs.readdirSync(TAPES_DIR, { withFileTypes: true })
@@ -761,9 +771,10 @@ if (isMain) {
         seenScenarioIds.set(tape.scenarioId, file);
       }
     }
-    errors.push(...validateTapeObject(tape, file, { ontology: activeOntology }));
+    errors.push(...validateTapeObject(tape, file, { ontology: activeOntology, builderIndex, strictRefs, warnings }));
   }
 
+  for (const w of warnings) console.warn(`⚠️ ${w}`);
   if (errors.length > 0) {
     console.error('\n❌ Session Tape Validation Failed:\n');
     for (const e of errors) console.error(`  - ${e}`);

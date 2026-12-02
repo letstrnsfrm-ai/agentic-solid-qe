@@ -1,0 +1,142 @@
+/**
+ * Non-blocking Locator Strength Advisory (`scripts/lib/audit-locator-advisory.mjs`).
+ * Inspects Component files for brittle CSS class selectors, structural pseudo-selectors,
+ * deep combinator chains, and XPath inside `.locator(...)` calls, pushing advisories
+ * exclusively into `warnings` (NEVER `violations`).
+ * Pure Node.js ESM, zero runtime dependencies.
+ */
+import fs from 'node:fs';
+import path from 'node:path';
+
+const SAFE_ROOT_TAGS = new Set(['body', 'main', 'dialog', 'form', 'header', 'nav', 'footer', 'html']);
+
+const STRUCTURAL_PSEUDO_RE = /:(?:nth-child|nth-of-type|nth-last-child|first-child|last-child)\b/i;
+const XPATH_RE = /^(?:xpath=|\(?\/\/)/i;
+const CSS_CLASS_RE = /(?:^|[\s>+~,(a-zA-Z0-9*\]])\.[a-zA-Z_-][a-zA-Z0-9_-]*/;
+const COMBINATOR_RE = /[>+~]/;
+
+// Matches `.locator('...')`, `.locator("...")`, `.locator(`...`)` linearly without nested quantifiers.
+const LOCATOR_CALL_RE = /\.locator\(\s*(?:'([^'\r\n]*)'|"([^"\r\n]*)"|`([^`\r\n]*)`)\s*(?:,|\))/g;
+
+function stripAttributeBrackets(selector) {
+  let out = '';
+  let depth = 0;
+  for (let i = 0; i < selector.length; i++) {
+    const ch = selector[i];
+    if (ch === '[') {
+      depth++;
+      continue;
+    }
+    if (ch === ']' && depth > 0) {
+      depth--;
+      continue;
+    }
+    if (depth === 0) out += ch;
+  }
+  return out;
+}
+
+function classifyBrittleSelector(rawSelector) {
+  const sel = String(rawSelector || '').trim();
+  if (!sel) return null;
+  // Skip pure dynamic template interpolation with no static CSS syntax
+  if (/^\$\{[^}]+\}$/.test(sel)) return null;
+
+  if (XPATH_RE.test(sel)) {
+    return 'XPath selector';
+  }
+  if (STRUCTURAL_PSEUDO_RE.test(sel)) {
+    return 'structural pseudo-selector';
+  }
+
+  // Strip attribute selectors (`[data-test="..."]`, `[aria-label="..."]`, `[role="..."]`, `[name="..."]`)
+  const withoutAttrs = stripAttributeBrackets(sel).trim();
+  if (!withoutAttrs) {
+    // Pure attribute contract (e.g. `[data-test="submit"]`, `[aria-label="Close"]`) — safe
+    return null;
+  }
+
+  // Single `#id` container anchor (e.g. `#header_container`) — safe
+  if (/^#[a-zA-Z_-][a-zA-Z0-9_-]*$/.test(withoutAttrs)) {
+    return null;
+  }
+
+  // Simple semantic root tag (e.g. `body`, `main`, `dialog`, `form`, `header`, `nav`, `footer`) — safe
+  if (SAFE_ROOT_TAGS.has(withoutAttrs.toLowerCase())) {
+    return null;
+  }
+
+  if (CSS_CLASS_RE.test(withoutAttrs)) {
+    return 'CSS class selector';
+  }
+
+  if (COMBINATOR_RE.test(withoutAttrs)) {
+    return 'deep CSS combinator';
+  }
+
+  const tokens = withoutAttrs.split(/\s+/).filter(Boolean);
+  if (tokens.length >= 2) {
+    return 'multi-element descendant chain';
+  }
+
+  return null;
+}
+
+function lineNumberAt(text, index) {
+  let line = 1;
+  for (let i = 0; i < index && i < text.length; i++) {
+    if (text.charCodeAt(i) === 10) line++;
+  }
+  return line;
+}
+
+/**
+ * Analyzes a single Component file for brittle `.locator(...)` selectors.
+ * Returns `Array<{ line, selector, reason, message }>`.
+ */
+export function analyzeComponentLocators(relPath, rawContent, stripCommentsFn) {
+  const source = typeof stripCommentsFn === 'function' ? stripCommentsFn(String(rawContent || '')) : String(rawContent || '');
+  const normPath = String(relPath || '').replace(/\\/g, '/');
+  const findings = [];
+
+  LOCATOR_CALL_RE.lastIndex = 0;
+  let match;
+  while ((match = LOCATOR_CALL_RE.exec(source)) !== null) {
+    const selector = match[1] ?? match[2] ?? match[3] ?? '';
+    const reason = classifyBrittleSelector(selector);
+    if (!reason) continue;
+    const line = lineNumberAt(source, match.index);
+    const preview = selector.length > 80 ? `${selector.slice(0, 77)}...` : selector;
+    findings.push({
+      line,
+      selector,
+      reason,
+      message: `[Locator Strength Advisory] ${normPath}:${line} uses brittle ${reason} in .locator('${preview}'). Prefer semantic locators (getByRole, getByTestId, getByLabel) or stable #id / [data-test*] anchors.`,
+    });
+  }
+
+  return findings;
+}
+
+/**
+ * Audits all discovered component files and pushes non-blocking advisories
+ * exclusively into `warnings` (never mutates `violations` or exit code).
+ */
+export function auditLocatorStrength(rootDir, componentFiles, warnings, { stripComments } = {}) {
+  if (!Array.isArray(componentFiles) || !Array.isArray(warnings)) return [];
+  const allFindings = [];
+  for (const filePath of componentFiles) {
+    try {
+      const raw = fs.readFileSync(filePath, 'utf8');
+      const rel = path.relative(rootDir, filePath).replace(/\\/g, '/');
+      const findings = analyzeComponentLocators(rel, raw, stripComments);
+      for (const f of findings) {
+        warnings.push(f.message);
+        allFindings.push(f);
+      }
+    } catch {
+      /* non-fatal if a file cannot be read */
+    }
+  }
+  return allFindings;
+}

@@ -1,10 +1,16 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
+import {
+  detectOptionNfrDimension,
+  evaluateNfrObjectiveComplete,
+  pickUnquarantinedNfrShardPivot,
+  scoreGateOptionForFocus,
+} from './nfr-orchestration.mjs';
 
 export const AUTONOMOUS_SESSION_REL_PATH = '.agents/domain/autonomous-session.json';
 export const AUTONOMOUS_LEDGER_REL_PATH = '.agents/domain/autonomous-decisions.md';
-export const VALID_FOCUS_MODES = ['full', 'baseline', 'regression', 'migrate', 'heal'];
+export const VALID_FOCUS_MODES = ['full', 'baseline', 'regression', 'nfr', 'migrate', 'heal'];
 export const DEFAULT_CHECKIN_INTERVAL_MS = 60 * 60 * 1000; // 1h
 export const MIN_INTERVAL_MS = 1000; // 1s (supports fast tests & custom intervals)
 export const MAX_INTERVAL_MS = 24 * 60 * 60 * 1000; // 24h
@@ -455,7 +461,7 @@ export function isItemQuarantined(session, candidate) {
     const needle = qBase || bare;
     if (!needle) return false;
     const escaped = needle.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    return new RegExp(`(?:^|--shard\\s+)${escaped}(?:-(?:p[0-2]|negative|a11y))?(?:$|\\s)`).test(hay);
+    return new RegExp(`(?:^|--shard\\s+)${escaped}(?:-(?:p[0-2]|negative|a11y|perf|security|visual|layout|resilience|nfr))?(?:$|\\s)`).test(hay);
   });
 }
 
@@ -594,19 +600,23 @@ export function rankAndSelectGateOption(blueprint, session) {
       const slug = path.basename(String(rawPath), '.md').replace(/[^a-z0-9-]/gi, '-').toLowerCase() || 'main';
       const scenarioSuffix = focus === 'regression' ? 'negative' : 'p0';
       const charter = focus === 'regression' ? 'boundary-analysis' : 'happy-path-baseline';
-      const chosen = {
-        id: `${slug}-${scenarioSuffix}`,
-        label: `${focus === 'regression' ? '@p1 Boundary & Negative' : '(Recommended) @p0 Happy-Path Baseline'} on shard '${slug}' (${charter})`,
-        charter,
-        shard: slug,
-        command: `npx cortex orchestrate --explore start --shard ${slug} --scenario ${slug}-${scenarioSuffix}`,
-      };
+      const chosen =
+        focus === 'nfr'
+          ? pickUnquarantinedNfrShardPivot([routeMatchedShard, ...unquarantinedShards].filter(Boolean).map(shardToString), blueprint, session, isItemQuarantined)
+          : {
+              id: `${slug}-${scenarioSuffix}`,
+              label: `${focus === 'regression' ? '@p1 Boundary & Negative' : '(Recommended) @p0 Happy-Path Baseline'} on shard '${slug}' (${charter})`,
+              charter,
+              shard: slug,
+              command: `npx cortex orchestrate --explore start --shard ${slug} --scenario ${slug}-${scenarioSuffix}`,
+            };
+      if (!chosen) return { chosen: null, alternatives: options.map((o) => o.id), rationale: 'All NFR dimensions for available Stage 1 shards are quarantined.', allQuarantined: true };
       return {
         chosen,
         alternatives: options.map((o) => o.id),
         rationale: isItemQuarantined(session, currentShard)
-          ? `Skipped quarantined shard '${currentShard}'; pivoted to next unblocked shard '${slug}' aligned with focus '${focus}'.`
-          : `Prioritized shard '${slug}' matching requested route scope (${routes.join(', ')}) with focus '${focus}'.`,
+          ? `Skipped quarantined shard '${currentShard}'; pivoted to next unblocked shard '${chosen.shard || slug}' aligned with focus '${focus}'.`
+          : `Prioritized shard '${chosen.shard || slug}' matching requested route scope (${routes.join(', ')}) with focus '${focus}'.`,
         allQuarantined: false,
       };
     }
@@ -640,6 +650,13 @@ export function rankAndSelectGateOption(blueprint, session) {
   }
 
   const eligible = options.filter((o) => !isItemQuarantined(session, o.id) && !isItemQuarantined(session, o.command));
+  if (next.gatePayload?.gateId === 'stage1-scenario-selection' && focus === 'nfr' && eligible.every((o) => !detectOptionNfrDimension(o))) {
+    const slugs = [next.gatePayload.shard, ...unquarantinedShards.map((s) => (typeof s === 'string' ? s : s?.shard || s?.feature || ''))];
+    const pivot = pickUnquarantinedNfrShardPivot(slugs, blueprint, session, isItemQuarantined);
+    return pivot
+      ? { chosen: pivot, alternatives: eligible.map((o) => o.id), rationale: `Pivoted to next unquarantined NFR dimension '${pivot.nfrDimension}' ('${pivot.id}') on shard '${pivot.shard}' for focus 'nfr'.`, allQuarantined: false }
+      : { chosen: null, alternatives: options.map((o) => o.id), rationale: 'All NFR dimensions for available Stage 1 shards are quarantined.', allQuarantined: true };
+  }
   if (eligible.length === 0) {
     return {
       chosen: null,
@@ -658,33 +675,10 @@ export function rankAndSelectGateOption(blueprint, session) {
       score += 10;
     }
 
-    // Focus alignment
-    if (focus === 'baseline') {
-      if (/@p0|happy-path|baseline|discover-shards|ci-init/.test(text)) {
-        score += 30;
-        reasons.push("matches focus 'baseline'");
-      }
-    } else if (focus === 'regression') {
-      if (/@p1|boundary|negative|clone|regression|ontology-gap|explore/.test(text)) {
-        score += 35;
-        reasons.push("matches focus 'regression'");
-      }
-    } else if (focus === 'migrate') {
-      if (/wave|migrat/.test(text)) {
-        score += 35;
-        reasons.push("matches focus 'migrate'");
-      }
-    } else if (focus === 'heal') {
-      if (/heal-apply|heal|verify/.test(text)) {
-        score += 35;
-        reasons.push("matches focus 'heal'");
-      }
-    } else if (focus === 'full') {
-      if (/(recommended)|@p0|happy-path|discover-shards|heal-apply|ci-init|clone|ontology-gap|explore/.test(text)) {
-        score += 20;
-        reasons.push("aligned with 'full' coverage progression");
-      }
-    }
+    // Focus alignment (delegated to nfr-orchestration.mjs)
+    const focusScore = scoreGateOptionForFocus(opt, focus, blueprint);
+    score += focusScore.delta;
+    reasons.push(...focusScore.reasons);
 
     // Route scope match
     for (const r of routes) {
@@ -774,6 +768,9 @@ export function isObjectiveComplete(blueprint, session) {
     };
   }
 
+  const nfrCompletion = evaluateNfrObjectiveComplete(blueprint, session, isItemQuarantined);
+  if (nfrCompletion.complete) return nfrCompletion;
+
   if (
     blueprint?.nextAction?.priority === 7 &&
     h.ciConfigured &&
@@ -784,7 +781,7 @@ export function isObjectiveComplete(blueprint, session) {
     const hasExpansionOptions = (blueprint?.nextAction?.gatePayload?.options || []).some(
       (o) => o.id !== 'verify-suite' && !o.advisory && !/\s--tape\s+show\b/.test(String(o.command || '')) && !isItemQuarantined(session, o.id)
     );
-    if (!hasExpansionOptions || (focus !== 'regression' && focus !== 'full')) {
+    if (!hasExpansionOptions || (focus !== 'regression' && focus !== 'full' && focus !== 'nfr')) {
       return {
         complete: true,
         reason: `All domain shards covered (${h.domainShards}), tapes compiled, zero drift, and CI configured.`,

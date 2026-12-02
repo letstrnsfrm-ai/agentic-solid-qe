@@ -5,6 +5,7 @@ import type {
   AccessibilityImpact,
   AccessibilityViolationSummary,
 } from './nfr.types';
+import { collectFallbackDomViolations } from './accessibility.fallback';
 
 interface AxeNodeLike {
   target?: readonly (string | readonly string[])[];
@@ -118,21 +119,18 @@ export class AccessibilityCollector {
   }
 
   private async runFallbackDomScan(page: Page, policy: AccessibilityAuditPolicy): Promise<AccessibilityAuditReport> {
-    const findings = await page.evaluate(() => {
-      const out: { id: string; impact: string; help: string; targets: string[] }[] = [];
-      if (!document.documentElement.getAttribute('lang')?.trim()) {
-        out.push({ id: 'html-has-lang', impact: 'serious', help: '<html> element must have a lang attribute', targets: ['html'] });
-      }
-      if (!document.title.trim()) {
-        out.push({ id: 'document-title', impact: 'serious', help: 'Document must have a non-empty <title>', targets: ['title'] });
-      }
-      const imgsNoAlt = Array.from(document.querySelectorAll('img')).filter((img) => !img.hasAttribute('alt'));
-      if (imgsNoAlt.length > 0) {
-        out.push({ id: 'image-alt', impact: 'critical', help: 'Images must have alternate text', targets: imgsNoAlt.slice(0, 5).map((i) => i.src || 'img') });
-      }
-      return out;
+    const findings = await page.evaluate(collectFallbackDomViolations, {
+      includeSelector: policy.includeSelector,
+      excludeSelectors: policy.excludeSelectors,
     });
-    const raw: AxeViolationLike[] = findings.map((f) => ({ id: f.id, impact: f.impact, help: f.help, nodes: f.targets.map((t) => ({ target: [t] })) }));
+    const raw: AxeViolationLike[] = findings.map((f) => ({
+      id: f.id,
+      impact: f.impact,
+      help: f.help,
+      nodes: Array.from({ length: f.nodesCount }, (_, idx) => ({
+        target: f.targets[idx] ? [f.targets[idx]] : [],
+      })),
+    }));
     return this.partitionViolations(page.url(), 'dom-fallback', raw, policy);
   }
 }

@@ -18,6 +18,7 @@ import { isSafeRegexPattern } from './dotnet-enterprise-analyzer.mjs';
 import { isCompactMode } from './lib/cli-output.mjs';
 import { getFileImpact } from './impact-graph.mjs';
 import { resolveHealOntologyContext, formatHealDefectOntologyLines, formatHealCompactOntologyLine } from './lib/ontology.mjs';
+import { classifyNfrOrDataDrift, isDefectLoggableCategory } from './lib/triage-classifiers.mjs';
 import { runFastVerify } from './verify-fast.mjs';
 
 const MAX_FILE_BYTES = 1024 * 1024;
@@ -187,6 +188,7 @@ export function assertSafePlaywrightLocatorExpr(rawExpr) {
   const parseRegexLiteral = () => {
     if (stripped[pos] !== '/') fail('expected regex literal');
     pos++;
+    if (stripped[pos] === '*' || stripped[pos] === '/') fail('comment syntax not allowed in regex literal');
     const bodyStart = pos;
     let inCharClass = false;
     let bodyLen = 0;
@@ -203,10 +205,14 @@ export function assertSafePlaywrightLocatorExpr(rawExpr) {
       else if (ch === '/' && !inCharClass) {
         if (bodyLen === 0) fail('empty regex literal');
         const regexBody = stripped.slice(bodyStart, pos - 1);
-        if (!isSafeRegexPattern(regexBody)) {
-          fail('unsafe ReDoS regex pattern');
+        if (!isSafeRegexPattern(regexBody)) fail('unsafe ReDoS regex pattern');
+        const flagStart = pos;
+        const seenFlags = new Set();
+        while (pos < stripped.length && /[gimsuy]/.test(stripped[pos])) {
+          if (seenFlags.has(stripped[pos])) fail('duplicate regex flag');
+          seenFlags.add(stripped[pos++]);
         }
-        while (pos < stripped.length && /[gimsuy]/.test(stripped[pos])) pos++;
+        try { new RegExp(regexBody, stripped.slice(flagStart, pos)); } catch { fail('invalid regex literal'); }
         return;
       }
       bodyLen++;
@@ -512,19 +518,22 @@ export function parseErrorContextArtifacts(projectRoot) {
 /**
  * Classify root cause using the 8-way differential matrix.
  */
-export function classifyFailureRootCause({
-  errorText = '',
-  consoleErrors = [],
-  httpStatuses = [],
-  snapshotUrl = '',
-  specPath = '',
-}) {
+export function classifyFailureRootCause(arg = {}) {
+  const {
+    errorText = '',
+    consoleErrors = [],
+    httpStatuses = [],
+    snapshotUrl = '',
+    specPath = '',
+  } = typeof arg === 'string' ? { errorText: arg } : (arg || {});
   const err = String(errorText || '');
+  const statuses = Array.isArray(httpStatuses) ? httpStatuses : [];
+  const consoleErrs = Array.isArray(consoleErrors) ? consoleErrors : [];
   const has401or403 =
-    /(?:HTTP|status|statusCode|responded with)\s*:?\s*(?:401|403)\b|\b(?:unauthorized|forbidden)\b/i.test(err) ||
-    httpStatuses.some((s) => s === 401 || s === 403);
+    /(?:HTTP|status|statusCode|responded with)\s*(?::\s*)?(?:401|403)\b|\b(?:unauthorized|forbidden)\b/i.test(err) ||
+    statuses.some((s) => s === 401 || s === 403);
   const redirectedToLogin =
-    /\/(?:login|signin|sso)\b/i.test(snapshotUrl) && !/login|auth/i.test(String(specPath || ''));
+    /\/(?:login|signin|sso)\b/i.test(String(snapshotUrl || '')) && !/login|auth/i.test(String(specPath || ''));
 
   if (has401or403 || redirectedToLogin) {
     return {
@@ -536,8 +545,17 @@ export function classifyFailureRootCause({
   }
 
   const has5xx =
-    /(?:HTTP|status|statusCode|responded with)\s*:?\s*5\d{2}\b/i.test(err) ||
-    httpStatuses.some((s) => s >= 500 && s < 600);
+    /(?:HTTP|status|statusCode|responded with)\s*(?::\s*)?5\d{2}\b|\b(?:50[0234]\s+)?(?:Internal Server Error|Bad Gateway|Service Unavailable|Gateway Timeout)\b/i.test(err) ||
+    statuses.some((s) => s >= 500 && s < 600);
+  const specialized = classifyNfrOrDataDrift({
+    errorText: err,
+    consoleErrors: consoleErrs,
+    httpStatuses: statuses,
+    snapshotUrl,
+    specPath,
+    has5xx,
+  });
+  if (specialized) return specialized;
   const isMissingLocatorExpect =
     (/Received:\s*(?:<element\(s\) not found>|hidden)/i.test(err) ||
       (/\bexpect\(locator\)\.(?:toBeVisible|toBeAttached)\b/i.test(err) &&
@@ -545,19 +563,19 @@ export function classifyFailureRootCause({
         !/Received:\s*(?:disabled|unchecked|enabled|checked)\b/i.test(err))) &&
     /waiting for /i.test(err);
   const isAssertionMismatch =
-    (/\b(?:Expected|Received):/i.test(err) ||
+    (/\b(?:Expected|Received)(?:\s+(?:substring|string|pattern|value|number|length|array|object))?:/i.test(err) ||
       /-\s*Expected\s+(?:substring|string|pattern|value)/i.test(err) ||
-      /\bexpect\(locator\)\.(?:toContainText|toHaveText|toHaveValue|toHaveURL)\b.*failed/i.test(err)) &&
-    !/TimeoutError.*waiting for/i.test(err) &&
+      (/\bexpect\(locator\)\.(?:toContainText|toHaveText|toHaveValue|toHaveURL)\b/i.test(err) && /\bfailed\b/i.test(err))) &&
+    !(/\bTimeoutError\b/i.test(err) && /\bwaiting for\b/i.test(err)) &&
     !isMissingLocatorExpect;
 
-  if (has5xx || consoleErrors.length > 0 || isAssertionMismatch) {
+  if (has5xx || consoleErrs.length > 0 || isAssertionMismatch) {
     return {
       category: 'app-regression',
-      caseId: has5xx ? 6 : consoleErrors.length > 0 && !isAssertionMismatch ? 5 : 7,
+      caseId: has5xx ? 6 : consoleErrs.length > 0 && !isAssertionMismatch ? 5 : 7,
       summary: has5xx
         ? 'First-party 5xx API/server error detected during test execution.'
-        : consoleErrors.length > 0 && !isAssertionMismatch
+        : consoleErrs.length > 0 && !isAssertionMismatch
           ? 'Uncaught runtime JS/console error detected during test execution.'
           : 'Assertion value mismatch (business logic or state regression) — preserve strict expect().',
       neverWeakenAssertions: true,
@@ -889,9 +907,15 @@ export function analyzeAndHealDrift(projectRoot, options = {}) {
     result.nextCommand = 'npx playwright test --project=setup';
     return result;
   }
-  if (rootCause.category === 'app-regression') {
+  if (rootCause.category === 'data-drift') {
+    result.status = 'data-reseed-required';
+    result.nextCommand = 'npx cortex verify --fast';
+    result.remediation = rootCause.remediation || 'Re-seed isolated test fixtures via API/StateSeeder instead of patching locators.';
+    return result;
+  }
+  if (isDefectLoggableCategory(rootCause.category)) {
     const ts = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
-    const slug = slugifyKebab(specPath ? path.basename(specPath, '.spec.ts') : 'app-regression');
+    const slug = slugifyKebab(specPath ? path.basename(specPath, '.spec.ts') : rootCause.category);
     const defectRel = `defects/DEFECT-${ts}-${slug}.md`;
     const defectFull = assertNoSymlinkEscape(projectRoot, path.join(projectRoot, defectRel), 'defect report');
     const safeExcerpt = sanitizeDefectErrorExcerpt(errorText.slice(0, 1200));

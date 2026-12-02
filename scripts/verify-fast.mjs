@@ -10,7 +10,6 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { spawn } from 'node:child_process';
 import { performance } from 'node:perf_hooks';
 import { fileURLToPath } from 'node:url';
 import { buildDomainGraph } from './build-domain-graph.mjs';
@@ -18,152 +17,27 @@ import { resolveLocalBin } from './explore-session.mjs';
 import { analyzeImpact } from './impact-graph.mjs';
 import {
   capLines,
-  isCompactMode,
   summarizeNodeTestRun,
   summarizePlaywrightRun,
 } from './lib/cli-output.mjs';
+import {
+  NFR_GREP_PATTERN,
+  buildPlaywrightArgs,
+  discoverEngineTestFiles,
+  formatRepeatSummaryLine,
+  formatVerifyUsage,
+  parseRepeatCount,
+  parseVerifyArgs,
+  resolveExplicitWorkers,
+  sanitizeSpecList,
+  spawnAsync,
+  summarizeRepeatRuns,
+} from './lib/verify-helpers.mjs';
+
+export { sanitizeSpecList, resolveExplicitWorkers };
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
-
-const SAFE_SPEC_REL_RE = /^tests\/[a-zA-Z0-9_./-]+\.spec\.ts$/;
-
-export function sanitizeSpecList(specs = [], rootDir = process.cwd()) {
-  const resolvedRoot = path.resolve(rootDir);
-  const clean = [];
-  for (const raw of specs) {
-    const normalized = String(raw || '')
-      .trim()
-      .replace(/\\/g, '/')
-      .replace(/^\.\//, '');
-    if (!normalized) continue;
-    if (!SAFE_SPEC_REL_RE.test(normalized) || normalized.includes('..')) {
-      throw new Error(
-        `Security Error: Invalid spec path '${raw}'. Must match tests/<path>.spec.ts with no traversal.`
-      );
-    }
-    const abs = path.resolve(resolvedRoot, normalized);
-    const rel = path.relative(resolvedRoot, abs);
-    if (rel.startsWith('..') || path.isAbsolute(rel)) {
-      throw new Error(`Security Error: Spec path escapes workspace root: '${raw}'.`);
-    }
-    let cur = abs;
-    while (cur !== resolvedRoot) {
-      try {
-        if (fs.lstatSync(cur).isSymbolicLink()) {
-          throw new Error(`Security Error: Refusing symlinked spec path: '${raw}'.`);
-        }
-      } catch (err) {
-        if (err?.code !== 'ENOENT') throw err;
-      }
-      const parent = path.dirname(cur);
-      if (parent === cur) break;
-      cur = parent;
-    }
-    if (fs.existsSync(abs) && fs.existsSync(resolvedRoot)) {
-      const realRoot = fs.realpathSync(resolvedRoot);
-      const realAbs = fs.realpathSync(abs);
-      const realRel = path.relative(realRoot, realAbs);
-      if (realRel.startsWith('..') || path.isAbsolute(realRel)) {
-        throw new Error(`Security Error: Spec realpath escapes workspace root: '${raw}'.`);
-      }
-    }
-    clean.push(normalized);
-  }
-  return [...new Set(clean)];
-}
-
-// A hung child (tsc, Playwright, self-test) must not hang `verify` forever.
-// Default 15 minutes per child, overridable per call or via
-// CORTEX_VERIFY_TIMEOUT_MS. On timeout the child is terminated and the step
-// fails with a clear message instead of hanging the run.
-const DEFAULT_SPAWN_TIMEOUT_MS = 15 * 60 * 1000;
-
-function resolveSpawnTimeoutMs(explicit) {
-  if (Number.isFinite(explicit) && explicit > 0) return explicit;
-  const envRaw = Number(process.env.CORTEX_VERIFY_TIMEOUT_MS);
-  if (Number.isFinite(envRaw) && envRaw > 0) return envRaw;
-  return DEFAULT_SPAWN_TIMEOUT_MS;
-}
-
-function spawnAsync(command, args, { cwd, env = process.env, inherit = false, timeoutMs } = {}) {
-  return new Promise((resolve) => {
-    const t0 = performance.now();
-    const limit = resolveSpawnTimeoutMs(timeoutMs);
-    const child = spawn(command, args, {
-      cwd,
-      env,
-      stdio: inherit ? 'inherit' : ['ignore', 'pipe', 'pipe'],
-    });
-    let stdout = '';
-    let stderr = '';
-    if (!inherit) {
-      child.stdout?.on('data', (chunk) => {
-        stdout += chunk.toString('utf8');
-      });
-      child.stderr?.on('data', (chunk) => {
-        stderr += chunk.toString('utf8');
-      });
-    }
-    let settled = false;
-    const timer = setTimeout(() => {
-      if (settled) return;
-      settled = true;
-      try {
-        child.kill('SIGTERM');
-      } catch {}
-      const forceTimer = setTimeout(() => {
-        try {
-          child.kill('SIGKILL');
-        } catch {}
-      }, 5000);
-      if (forceTimer.unref) forceTimer.unref();
-      resolve({
-        status: 1,
-        stdout,
-        stderr: `${stderr}\n[verify] Timed out after ${limit}ms: ${command} ${args.join(' ')}`.trim(),
-        durationMs: Math.round(performance.now() - t0),
-        timedOut: true,
-      });
-    }, limit);
-    if (timer.unref) timer.unref();
-    child.on('error', (err) => {
-      if (settled) return;
-      settled = true;
-      clearTimeout(timer);
-      resolve({
-        status: 1,
-        stdout,
-        stderr: stderr || err.message,
-        durationMs: Math.round(performance.now() - t0),
-      });
-    });
-    child.on('close', (code) => {
-      if (settled) return;
-      settled = true;
-      clearTimeout(timer);
-      resolve({
-        status: code ?? 1,
-        stdout,
-        stderr,
-        durationMs: Math.round(performance.now() - t0),
-      });
-    });
-  });
-}
-
-export function resolveExplicitWorkers(workers = null, env = process.env) {
-  const raw =
-    workers !== null && workers !== undefined && String(workers).trim() !== ''
-      ? workers
-      : env?.PW_WORKERS !== undefined && String(env.PW_WORKERS).trim() !== ''
-        ? env.PW_WORKERS
-        : null;
-  if (raw === null) return null;
-  const n = Number(raw);
-  if (!Number.isFinite(n) || n < 1) return null;
-  return Math.max(1, Math.min(32, Math.floor(n)));
-}
 
 export async function runFastVerify({
   rootDir = process.cwd(),
@@ -176,12 +50,15 @@ export async function runFastVerify({
   changedFiles = null,
   skipTests = false,
   withEngine = false,
+  withNfr = false,
+  repeat = 1,
   skipMap = fast,
   workers = null,
   quiet = false,
   compact = false,
 } = {}) {
   const tStart = performance.now();
+  const repeatCount = parseRepeatCount(repeat);
   const safeSpecs = sanitizeSpecList(specs, rootDir);
   const explicitWorkers = resolveExplicitWorkers(workers);
   const workerArgs = explicitWorkers !== null ? [`--workers=${explicitWorkers}`] : [];
@@ -303,16 +180,21 @@ export async function runFastVerify({
     };
   }
 
-  // 2. Test Execution Tier (explicit --with-engine always runs self-test.mjs; Playwright runs unless --skip-tests)
-  if (withEngine && fs.existsSync(path.join(rootDir, 'scripts/self-test.mjs'))) {
-    const engRes = await spawnAsync(process.execPath, ['--test', 'scripts/self-test.mjs'], {
+  // 2. Test Execution Tier (explicit --with-engine runs self-test.mjs + scripts/tests/*.test.mjs; Playwright runs unless --skip-tests)
+  const engineTestFiles = withEngine ? discoverEngineTestFiles(rootDir) : [];
+  if (engineTestFiles.length > 0) {
+    const engEnv = { ...process.env };
+    delete engEnv.NODE_TEST_CONTEXT;
+    const engRes = await spawnAsync(process.execPath, ['--test', ...engineTestFiles], {
       cwd: rootDir,
+      env: engEnv,
       inherit: !captureTests,
     });
     const engSummary = captureTests ? summarizeNodeTestRun(engRes.stdout, engRes.stderr) : null;
     stages.selfTest = {
       status: engRes.status,
       durationMs: engRes.durationMs,
+      files: engineTestFiles,
       ...(engSummary ? { summary: engSummary.summaryLine } : {}),
     };
     stages.engineTests = stages.selfTest;
@@ -339,20 +221,21 @@ export async function runFastVerify({
     }
   }
 
-  if (!skipTests) {
+  const shouldRunMainPlaywright = !fast || effectiveSpecs.length > 0;
+  const shouldRunAnyPlaywright = !skipTests && (shouldRunMainPlaywright || withNfr);
 
-    const shouldRunPlaywright = !fast || effectiveSpecs.length > 0;
-    if (shouldRunPlaywright) {
-      const pwBin = resolveLocalBin('playwright', rootDir);
-      const pwArgs = [...pwBin.prefixArgs, 'test'];
-      if (effectiveSpecs.length > 0) {
-        pwArgs.push(...effectiveSpecs, '--project=chromium', ...workerArgs, '--pass-with-no-tests');
-      } else {
-        pwArgs.push('--project=chromium', ...workerArgs, '--grep', '@smoke|@p0', '--pass-with-no-tests');
-      }
-      if (captureTests) {
-        pwArgs.push('--reporter=line');
-      }
+  const runPlaywrightPass = async (isFirstIter = true) => {
+    const passStart = performance.now();
+    const pwBin = resolveLocalBin('playwright', rootDir);
+
+    if (shouldRunMainPlaywright) {
+      const pwArgs = buildPlaywrightArgs({
+        prefixArgs: pwBin.prefixArgs,
+        specs: effectiveSpecs,
+        grep: effectiveSpecs.length === 0 ? '@smoke|@p0' : '',
+        workerArgs,
+        captureTests,
+      });
       const pwRes = await spawnAsync(pwBin.command, pwArgs, {
         cwd: rootDir,
         inherit: !captureTests,
@@ -377,37 +260,30 @@ export async function runFastVerify({
         }
         return {
           ok: false,
-          mode: fast ? 'fast' : 'full',
+          durationMs: Math.round(performance.now() - passStart),
           failedStage: {
             stage: 'playwrightTests',
             status: pwRes.status,
             output: failureExcerpt.slice(0, 2000),
           },
-          stages,
-          impact,
-          warnings,
-          totalMs: Math.round(performance.now() - tStart),
         };
       }
 
-      // In full verify mode without explicit --specs, also run git-diff affected @regression specs (closing the @smoke|@p0 blind spot)
+      // In full verify mode without explicit --specs, also run git-diff affected @regression specs
       if (!fast && effectiveSpecs.length === 0 && impact && impact.affectedRegressionSpecs.length > 0) {
         const regSpecs = impact.affectedRegressionSpecs.slice(0, safeMaxAffected);
-        if (impact.affectedRegressionSpecs.length > safeMaxAffected) {
+        if (isFirstIter && impact.affectedRegressionSpecs.length > safeMaxAffected) {
           const warnMsg =
             `HIGH BLAST RADIUS: ${impact.affectedRegressionSpecs.length} affected @regression specs exceed cap (${safeMaxAffected}); running first ${regSpecs.length}.`;
           warnings.push(warnMsg);
           if (!quiet) console.warn(`⚠️  ${warnMsg}`);
         }
-        const regArgs = [
-          ...pwBin.prefixArgs,
-          'test',
-          ...regSpecs,
-          '--project=chromium',
-          ...workerArgs,
-          '--pass-with-no-tests',
-          ...(captureTests ? ['--reporter=line'] : []),
-        ];
+        const regArgs = buildPlaywrightArgs({
+          prefixArgs: pwBin.prefixArgs,
+          specs: regSpecs,
+          workerArgs,
+          captureTests,
+        });
         const regRes = await spawnAsync(pwBin.command, regArgs, {
           cwd: rootDir,
           inherit: !captureTests,
@@ -428,20 +304,107 @@ export async function runFastVerify({
           }
           return {
             ok: false,
-            mode: 'full',
+            durationMs: Math.round(performance.now() - passStart),
             failedStage: {
               stage: 'affectedRegressionTests',
               status: regRes.status,
               output: blocks.slice(0, 2000),
             },
-            stages,
-            impact,
-            warnings,
-            totalMs: Math.round(performance.now() - tStart),
           };
         }
       }
     }
+
+    if (withNfr) {
+      const nfrArgs = buildPlaywrightArgs({
+        prefixArgs: pwBin.prefixArgs,
+        grep: NFR_GREP_PATTERN,
+        workerArgs,
+        captureTests,
+      });
+      const nfrRes = await spawnAsync(pwBin.command, nfrArgs, {
+        cwd: rootDir,
+        inherit: !captureTests,
+      });
+      const nfrSummary = captureTests ? summarizePlaywrightRun(nfrRes.stdout, nfrRes.stderr) : null;
+      stages.nfrTests = {
+        status: nfrRes.status,
+        durationMs: nfrRes.durationMs,
+        grep: NFR_GREP_PATTERN,
+        ...(nfrSummary ? { summary: nfrSummary.summaryLine } : {}),
+      };
+      if (nfrRes.status !== 0) {
+        const blocks = nfrSummary?.failureBlocks?.length
+          ? nfrSummary.failureBlocks.join('\n')
+          : capLines(nfrRes.stderr || nfrRes.stdout || '', { maxLines: 25 });
+        if (!quiet && compact) {
+          console.error(`❌ verify failed at 'nfrTests' (${nfrSummary?.summaryLine || `exit ${nfrRes.status}`}):\n${blocks}`);
+        }
+        return {
+          ok: false,
+          durationMs: Math.round(performance.now() - passStart),
+          failedStage: {
+            stage: 'nfrTests',
+            status: nfrRes.status,
+            output: blocks.slice(0, 2000),
+          },
+        };
+      }
+    }
+
+    return { ok: true, durationMs: Math.round(performance.now() - passStart), failedStage: null };
+  };
+
+  let repeatSummary = null;
+  if (shouldRunAnyPlaywright) {
+    if (repeatCount === 1) {
+      const passRes = await runPlaywrightPass(true);
+      if (!passRes.ok) {
+        return {
+          ok: false,
+          mode: fast ? 'fast' : 'full',
+          failedStage: passRes.failedStage,
+          stages,
+          impact,
+          warnings,
+          totalMs: Math.round(performance.now() - tStart),
+        };
+      }
+    } else {
+      const iterRuns = [];
+      let firstFailedStage = null;
+      for (let iter = 1; iter <= repeatCount; iter++) {
+        const passRes = await runPlaywrightPass(iter === 1);
+        iterRuns.push({
+          run: iter,
+          ok: passRes.ok,
+          durationMs: passRes.durationMs,
+          failedStage: passRes.failedStage,
+        });
+        if (!passRes.ok && !firstFailedStage) {
+          firstFailedStage = passRes.failedStage;
+        }
+      }
+      repeatSummary = summarizeRepeatRuns(iterRuns, repeatCount);
+      if (repeatSummary.failedRuns > 0) {
+        if (!quiet) {
+          console.error(`❌ verify stability check failed (${formatRepeatSummaryLine(repeatSummary)})`);
+        }
+        return {
+          ok: false,
+          mode: fast ? 'fast' : 'full',
+          failedStage: firstFailedStage,
+          stages,
+          impact,
+          warnings,
+          repeatSummary,
+          totalMs: Math.round(performance.now() - tStart),
+        };
+      }
+    }
+  } else if (repeatCount > 1) {
+    repeatSummary = summarizeRepeatRuns([], repeatCount);
+    warnings.push(`--repeat ${repeatCount} requested, but no Playwright test pass was scheduled.`);
   }
 
   return {
@@ -450,6 +413,7 @@ export async function runFastVerify({
     stages,
     impact,
     warnings,
+    ...(repeatSummary ? { repeatSummary } : {}),
     totalMs: Math.round(performance.now() - tStart),
   };
 }
@@ -465,77 +429,44 @@ const isMain = (() => {
 
 if (isMain) {
   const args = process.argv.slice(2);
-  if (args.includes('--help') || args.includes('-h')) {
-    console.log(`
-⚡ Cortex Parallel Two-Tier Verify Gate (npx cortex verify)
-
-Usage:
-  npx cortex verify [--fast] [--specs tests/a.spec.ts,tests/b.spec.ts] [--affected] [--no-affected] [--base <git-ref>] [--max-affected <N>] [--skip-tests] [--with-engine] [--skip-map] [--workers N] [--compact|--verbose|--json]
-`);
-    process.exit(0);
+  let parsed;
+  try {
+    parsed = parseVerifyArgs(args);
+  } catch (err) {
+    console.error(`❌ verify error: ${err.message}`);
+    process.exit(1);
   }
-
-  const fast = args.includes('--fast');
-  const affected = args.includes('--affected');
-  const noAffected = args.includes('--no-affected');
-  const skipTests = args.includes('--skip-tests');
-  const withEngine = args.includes('--with-engine');
-  const skipMap = args.includes('--skip-map') || fast;
-  const jsonOut = args.includes('--json');
-  const compactOut = !jsonOut && isCompactMode(args);
-
-  const specs = [];
-  let workers = null;
-  let baseRef = '';
-  let maxAffected = 10;
-  for (let i = 0; i < args.length; i++) {
-    const a = args[i];
-    if (a === '--specs' && args[i + 1]) {
-      specs.push(...args[++i].split(',').filter(Boolean));
-    } else if (a.startsWith('--specs=')) {
-      specs.push(...a.slice('--specs='.length).split(',').filter(Boolean));
-    } else if (a === '--spec' && args[i + 1]) {
-      specs.push(args[++i]);
-    } else if (a.startsWith('--spec=')) {
-      specs.push(a.slice('--spec='.length));
-    } else if (a === '--workers' && args[i + 1]) {
-      workers = Number(args[++i]);
-    } else if (a.startsWith('--workers=')) {
-      workers = Number(a.slice('--workers='.length));
-    } else if (a === '--base' && args[i + 1]) {
-      baseRef = args[++i];
-    } else if (a.startsWith('--base=')) {
-      baseRef = a.slice('--base='.length);
-    } else if (a === '--max-affected' && args[i + 1]) {
-      maxAffected = Number(args[++i]);
-    } else if (a.startsWith('--max-affected=')) {
-      maxAffected = Number(a.slice('--max-affected='.length));
-    }
+  if (parsed.help) {
+    console.log(formatVerifyUsage());
+    process.exit(0);
   }
 
   runFastVerify({
     rootDir: process.cwd(),
-    fast,
-    specs,
-    affected,
-    noAffected,
-    baseRef,
-    maxAffected,
-    skipTests,
-    withEngine,
-    skipMap,
-    workers,
-    quiet: jsonOut,
-    compact: compactOut,
+    fast: parsed.fast,
+    specs: parsed.specs,
+    affected: parsed.affected,
+    noAffected: parsed.noAffected,
+    baseRef: parsed.baseRef,
+    maxAffected: parsed.maxAffected,
+    skipTests: parsed.skipTests,
+    withEngine: parsed.withEngine,
+    withNfr: parsed.withNfr,
+    repeat: parsed.repeat,
+    skipMap: parsed.skipMap,
+    workers: parsed.workers,
+    quiet: parsed.jsonOut,
+    compact: parsed.compactOut,
   })
     .then((res) => {
-      if (jsonOut) {
+      if (parsed.jsonOut) {
         console.log(JSON.stringify(res, null, 2));
       } else if (res.ok) {
         const parts = Object.entries(res.stages)
           .map(([k, v]) => `${k}:${v.summary ? `${v.summary} ` : ''}${v.durationMs}ms`)
           .join(', ');
-        console.log(`✅ verify (${res.mode}) passed in ${res.totalMs}ms [${parts}]`);
+        const repeatSuffix = res.repeatSummary ? ` | ${formatRepeatSummaryLine(res.repeatSummary)}` : '';
+        console.log(`✅ verify (${res.mode}) passed in ${res.totalMs}ms [${parts}]${repeatSuffix}`);
       }
       process.exit(res.ok ? 0 : 1);
     })

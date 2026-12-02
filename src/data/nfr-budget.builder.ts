@@ -1,5 +1,6 @@
 import type {
   AccessibilityAuditPolicy,
+  LayoutAuditPolicy,
   PerformanceBudgetPolicy,
   RuntimeGuardPolicy,
   SecurityHygienePolicy,
@@ -7,7 +8,7 @@ import type {
 
 /**
  * Typed NFR Budget & Policy Data Builder (SRP — zero magic thresholds in specs).
- * Provides tiered severity and CI-aware defaults for @a11y, @perf, @security, and runtime telemetry.
+ * Provides tiered severity and CI-aware defaults for @a11y, @perf, @security, @layout, and runtime telemetry.
  */
 export class NfrBudgetBuilder {
   static wcagAA(overrides: Partial<AccessibilityAuditPolicy> = {}): AccessibilityAuditPolicy {
@@ -37,8 +38,16 @@ export class NfrBudgetBuilder {
       loadWarnMs: 4000,
       loadMaxMs: 8000,
       ciTimingMultiplier: 1.5,
+      maxInpMs: 200,
+      maxTbtMs: 300,
+      maxTransferBytes: 5 * 1024 * 1024,
+      maxRequests: 100,
       ...overrides,
     };
+  }
+
+  static webVitals(overrides: Partial<PerformanceBudgetPolicy> = {}): PerformanceBudgetPolicy {
+    return NfrBudgetBuilder.webVitalsStandard(overrides);
   }
 
   static securityBaseline(overrides: Partial<SecurityHygienePolicy> = {}): SecurityHygienePolicy {
@@ -50,6 +59,22 @@ export class NfrBudgetBuilder {
       checkMixedContent: true,
       skipHttpsChecksOnLocalhost: true,
       authCookieNamePattern: '(?:session|sess|auth|token|jwt|sid|csrf)',
+      checkStorageSecrets: true,
+      checkCspStrength: true,
+      ...overrides,
+    };
+  }
+
+  static securityHygiene(overrides: Partial<SecurityHygienePolicy> = {}): SecurityHygienePolicy {
+    return NfrBudgetBuilder.securityBaseline(overrides);
+  }
+
+  static layout(overrides: Partial<LayoutAuditPolicy> = {}): LayoutAuditPolicy {
+    return {
+      checkHorizontalOverflow: true,
+      maxOverflowPx: 0,
+      checkBrokenImages: true,
+      allowBrokenImagePatterns: [],
       ...overrides,
     };
   }

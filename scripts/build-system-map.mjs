@@ -21,24 +21,13 @@ import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildSystemMapOntologyModel, SYSTEM_MAP_ONTOLOGY_SECTION_HTML, SYSTEM_MAP_ONTOLOGY_BIZ_KPI_JS, SYSTEM_MAP_ONTOLOGY_RENDERER_JS } from './lib/ontology.mjs';
+import { buildSystemMapNfrModel, mergeCoverageTelemetry, normalizeNfrAnnotations, normalizeRuntimeAnomalies, SYSTEM_MAP_NFR_BIZ_KPI_JS, SYSTEM_MAP_NFR_RENDERER_JS, SYSTEM_MAP_NFR_SECTION_HTML } from './lib/nfr-map-panel.mjs';
 
 let ROOT = process.cwd();
 const MAX_FILE_BYTES = 1024 * 1024;
 const MAX_WAVE_SNAPSHOTS = 30;
 const MAX_GIT_COMMITS = 10;
-const NON_TEST_TAGS = new Set([
-  '@playwright',
-  '@fixtures',
-  '@data',
-  '@pages',
-  '@components',
-  '@contracts',
-  '@domains',
-  '@shared',
-  '@steps',
-  '@seeders',
-  '@api',
-]);
+const NON_TEST_TAGS = new Set(['@playwright', '@fixtures', '@data', '@pages', '@components', '@contracts', '@domains', '@shared', '@steps', '@seeders', '@api']);
 
 function isWithinDir(targetPath, baseDir) {
   const relPath = path.relative(baseDir, targetPath);
@@ -468,7 +457,7 @@ export function readCoverageState(rootDir = process.cwd()) {
   try {
     const statePath = getCoverageStatePath(rootDir);
     if (!fs.existsSync(statePath)) {
-      return { lastRun: null, tests: {}, waveSnapshots: [], gitHistoryCache: null };
+      return { lastRun: null, tests: {}, waveSnapshots: [], gitHistoryCache: null, runtimeAnomalies: [], nfrAnnotations: [] };
     }
     const raw = JSON.parse(fs.readFileSync(statePath, 'utf8'));
     return {
@@ -476,9 +465,11 @@ export function readCoverageState(rootDir = process.cwd()) {
       tests: raw?.tests && typeof raw.tests === 'object' ? raw.tests : {},
       waveSnapshots: Array.isArray(raw?.waveSnapshots) ? raw.waveSnapshots : [],
       gitHistoryCache: raw?.gitHistoryCache || null,
+      runtimeAnomalies: normalizeRuntimeAnomalies(raw?.runtimeAnomalies),
+      nfrAnnotations: normalizeNfrAnnotations(raw?.nfrAnnotations),
     };
   } catch {
-    return { lastRun: null, tests: {}, waveSnapshots: [], gitHistoryCache: null };
+    return { lastRun: null, tests: {}, waveSnapshots: [], gitHistoryCache: null, runtimeAnomalies: [], nfrAnnotations: [] };
   }
 }
 
@@ -529,6 +520,7 @@ export function recordPlaywrightRunState(
     };
   }
 
+  const telemetry = mergeCoverageTelemetry(existing, testResults);
   const nextState = {
     ...existing,
     lastRun: {
@@ -541,6 +533,8 @@ export function recordPlaywrightRunState(
       totalExecuted: passed + failed + skipped,
     },
     tests: mergedTests,
+    runtimeAnomalies: telemetry.runtimeAnomalies,
+    nfrAnnotations: telemetry.nfrAnnotations,
   };
   writeCoverageState(rootDir, nextState);
   return nextState;
@@ -653,27 +647,8 @@ function resolveGitCoverageTrend(rootDir, state) {
 
 function tokenizeKeywords(str) {
   const STOP = new Set([
-    'domain',
-    'feature',
-    'route',
-    'shard',
-    'portal',
-    'commercial',
-    'enterprise',
-    'flow',
-    'wave',
-    'test',
-    'spec',
-    'page',
-    'step',
-    'the',
-    'and',
-    'for',
-    'with',
-    'from',
-    'org',
-    'core',
-    'unassigned',
+    'domain', 'feature', 'route', 'shard', 'portal', 'commercial', 'enterprise', 'flow', 'wave',
+    'test', 'spec', 'page', 'step', 'the', 'and', 'for', 'with', 'from', 'org', 'core', 'unassigned',
   ]);
   return String(str || '')
     .toLowerCase()
@@ -1161,6 +1136,7 @@ export function collectSystemKnowledge(rootDir = process.cwd(), { persistWaveSna
     trend: combinedTrend.slice(-12),
     domains, scenarios, shards: shardCoverage, tapes, specs, defects, src, apis,
     ontology: buildSystemMapOntologyModel(ROOT),
+    nfrHealth: buildSystemMapNfrModel(state, specs),
   };
 }
 
@@ -1374,6 +1350,7 @@ function renderHtml(model, { liveReload = false } = {}) {
       <button class="tab-btn" data-tab="flows">Session Tapes &amp; 4-Lane API Sequence</button>
       <button class="tab-btn" data-tab="contracts">Shard &amp; API Contract Matrix</button>
       <button class="tab-btn" data-tab="ontology">Operational QE Ontology</button>
+      <button class="tab-btn" data-tab="nfr">NFR &amp; Runtime Health</button>
     </div>
     <section id="view-arch" class="view active">
       <div id="arch-swimlanes"></div>
@@ -1398,6 +1375,7 @@ function renderHtml(model, { liveReload = false } = {}) {
       </div>
     </section>
     ${SYSTEM_MAP_ONTOLOGY_SECTION_HTML}
+    ${SYSTEM_MAP_NFR_SECTION_HTML}
   </section>
 </main>
 
@@ -1468,6 +1446,7 @@ const bizKpis = [
     sub: EX.smokeScenarios + ' smoke-gated scenarios',
   },
   ${SYSTEM_MAP_ONTOLOGY_BIZ_KPI_JS}
+  ${SYSTEM_MAP_NFR_BIZ_KPI_JS}
   {
     val: execHealthVal,
     badge: EX.failedScenarios > 0 ? '<span class="pill red">' + EX.failedScenarios + ' Failing</span>' : (EX.passRatePct === 100 ? '<span class="pill green">Passing</span>' : ''),
@@ -1839,6 +1818,7 @@ renderEngineeringTopology();
 renderEngineeringFlows();
 renderContractsTable();
 ${SYSTEM_MAP_ONTOLOGY_RENDERER_JS}
+${SYSTEM_MAP_NFR_RENDERER_JS}
 ${liveReloadScript}
 </script>
 </body>

@@ -70,14 +70,32 @@ jobs:
             exit 1
           fi
           npx --no-install playwright test --project=chromium --only-changed="origin/$GITHUB_BASE_REF" --grep "@smoke|@p0" --pass-with-no-tests
+      - name: Run Advisory NFR Suite (@nfr | @a11y | @perf | @security | @layout)
+        if: always()
+        continue-on-error: true
+        env:
+          BASE_URL: ${{ vars.BASE_URL }}
+          TEST_USERNAME: ${{ secrets.TEST_USERNAME }}
+          TEST_PASSWORD: ${{ secrets.TEST_PASSWORD }}
+        run: npx --no-install playwright test --project=chromium --grep "@nfr|@a11y|@perf|@security|@layout" --pass-with-no-tests
       - name: Refresh Stakeholder Coverage Map
         if: always()
         run: npm run map
+      - name: Generate PR Teammate Summary
+        if: always()
+        run: node scripts/sync-skills.mjs ci-summary --out reports/ci-summary.md --step-summary
       - uses: actions/upload-artifact@b4b15b8c7c6ac21ea08fcf65892d2ee8f75cf882 # v4.4.3
         if: always()
         with:
           name: stakeholder-coverage-map-pr
           path: reports/system-map.html
+          include-hidden-files: false
+          retention-days: 14
+      - uses: actions/upload-artifact@b4b15b8c7c6ac21ea08fcf65892d2ee8f75cf882 # v4.4.3
+        if: always()
+        with:
+          name: pr-teammate-summary
+          path: reports/ci-summary.md
           include-hidden-files: false
           retention-days: 14
       - uses: actions/upload-artifact@b4b15b8c7c6ac21ea08fcf65892d2ee8f75cf882 # v4.4.3
@@ -231,6 +249,9 @@ jobs:
           '
       - run: npx --no-install playwright merge-reports --reporter=html --reporter=./scripts/system-map-reporter.mjs ./all-blob-reports
       - run: npm run map
+      - name: Generate CI Teammate Summary
+        if: always()
+        run: node scripts/sync-skills.mjs ci-summary --out reports/ci-summary.md --step-summary
       - uses: actions/upload-artifact@b4b15b8c7c6ac21ea08fcf65892d2ee8f75cf882 # v4.4.3
         with:
           name: playwright-report-merged
@@ -241,6 +262,13 @@ jobs:
         with:
           name: stakeholder-coverage-map
           path: reports/system-map.html
+          include-hidden-files: false
+          retention-days: 14
+      - uses: actions/upload-artifact@b4b15b8c7c6ac21ea08fcf65892d2ee8f75cf882 # v4.4.3
+        if: always()
+        with:
+          name: ci-teammate-summary
+          path: reports/ci-summary.md
           include-hidden-files: false
           retention-days: 14
       - name: Stage Stakeholder Map for GitHub Pages

@@ -11,6 +11,8 @@ import { buildDomainGraph } from './build-domain-graph.mjs';
 import { isCompactMode } from './lib/cli-output.mjs';
 import { buildOntologyCoverageSection, formatCompactOntologyCoverageLine } from './lib/ontology.mjs';
 import { computeCoverageReuseSummary } from './lib/spec-reuse-index.mjs';
+import { computeNfrCoverage, formatCompactNfrLine, isStage2ExpansionCharter } from './lib/nfr-orchestration.mjs';
+import { buildCoverageMatrix, readRuntimeCoverageState } from './lib/coverage-matrix.mjs';
 
 const MAX_SCAN_FILE_BYTES = 1024 * 1024; // 1 MB cap
 
@@ -371,11 +373,7 @@ let recommendedNextAction;
 let nextSingleScenarioToAutomate = null;
 let coverageMaturityStage;
 
-const hasMultiPersonaOrBoundary = scopedTapes.some((t) =>
-  ['multi-persona-auth', 'boundary-analysis', 'state-interruption', 'accessibility-audit'].includes(
-    t.charter
-  )
-);
+const hasMultiPersonaOrBoundary = scopedTapes.some((t) => isStage2ExpansionCharter(t.charter));
 const hasEnterprisePatterns =
   wizardSteps.length > 0 ||
   apiClients.length > 0 ||
@@ -400,7 +398,7 @@ if (scopedMissingAuthSessions.length > 0 || (scopedShards.length === 0 && scoped
     stage: 2,
     name: 'Stage 2: Persona, Boundary & Resilience Expansion (@smoke / @regression)',
     nextMilestone:
-      'Layer multi-persona-auth, boundary-analysis, state-interruption, and accessibility-audit scenarios reusing existing SOLID Components and Data Builders.',
+      'Layer multi-persona-auth, boundary-analysis, state-interruption, and NFR (accessibility, performance-budget, security-hygiene, visual-regression, chaos-network-500) scenarios reusing existing SOLID Components and Data Builders.',
   };
 } else if (!hasEnterprisePatterns || scopedUnimplementedApiClients.length > 0) {
   coverageMaturityStage = {
@@ -520,19 +518,15 @@ if (fs.existsSync(migrationManifestPath) && !fs.lstatSync(migrationManifestPath)
 
 const scopedSpecFileSet = new Set(scopedSpecs.map((s) => s.file));
 const scopedRawSpecs = specsWithContent.filter((s) => scopedSpecFileSet.has(s.file));
-const countNfrTag = (re) => scopedRawSpecs.filter((s) => re.test(s.rawContent)).length;
-const nfrCoverage = {
-  a11ySpecs: countNfrTag(/@a11y\b|toPassAxeAudit|a11yCollector|toMatchAriaSnapshot/),
-  perfSpecs: countNfrTag(/@perf\b|toMeetPerformanceBudget|perfCollector/),
-  securitySpecs: countNfrTag(/@security\b|toMeetSecurityHygiene|securityCollector/),
-  visualSpecs: countNfrTag(/@visual\b|toHaveScreenshot/),
-  totalNfrSpecs: countNfrTag(
-    /@(?:nfr|a11y|perf|security|visual)\b|a11yCollector|perfCollector|securityCollector|toHaveScreenshot|toMatchAriaSnapshot/
-  ),
-  nfrTapes: scopedTapes.filter((t) =>
-    ['accessibility', 'visual-regression', 'performance-budget', 'security-hygiene'].includes(t.charter)
-  ).length,
-};
+const nfrCoverage = computeNfrCoverage(scopedRawSpecs, scopedTapes);
+const runtimeState = readRuntimeCoverageState(ROOT);
+const coverageMatrix = buildCoverageMatrix({
+  shards: scopedShards,
+  specs: scopedRawSpecs,
+  tapes: scopedTapes,
+  ontology: domainGraph.ontology,
+  runtimeState,
+});
 
 const ontologyCoverage = buildOntologyCoverageSection(domainGraph);
 const reuseReadiness = computeCoverageReuseSummary({
@@ -578,6 +572,7 @@ const report = isCompact
         handoffRecommendations: scopedHandoffRecommendations.length,
       },
       nfrCoverage,
+      coverageMatrix,
       ...(ontologyCoverage ? { ontologyCoverage } : {}),
       topUncoveredShards: scopedUncovered.slice(0, 10),
       topUncompiledTapes: scopedUncompiled.slice(0, 10),
@@ -597,6 +592,7 @@ const report = isCompact
       targetApp: { appName, baseUrl, needsTargetUrlConfig, savedAuthSessions, missingAuthSessions: scopedMissingAuthSessions },
       federatedBrain: { domainGraphPath: '.agents/domain/domain-graph.json', domainHubs: domainGraph.domainHubs, routeIndex: domainGraph.routeIndex, staleShards: scopedStale },
       nfrCoverage,
+      coverageMatrix,
       ...(ontologyCoverage ? { ontologyCoverage } : {}),
       domainShards: scopedShards,
       uncoveredShards: scopedUncovered,
@@ -638,6 +634,7 @@ export function formatCompactCoverage(report) {
   if (report.reuseReadiness?.compactLine && counts.automatedSpecs > 0) lines.push(report.reuseReadiness.compactLine);
   const ontLine = formatCompactOntologyCoverageLine(report);
   if (ontLine) lines.push(ontLine);
+  if (report.nfrCoverage) lines.push(formatCompactNfrLine(report));
   if (uncompiled.length) lines.push(`UNCOMP | ${uncompiled.join(', ')}`);
   if (uncovered.length) lines.push(`UNCOV  | ${uncovered.join(', ')}`);
   if (report.nextSingleScenarioToAutomate) {

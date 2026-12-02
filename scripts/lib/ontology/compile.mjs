@@ -5,6 +5,11 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { ONTOLOGY_REL_PATH, collectSrcClassNames, loadOntology, walkFiles } from './core.mjs';
+import {
+  classifyRecordExecution,
+  indexSpecExecutionStatus,
+  readRuntimeCoverageState,
+} from '../coverage-matrix.mjs';
 
 function addUnique(arr, val) {
   if (val && !arr.includes(val)) arr.push(val);
@@ -14,7 +19,7 @@ function addUnique(arr, val) {
  * Compiles `.agents/domain/ontology.json` + Session Tapes + Playwright Specs + `src/`
  * into the `ontology` section of `domain-graph.json` v3.0.0.
  */
-export function compileOntologyIndex(rootDir = process.cwd(), loadedOntology = null) {
+export function compileOntologyIndex(rootDir = process.cwd(), loadedOntology = null, options = {}) {
   let ontology = loadedOntology;
   if (!ontology) {
     const loaded = loadOntology(rootDir);
@@ -257,11 +262,30 @@ export function compileOntologyIndex(rootDir = process.cwd(), loadedOntology = n
     for (const invId of sp.invTags) if (byInvariant[invId]) addUnique(byInvariant[invId].specs, sp.file);
   }
 
-  // 5. Coverage & Prioritized Gaps
+  // 5. Coverage, Execution Verification & Prioritized Gaps
   const entityRecords = Object.values(byEntity);
   const actionRecords = Object.values(byAction);
   const invariantRecords = Object.values(byInvariant);
   const isCovered = (rec) => rec.specs.length > 0 || rec.tapes.length > 0;
+  const runtimeState =
+    options && Object.hasOwn(options, 'runtimeState') ? options.runtimeState : readRuntimeCoverageState(rootDir);
+  const specStatusMap = indexSpecExecutionStatus(runtimeState);
+  const tallyExecution = (records) => {
+    let verified = 0;
+    let unverified = 0;
+    let failing = 0;
+    for (const rec of records) {
+      rec.executionStatus = classifyRecordExecution(rec, specStatusMap);
+      if (rec.executionStatus === 'verified-passing') verified += 1;
+      else if (rec.executionStatus === 'failing') failing += 1;
+      else if (rec.executionStatus === 'unverified') unverified += 1;
+    }
+    return { verified, unverified, failing };
+  };
+  const entityExec = tallyExecution(entityRecords);
+  const actionExec = tallyExecution(actionRecords);
+  const transitionExec = tallyExecution(transitionEntries);
+  const invariantExec = tallyExecution(invariantRecords);
 
   const uncoveredEntities = entityRecords.filter((e) => !isCovered(e)).map((e) => e.id);
   const uncoveredActions = actionRecords.filter((a) => !isCovered(a)).map((a) => a.id);
@@ -313,6 +337,19 @@ export function compileOntologyIndex(rootDir = process.cwd(), loadedOntology = n
     coveredTransitions: transitionEntries.length - uncoveredTransitions.length,
     coveredInvariants: invariantRecords.length - uncoveredInvariants.length,
     uncoveredP0Invariants: uncoveredInvariants.filter((i) => i.severity === 'p0').length,
+    hasRuntimeState: specStatusMap.size > 0,
+    verifiedEntities: entityExec.verified,
+    unverifiedEntities: entityExec.unverified,
+    failingEntities: entityExec.failing,
+    verifiedActions: actionExec.verified,
+    unverifiedActions: actionExec.unverified,
+    failingActions: actionExec.failing,
+    verifiedTransitions: transitionExec.verified,
+    unverifiedTransitions: transitionExec.unverified,
+    failingTransitions: transitionExec.failing,
+    verifiedInvariants: invariantExec.verified,
+    unverifiedInvariants: invariantExec.unverified,
+    failingInvariants: invariantExec.failing,
   };
 
   return {
@@ -322,10 +359,10 @@ export function compileOntologyIndex(rootDir = process.cwd(), loadedOntology = n
     summary,
     links: linksArr,
     coverage: {
-      entities: { total: entityRecords.length, covered: summary.coveredEntities, uncovered: uncoveredEntities },
-      actions: { total: actionRecords.length, covered: summary.coveredActions, uncovered: uncoveredActions },
-      transitions: { total: transitionEntries.length, covered: summary.coveredTransitions, uncovered: uncoveredTransitions },
-      invariants: { total: invariantRecords.length, covered: summary.coveredInvariants, uncovered: uncoveredInvariants },
+      entities: { total: entityRecords.length, covered: summary.coveredEntities, uncovered: uncoveredEntities, ...entityExec },
+      actions: { total: actionRecords.length, covered: summary.coveredActions, uncovered: uncoveredActions, ...actionExec },
+      transitions: { total: transitionEntries.length, covered: summary.coveredTransitions, uncovered: uncoveredTransitions, ...transitionExec },
+      invariants: { total: invariantRecords.length, covered: summary.coveredInvariants, uncovered: uncoveredInvariants, ...invariantExec },
       gaps,
     },
     semanticIndex: { byEntity, byAction, byComponent, byApi, byRoute, byInvariant },

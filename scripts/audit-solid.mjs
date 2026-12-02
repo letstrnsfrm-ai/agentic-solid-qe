@@ -14,6 +14,7 @@ import { auditScriptsRatchet } from './lib/audit-scripts-ratchet.mjs';
 import { auditOntologyGate } from './lib/ontology.mjs';
 import { auditPitOfSuccess, extractSpecMagicStringLiterals, isStatelessHelperComponent, specCreatesOrMutatesData } from './lib/audit-solid-rules.mjs';
 import { loadAuditConfig, runAuditSuppressions } from './lib/audit-solid-suppressions.mjs';
+import { auditLocatorStrength } from './lib/audit-locator-advisory.mjs';
 import { buildImpactGraph, inferSquadFromPath, stripComments } from './impact-graph.mjs';
 
 const ROOT = process.cwd();
@@ -1090,6 +1091,7 @@ violations.push(...overridesAudit.violations, ...scriptsRatchetAudit.violations)
 warnings.push(...overridesAudit.warnings, ...scriptsRatchetAudit.warnings);
 const ontologySummaryNote = auditOntologyGate(ROOT, { violations, warnings });
 auditPitOfSuccess({ root: ROOT, fs, path, stripComments, specFiles, apiFilesCount: apiClientFiles.length, seederFilesCount: seederFiles.length, totalShards: globalShardFiles.length + squadShardFiles.length, violations, warnings });
+auditLocatorStrength(ROOT, componentFiles, warnings, { stripComments });
 const supRes = runAuditSuppressions(ROOT, auditConfig, [...allSrcTsFiles, ...specFiles], violations, warnings);
 violations = supRes.violations;
 if (supRes.suppressed.length > 0) console.log(`\nℹ️  Suppressed ${supRes.suppressed.length} reviewed finding(s) via inline/.audit-solid.json directives.`);
@@ -1104,6 +1106,4 @@ if (violations.length > 0) {
 }
 
 const totalShards = globalShardFiles.length + squadShardFiles.length;
-console.log(
-  `✅ SOLID & Federated Brain Audit Passed (${skillFiles.length} skills < ${MAX_SKILL_TOKENS} tokens, 1 root hub + ${squadHubFiles.length} domain hub(s) + ${totalShards} shard(s) <= ${MAX_DOMAIN_LINES} lines, ${componentFiles.length} components <= ${MAX_COMPONENT_LINES} lines, ${pageFiles.length} pages, ${specFiles.length} specs verified against ${globalBuilderLiterals.size} global Data Builder literals${ontologySummaryNote}).`
-);
+console.log(`✅ SOLID & Federated Brain Audit Passed (${skillFiles.length} skills < ${MAX_SKILL_TOKENS} tokens, 1 root hub + ${squadHubFiles.length} domain hub(s) + ${totalShards} shard(s) <= ${MAX_DOMAIN_LINES} lines, ${componentFiles.length} components <= ${MAX_COMPONENT_LINES} lines, ${pageFiles.length} pages, ${specFiles.length} specs verified against ${globalBuilderLiterals.size} global Data Builder literals${ontologySummaryNote}).`);

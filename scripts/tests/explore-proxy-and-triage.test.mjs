@@ -12,6 +12,7 @@ import {
 } from '../lib/explore-proxy.mjs';
 import { scaffoldDefectReport } from '../lib/triage-cli.mjs';
 import { extractSpecMagicStringLiterals } from '../lib/audit-solid-rules.mjs';
+import { assertSafePlaywrightLocatorExpr } from '../heal-drift.mjs';
 
 test('explore-proxy forwards valid PLAYWRIGHT_PROXY & IGNORE_HTTPS_ERRORS and rejects malformed/unsafe URLs', () => {
   assert.deepEqual(buildAgentBrowserNetworkFlags({}), []);
@@ -91,4 +92,38 @@ test('extractSpecMagicStringLiterals strips bare UI-label arrays like ["Admin", 
   const literals = extractSpecMagicStringLiterals(specBody);
   assert.equal(literals.has('Admin'), false, 'module array literal should be stripped');
   assert.equal(literals.has('PIM'), false);
+});
+
+test('assertSafePlaywrightLocatorExpr rejects regex/comment injection, duplicate flags, and invalid regex literals', () => {
+  // Block/line comment confusion payloads must be rejected
+  assert.throws(
+    () => assertSafePlaywrightLocatorExpr("getByText(/*/, '*/); globalThis.__PWNED = true; //')"),
+    /comment syntax not allowed in regex literal/
+  );
+  assert.throws(
+    () => assertSafePlaywrightLocatorExpr('getByText(/*comment*/)'),
+    /comment syntax not allowed in regex literal/
+  );
+  assert.throws(
+    () => assertSafePlaywrightLocatorExpr('getByText(//)'),
+    /comment syntax not allowed in regex literal/
+  );
+
+  // Duplicate regex flags and invalid regex syntax must be rejected
+  assert.throws(
+    () => assertSafePlaywrightLocatorExpr('getByText(/foo/ggg)'),
+    /duplicate regex flag/
+  );
+  assert.throws(
+    () => assertSafePlaywrightLocatorExpr('getByText(/(unclosed/)'),
+    /invalid regex literal/
+  );
+
+  // Valid regex locators must remain accepted
+  assert.equal(assertSafePlaywrightLocatorExpr('getByText(/submit/i)'), 'getByText(/submit/i)');
+  assert.equal(assertSafePlaywrightLocatorExpr('getByText(/[a/b]/)'), 'getByText(/[a/b]/)');
+  assert.equal(
+    assertSafePlaywrightLocatorExpr("getByRole('button', { name: /sign in/im })"),
+    "getByRole('button', { name: /sign in/im })"
+  );
 });
