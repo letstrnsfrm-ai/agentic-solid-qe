@@ -64,7 +64,9 @@ test.describe('Swag Labs Non-Functional Quality Baseline [@nfr @a11y @perf @secu
     });
 
     await test.step('Audit transport headers, cookie flags, and browser storage hygiene', async () => {
-      const report = await securityCollector.audit(page, NfrBudgetBuilder.securityBaseline());
+      // Swag Labs (saucedemo.com) is a static client-side demo SPA; downgrade server
+      // headers to warnings while enforcing mixed-content and storage-secret hygiene.
+      const report = await securityCollector.audit(page, NfrBudgetBuilder.securityStaticSpa());
       for (const warning of report.warnings) {
         test.info().annotations.push({
           type: 'security-warning',

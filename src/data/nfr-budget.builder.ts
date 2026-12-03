@@ -69,6 +69,22 @@ export class NfrBudgetBuilder {
     return NfrBudgetBuilder.securityBaseline(overrides);
   }
 
+  /**
+   * Security preset for static/client-side SPAs (e.g., Swag Labs demo) that cannot set
+   * server HTTP security headers or HttpOnly/Secure cookies. Moves required headers into
+   * recommended warnings while keeping mixed-content and browser-storage secret checks strict.
+   */
+  static securityStaticSpa(overrides: Partial<SecurityHygienePolicy> = {}): SecurityHygienePolicy {
+    const base = NfrBudgetBuilder.securityBaseline();
+    return NfrBudgetBuilder.securityBaseline({
+      requiredHeaders: [],
+      recommendedHeaders: [...base.requiredHeaders, ...base.recommendedHeaders],
+      requireHttpOnlyOnAuthCookies: false,
+      requireSecureCookies: false,
+      ...overrides,
+    });
+  }
+
   static layout(overrides: Partial<LayoutAuditPolicy> = {}): LayoutAuditPolicy {
     return {
       checkHorizontalOverflow: true,
