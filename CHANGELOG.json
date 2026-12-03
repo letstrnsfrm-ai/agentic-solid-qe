@@ -1,7 +1,21 @@
 {
   "schemaVersion": "1.0.0",
-  "latestVersion": "0.51.2",
+  "latestVersion": "0.52.0",
   "releases": [
+    {
+      "version": "0.52.0",
+      "date": "2026-12-03",
+      "highlights": [
+        "feat: resolve ontology validation, tape unbind, test.fail traceability & HTTPS tarball upgrade (#105-#108) (#110)",
+        "feat: improve agentic-solid-qe effectiveness for functional & NFR coverage (#109)",
+        "feat(reuse): add spec-first reuse engine for coverage-aware token efficiency (#104)",
+        "docs(readme): overhaul README for v0.51.2 clarity, Quick Start, OrangeHRM showcase & full CLI coverage (#103)",
+        "fix(autonomous,ontology): resolve Stage 4 autonomous loop & SPA ontology issues (#98-#101) (#102)"
+      ],
+      "nextActions": [
+        "Run `npx cortex upgrade` to sync v0.52.0."
+      ]
+    },
     {
       "version": "0.51.2",
       "date": "2026-11-29",
