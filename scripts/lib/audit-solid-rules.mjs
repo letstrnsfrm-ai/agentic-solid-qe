@@ -182,7 +182,7 @@ function extractBalancedArgs(code, openParenIdx) {
 }
 
 /**
- * Flags bare `test.skip(...)` / `test.fixme(...)` declarations in specs that lack
+ * Flags bare `test.skip(...)` / `test.fixme(...)` / `test.fail(...)` declarations in specs that lack
  * defect or issue traceability (`defects/DEFECT-...`, `#123`, `ISSUE-...`, or `@skip-reason:`).
  * Single-line and multi-line conditional runtime guards `test.skip(condition, 'reason')` are allowed.
  */
@@ -191,7 +191,7 @@ export function auditSkipTraceability(specRel, rawContent) {
   const rawLines = rawContent.split(/\r?\n/);
   const codeOnly = blankCommentsPreserveLines(rawContent);
 
-  const callRe = /\btest\.(skip|fixme)\s*\(/g;
+  const callRe = /\btest\.(skip|fixme|fail)\s*\(/g;
   let match;
   while ((match = callRe.exec(codeOnly)) !== null) {
     const kind = match[1];
@@ -209,7 +209,7 @@ export function auditSkipTraceability(specRel, rawContent) {
     const surrounding = rawLines.slice(windowStart, windowEnd + 1).join('\n');
     if (!TRACEABILITY_MARKER_RE.test(surrounding)) {
       findings.push(
-        `[Defect Traceability] ${specRel}:${lineIdx + 1} uses \`test.${kind}(...)\` without a defect or reason reference. File a report in defects/DEFECT-<id>.md (or add an issue/#id or \`@skip-reason:\` comment) instead of silently skipping.`
+        `[Defect Traceability] ${specRel}:${lineIdx + 1} uses \`test.${kind}(...)\` without a defect or reason reference. File a report in defects/DEFECT-<id>.md (or add an issue/#id or \`@skip-reason:\` comment) instead of silently skipping or masking failures.`
       );
     }
   }
