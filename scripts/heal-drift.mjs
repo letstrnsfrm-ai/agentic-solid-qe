@@ -880,7 +880,7 @@ export function analyzeAndHealDrift(projectRoot, options = {}) {
   const componentMatch = findMatchingComponentProperty(projectRoot, failingLocator, specPath);
   const tapeMatch = findMatchingTape(projectRoot, specPath, failingLocator);
   const blastRadius = componentMatch ? getFileImpact(projectRoot, componentMatch.relPath, { sharedThreshold: options.sharedThreshold }) : null;
-  const ontologyContext = resolveHealOntologyContext(projectRoot, { componentMatch, specPath, tapeMatch });
+  const ontologyContext = resolveHealOntologyContext(projectRoot, { componentMatch, specPath, tapeMatch, rootCause, errorText, recordContradiction: options.recordContradiction });
   const candidates = rootCause.category === 'locator-drift' ? scoreSnapshotCandidates(failingLocator, componentMatch?.propertyName || '', snapshotNodes) : [];
   const topCandidate = candidates[0] || null;
   const secondCandidate = candidates[1] || null;
@@ -1171,6 +1171,7 @@ Usage:
     apply: args.includes('--apply'),
     verifyAffected: args.includes('--verify-affected'),
     forceShared: args.includes('--force-shared'),
+    recordContradiction: args.includes('--record-contradiction'),
   })
     .then((res) => {
       if (args.includes('--json')) {

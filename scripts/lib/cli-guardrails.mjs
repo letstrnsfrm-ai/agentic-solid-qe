@@ -34,7 +34,8 @@ export const DESTRUCTIVE_FLAG_ALLOWLIST = {
   'heal-action': new Set(['--force-shared']),
   migrate: new Set(['--apply']),
   upgrade: new Set(['--force', '--apply-patches']),
-  ontology: new Set(['--force']),
+  ontology: new Set(['--force', '--apply']),
+  learn: new Set(['--apply', '--force']),
   orchestrate: new Set(['--reset', '--force-shared']),
   status: new Set(['--reset']),
 };

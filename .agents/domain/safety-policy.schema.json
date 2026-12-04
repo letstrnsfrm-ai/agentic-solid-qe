@@ -1,0 +1,106 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/letstrnsfrm-ai/agentic-solid-qe/schemas/safety-policy.schema.json",
+  "title": "Agentic-SOLID-QE Tiered Exploration Safety Policy",
+  "description": "Runtime safety policy governing browser actions and network mutations during autonomous and co-explored sessions.",
+  "type": "object",
+  "required": ["schemaVersion", "mode"],
+  "additionalProperties": false,
+  "properties": {
+    "schemaVersion": {
+      "type": "string",
+      "const": "1.0.0"
+    },
+    "mode": {
+      "type": "string",
+      "enum": ["observe-only", "sandbox-mutate", "full-e2e"]
+    },
+    "updatedAt": {
+      "type": "string",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+    },
+    "authRoutes": {
+      "type": "array",
+      "items": { "type": "string", "minLength": 1 }
+    },
+    "deniedRoutes": {
+      "type": "array",
+      "items": { "type": "string", "minLength": 1 }
+    },
+    "allowedMutateRoutes": {
+      "type": "array",
+      "items": { "type": "string", "minLength": 1 }
+    },
+    "deniedApiPatterns": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["method", "pathPattern"],
+        "properties": {
+          "method": {
+            "type": "string",
+            "enum": ["*", "GET", "POST", "PUT", "PATCH", "DELETE"]
+          },
+          "pathPattern": { "type": "string", "minLength": 1 },
+          "reason": { "type": "string", "maxLength": 240 }
+        }
+      }
+    },
+    "allowedApiPatterns": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["method", "pathPattern"],
+        "properties": {
+          "method": {
+            "type": "string",
+            "enum": ["*", "GET", "POST", "PUT", "PATCH", "DELETE"]
+          },
+          "pathPattern": { "type": "string", "minLength": 1 }
+        }
+      }
+    },
+    "destructiveKeywords": {
+      "type": "array",
+      "items": { "type": "string", "minLength": 1 }
+    },
+    "mutatingKeywords": {
+      "type": "array",
+      "items": { "type": "string", "minLength": 1 }
+    },
+    "searchKeywords": {
+      "type": "array",
+      "items": { "type": "string", "minLength": 1 }
+    },
+    "syntheticDataPrefix": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 32
+    },
+    "requireSyntheticPrefix": {
+      "type": "boolean"
+    },
+    "protectedRecords": {
+      "type": "array",
+      "items": { "type": "string", "minLength": 1, "maxLength": 128 }
+    },
+    "routeOverrides": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["route", "mode"],
+        "properties": {
+          "route": { "type": "string", "minLength": 1 },
+          "mode": {
+            "type": "string",
+            "enum": ["observe-only", "sandbox-mutate", "full-e2e"]
+          },
+          "reason": { "type": "string", "maxLength": 240 }
+        }
+      }
+    }
+  }
+}

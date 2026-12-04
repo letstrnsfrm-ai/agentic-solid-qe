@@ -32,10 +32,24 @@ export const VALID_RELATIONS = new Set([
 export const VALID_CARDINALITIES = new Set(['1:1', '1:N', 'N:1', 'N:M']);
 export const VALID_SEVERITIES = new Set(['p0', 'p1', 'p2']);
 export const VALID_HTTP_METHODS = new Set(['GET', 'POST', 'PUT', 'PATCH', 'DELETE']);
+export const VALID_CONFIDENCES = new Set(['observed', 'hypothesis', 'confirmed', 'disputed']);
+export const VALID_PROVENANCE_SOURCES = new Set([
+  'show-me',
+  'probe',
+  'openapi',
+  'docs',
+  'source-scan',
+  'human',
+  'inferred',
+  'triage',
+]);
+export const VALID_ENV_TYPES = new Set(['shared-staging', 'isolated-staging', 'ephemeral', 'local', 'sandbox']);
+export const VALID_CLEANUP_STRATEGIES = new Set(['api-teardown', 'ui-delete', 'ttl-auto', 'manual', 'none']);
 
 export const ID_REGEX = /^[A-Za-z][A-Za-z0-9_-]*$/;
 export const KEBAB_REGEX = /^[a-z0-9-]+$/;
 export const STATE_REGEX = /^[a-z0-9_-]+$/;
+export const PERSONA_REGEX = /^[a-z0-9_-]+$/;
 export const CLASS_REGEX = /^[A-Za-z_][A-Za-z0-9_]*$/;
 export const SQUAD_REGEX = /^@[a-z0-9-]+\/[a-z0-9-]+$/;
 export const DATE_REGEX = /^\d{4}-\d{2}-\d{2}$/;
@@ -44,6 +58,41 @@ export const TRANSITION_REF_REGEX = /^([A-Za-z][A-Za-z0-9_-]*):([a-z0-9_-]+)->([
 export function isWithinDir(targetPath, baseDir) {
   const rel = path.relative(baseDir, targetPath);
   return rel === '' || (!rel.startsWith('..') && !path.isAbsolute(rel));
+}
+
+export function assertSafeWorkspaceWriteTarget(rootDir, targetPath, label = 'path') {
+  const resolvedRoot = path.resolve(rootDir);
+  const resolvedTarget = path.resolve(targetPath);
+  if (!isWithinDir(resolvedTarget, resolvedRoot)) {
+    throw new Error(`Security Error: Refusing write outside workspace for ${label}: '${targetPath}'.`);
+  }
+  let cur = resolvedTarget;
+  while (cur !== resolvedRoot) {
+    try {
+      if (fs.lstatSync(cur).isSymbolicLink()) {
+        throw new Error(`Security Error: Refusing symlinked path for ${label}: '${path.relative(resolvedRoot, cur)}'.`);
+      }
+    } catch (err) {
+      if (err?.code !== 'ENOENT') throw err;
+    }
+    const parent = path.dirname(cur);
+    if (parent === cur) break;
+    cur = parent;
+  }
+  const realRoot = fs.existsSync(resolvedRoot) ? fs.realpathSync(resolvedRoot) : resolvedRoot;
+  let existing = resolvedTarget;
+  while (existing !== resolvedRoot && !fs.existsSync(existing)) {
+    const parent = path.dirname(existing);
+    if (parent === existing) break;
+    existing = parent;
+  }
+  if (fs.existsSync(existing)) {
+    const realExisting = fs.realpathSync(existing);
+    if (!isWithinDir(realExisting, realRoot)) {
+      throw new Error(`Security Error: ${label} realpath escapes workspace root.`);
+    }
+  }
+  return resolvedTarget;
 }
 
 export function isSafeWorkspaceFile(rootDir, targetPath) {

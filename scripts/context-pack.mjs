@@ -23,6 +23,7 @@ import { collectOverrides, formatOverridesForContextPack } from './lib/overrides
 import { buildImpactGraph, getFileImpact } from './impact-graph.mjs';
 import { resolveContextOntologySlice, collectOntologyKeywords, formatContextOntologyLines } from './lib/ontology.mjs';
 import { collectEnrichedScopeKeywords, computeReusePlan, formatReusePlanLines } from './lib/spec-reuse-index.mjs';
+import { formatContextLearningLines } from './lib/domain-learning/integrations.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 
@@ -456,6 +457,7 @@ export function buildContextPack(
     scope: { route: route || null, squad: squad || null, tape: tape || null, spec: spec || null, file: file || null, skill: skill || null, entity: entity || null, action: action || null },
     app: { baseUrl, authSessions },
     ...(ontologySlice ? { ontologySlice } : {}),
+    learningLines: formatContextLearningLines(rootDir, { route, entity }),
     reusePlan,
     shards,
     overrides,
@@ -474,6 +476,7 @@ export function formatContextPack(pack, { maxTokens = 400 } = {}) {
   const scopeBits = Object.entries(pack.scope).filter(([, v]) => v).map(([k, v]) => `${k}=${v}`);
   lines.push(`CONTEXT | ${scopeBits.length > 0 ? scopeBits.join(' ') : 'repo-overview'} | base=${pack.app.baseUrl} | auth=[${pack.app.authSessions.join(', ') || 'none'}]`);
   lines.push(...formatContextOntologyLines(pack.ontologySlice));
+  if (pack.learningLines?.length) lines.push(...pack.learningLines);
 
   if (pack.specInfo) {
     lines.push(`SPEC   | ${pack.specInfo.rel} | tags=${pack.specInfo.tags.join(' ') || 'none'} | fixtures=[${pack.specInfo.fixturesUsed.join(', ')}]`);

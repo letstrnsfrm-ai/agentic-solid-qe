@@ -54,7 +54,8 @@
                 "from": { "type": "string", "pattern": "^[a-z0-9_-]+$" },
                 "to": { "type": "string", "pattern": "^[a-z0-9_-]+$" },
                 "viaAction": { "type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_-]*$" },
-                "guard": { "type": "string" }
+                "guard": { "type": "string" },
+                "provenance": { "$ref": "#/$defs/provenance" }
               }
             }
           },
@@ -83,7 +84,8 @@
           "dataBuilders": {
             "type": "array",
             "items": { "type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_]*$" }
-          }
+          },
+          "provenance": { "$ref": "#/$defs/provenance" }
         }
       }
     },
@@ -114,7 +116,8 @@
             "type": "string",
             "enum": ["1:1", "1:N", "N:1", "N:M"]
           },
-          "description": { "type": "string" }
+          "description": { "type": "string" },
+          "provenance": { "$ref": "#/$defs/provenance" }
         }
       }
     },
@@ -161,7 +164,8 @@
           "components": {
             "type": "array",
             "items": { "type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_]*$" }
-          }
+          },
+          "provenance": { "$ref": "#/$defs/provenance" }
         }
       }
     },
@@ -194,6 +198,114 @@
                 "items": { "type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_]*$" }
               },
               "apiEndpoints": { "type": "array", "items": { "type": "string", "minLength": 1 } }
+            }
+          },
+          "provenance": { "$ref": "#/$defs/provenance" }
+        }
+      }
+    },
+    "environmentContract": { "$ref": "#/$defs/environmentContract" }
+  },
+  "$defs": {
+    "provenance": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["confidence", "source"],
+      "properties": {
+        "confidence": {
+          "type": "string",
+          "enum": ["observed", "hypothesis", "confirmed", "disputed"]
+        },
+        "source": {
+          "type": "string",
+          "enum": ["show-me", "probe", "openapi", "docs", "source-scan", "human", "inferred", "triage"]
+        },
+        "verifiedBy": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "verifiedAt": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "evidence": { "type": "string", "minLength": 1, "maxLength": 300 }
+      }
+    },
+    "apiEndpoint": {
+      "type": "object",
+      "required": ["method", "pathPattern"],
+      "additionalProperties": false,
+      "properties": {
+        "method": {
+          "type": "string",
+          "enum": ["GET", "POST", "PUT", "PATCH", "DELETE"]
+        },
+        "pathPattern": { "type": "string", "minLength": 1 }
+      }
+    },
+    "environmentContract": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "environmentType": {
+          "type": "string",
+          "enum": ["shared-staging", "isolated-staging", "ephemeral", "local", "sandbox"]
+        },
+        "syntheticData": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "prefix": { "type": "string", "minLength": 1, "maxLength": 32 },
+            "emailDomain": { "type": "string", "minLength": 3, "maxLength": 128 },
+            "cleanupStrategy": {
+              "type": "string",
+              "enum": ["api-teardown", "ui-delete", "ttl-auto", "manual", "none"]
+            }
+          }
+        },
+        "protectedRecords": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["entity", "identifier"],
+            "properties": {
+              "entity": { "type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_-]*$" },
+              "identifier": { "type": "string", "minLength": 1, "maxLength": 128 },
+              "reason": { "type": "string", "maxLength": 240 }
+            }
+          }
+        },
+        "personaMatrix": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["persona"],
+            "properties": {
+              "persona": { "type": "string", "pattern": "^[a-z0-9_-]+$" },
+              "description": { "type": "string", "maxLength": 240 },
+              "allowedActions": {
+                "type": "array",
+                "items": { "type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_-]*$" }
+              },
+              "deniedActions": {
+                "type": "array",
+                "items": { "type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_-]*$" }
+              },
+              "preconditions": {
+                "type": "array",
+                "items": { "type": "string", "minLength": 1, "maxLength": 200 }
+              }
+            }
+          }
+        },
+        "seederRecipes": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["entity"],
+            "properties": {
+              "entity": { "type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_-]*$" },
+              "createEndpoint": { "$ref": "#/$defs/apiEndpoint" },
+              "teardownEndpoint": { "$ref": "#/$defs/apiEndpoint" },
+              "seederClass": { "type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_]*$" },
+              "notes": { "type": "string", "maxLength": 240 }
             }
           }
         }
