@@ -7,7 +7,7 @@ Token-efficient QE workflow (`agent-browser`, `cortex`, `@playwright/test`). Ent
 - **Agent:** Executes via `npx cortex orchestrate` (`--loop --compact`, `GATE_OPTIONS`); pauses only at gates.
 
 ## Skill Router (`.agents/skills/<id>/SKILL.md`)
-- `agentic-solid-qe`: Entry (`--loop`, `--autonomous`, `--bootstrap`, `--reuse`, `--explore`, `--tape`, `--heal-action`, `--ci-init`, `--context`, `--verify`).
+- `agentic-solid-qe`: Entry (`--loop`, `--autonomous`, `--bootstrap`, `--reuse`, `--explore`, `--tape`, `--heal-action`, `--ci-init`, `--context`, `--verify`) + `npx cortex learn`.
 - `00-env-bootstrap`: `baseUrl`, `.auth/<persona>.json`, route shards (`--bootstrap --discover-shards`).
 - `01-cli-explorer`: Live recon, oracles, defects, Tapes (`--explore`; reuse specs first).
 - `02-solid-architect`: Compile Tape ➔ SOLID TS + `verify:fast` (`--loop`).

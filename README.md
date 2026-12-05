@@ -190,6 +190,7 @@ flowchart LR
 | **Token Burn & Context Rot** (giant prompts, raw DOM dumps, 10+ file reads per turn) | **5-Pillar Token Efficiency:** Lean `AGENTS.md` (`579` tok), `≤ 500`-tok progressive skills, `≤ 800`-tok lazy references & sharded `.agents/overrides/<topic>.md` team policies, 1-call `≤ 400`-tok `cortex context` packs, `cortex tape` DSL, pruned `-i` browser deltas, and failure-only `verify:fast`. |
 | **Brittle, Unmaintainable Generated Specs** (inline selectors, `waitForTimeout`, `expect()` everywhere) | **Deterministic SOLID Compiler (`cortex compile`):** Generates SRP Components (`≤ 150`L), Pages (`≤ 250`L), zero `expect()` in `src/`, Fixture DI (`app.fixture.ts`), typed Data Builders, and contracts (`IdentifiableComponent`, `WizardStepContract`, `ApiClientContract`, `StateSeederContract`, `FlowContract`). |
 | **Blind Route Coverage & Missing Business Rules** | **Operational QE Ontology & Dual-Persona Map:** `cortex ontology` models domain Entities, Actions, State Transitions, and Invariants (bound via `cortex tape patch --bind-*`), flags uncovered semantic gaps, and `cortex map` renders both an Engineering architecture graph and a Stakeholder business coverage view. |
+| **Unfamiliar Company Domains & Exploration Risk** | **Human-in-the-Loop Domain Learning (`npx cortex learn`):** Runtime-enforced tiered safety policy (`observe-only` default, `sandbox-mutate`, `full-e2e`), headed watch + live note distillation (`cortex learn watch\|note`), gray-box OpenAPI (JSON/YAML)/PRD/HAR ingestion (`cortex learn ingest`), epistemic ontology provenance + hypotheses interview queue, and Day-2 contradiction feedback (`cortex heal --record-contradiction`, `cortex triage --dispute\|--from-anomalies`). |
 | **Slow Re-Exploration of Deep Flows** | **Resume-First `cortex explore`:** Reuses existing specs (`--from-spec`), `<1s` browser checkpoints (`--checkpoint`), or API seeders (`--from-seed`) with batched actions, enterprise proxy/TLS support (`PLAYWRIGHT_PROXY`, `IGNORE_HTTPS_ERRORS`), and `--compile --verify --emit-seeder`. |
 | **Missed Accessibility, Perf & Runtime Errors** | **Pit-of-Success Built-In NFRs (`src/shared/nfr/`):** Passive `runtimeGuard` automatically captures console errors, uncaught page errors, and 5xx responses on every test, paired with zero-`expect()` Accessibility (`axe-core` WCAG), Performance (FCP/LCP/CLS), and Security Hygiene collectors (`npm run test:a11y\|perf\|security\|nfr`). |
 | **Flaky CI vs. Real Regressions** | **First-Class Triage (`cortex triage`) & Differential Healing (`cortex heal`):** Distinguishes **Real App/NFR Regressions** (`cortex triage --scaffold-defect` -> secret-redacted `defects/DEFECT-*.md` with enforced `test.skip` traceability, never weakening assertions) from **Safe Locator/Auth Drift** with shared-module blast-radius rollback. |
@@ -243,7 +244,7 @@ flowchart LR
 | `npx cortex verify [--fast] [--affected] [--with-engine]` | Parallel gate (`tsc` + `domain:graph` + `audit:solid` + `validate:tapes` + targeted/affected/smoke tests) with failure-only output. |
 
 <details>
-<summary><strong>Full <code>cortex</code> CLI Reference (All 23 Subcommands)</strong></summary>
+<summary><strong>Full <code>cortex</code> CLI Reference (All 24 Subcommands)</strong></summary>
 
 | Command | Purpose |
 | :--- | :--- |
@@ -253,11 +254,12 @@ flowchart LR
 | `npx cortex orchestrate --autonomous <start\|loop\|step\|resume\|status\|stop\|quarantine>` | Goal-locked autonomous QE mode (`--goal`, `--focus`, `--routes`, `--interval 30m\|1h\|2h`) with live `AUTO-DECISION` logs, defect quarantine, and check-in digests. |
 | `npx cortex context [--route\|--squad\|--tape\|--spec\|--file\|--entity\|--action]` | Single-call `≤ 400`-tok scoped Context Pack (shards, `src/` signatures, tape DSL, ontology, and blast-radius `IMPACT`). |
 | `npx cortex impact [--file <path>\|--base <ref>\|--specs-only]` | Fixture-aware blast-radius & affected-spec analyzer distinguishing shared components/builders from isolated pages. |
-| `npx cortex ontology [--gaps\|--validate\|--seed]` | Operational QE Ontology CLI: infers, validates, and reports uncovered Entities, Actions, State Transitions, and Invariants. |
+| `npx cortex ontology [--gaps\|--validate\|--seed\|--apply]` | Operational QE Ontology CLI: infers, validates, patches (with epistemic provenance & `environmentContract`), and reports semantic gaps. |
+| `npx cortex learn safety\|watch\|note\|ingest\|hypotheses\|feedback\|status` | Human-in-the-loop domain learning: tiered safety policies, Playwright watch/HAR distillation, OpenAPI/PRD ingest, hypotheses interview & Day-2 contradiction capture. |
 | `npx cortex tape list\|show\|clone\|patch [--set-data] [--bind-entity\|--bind-action\|--bind-transition\|--bind-invariant]` | Inspects, clones, patches, and ontology-binds v1 Session Tapes and Data Builders without reading raw JSON. |
 | `npx cortex explore start\|act\|batch\|capture\|checkpoint\|actor\|finish` | High-speed `agent-browser` runner with CDP resume, proxy/TLS env support, secret redaction, and `--compile --verify --emit-seeder`. |
 | `npx cortex compile <id> [--squad <sq>] [--apply] [--compact]` | Deterministic Session-Tape-to-SOLID TypeScript compiler. |
-| `npx cortex triage [--scaffold-defect "<title>" --kind <kind> --spec <path>]` | First-class failure triage & structured `defects/DEFECT-*.md` scaffolder (defaults to dry-run live triage). |
+| `npx cortex triage [--scaffold-defect "<title>"\|--dispute "<claim>"\|--from-anomalies <file>]` | First-class failure triage, runtime anomaly/domain contradiction capture & secret-redacted `defects/DEFECT-*.md` scaffolder (defaults to dry-run live triage). |
 | `npx cortex heal [--spec <path>] [--apply] [--verify-affected]` | Differential live drift healer with transactional shared-module rollback. |
 | `npx cortex verify [--fast] [--affected] [--specs <list>] [--with-engine]` | Parallel static + test verification gate with zero-ANSI failure excerpts. |
 | `npx cortex wave [--scan <dir>] [--scaffold-wave0] [--run --verify] [--dashboard]` | 2,000-test Java & C#/.NET Squad Wave Factory with resume-safe ledger and HTML N:1 Parity Dashboard. |
@@ -293,7 +295,7 @@ flowchart LR
 
 ## Enforced Quality, Token & Security Guardrails
 
-Running `npm run verify:fast` (inner loop) or `npm run verify` (full gate including **104 passing deterministic engine tests** across `scripts/self-test.mjs` and `scripts/tests/*.test.mjs`) enforces:
+Running `npm run verify:fast` (inner loop) or `npm run verify` (full gate including **177 passing deterministic engine tests** across `scripts/self-test.mjs` and `scripts/tests/*.test.mjs`) enforces:
 
 - **Token & Governance Budgets (`audit:solid`):** `AGENTS.md ≤ 600` tok, `.github/copilot-instructions.md ≤ 600` tok, `SKILL.md ≤ 500` tok, `references/*.md` & `.agents/overrides/*.md ≤ 800` tok, zero orphaned skill references, and framework script line-count ratchet.
 - **SOLID & Pit-of-Success Rules (`audit:solid`):** Zero `expect()` outside `tests/*.spec.ts`, Components/Steps/Seeders `≤ 150`L, Pages `≤ 250`L, Fixtures/Builders `≤ 200`L, `≤ 10` tests/spec, **Fixture DI enforcement** (no direct `new *Page()` / `new *Component()` in specs), **Defect Traceability** on `test.skip`/`test.fixme`, Ontology integrity, scoped reviewed suppressions, required CI tags, business-domain `test.step()`, and zero `test.only`/`waitForTimeout`/`networkidle`.
@@ -313,6 +315,8 @@ agentic-solid-qe/
 │   │   ├── domain-memory.md            # Tier 0 Root Domain Hub (<= 150 lines)
 │   │   ├── domain-graph.json           # Compiled route/capability index
 │   │   ├── ontology.json               # Operational QE Ontology (entities/actions/transitions/invariants)
+│   │   ├── hypotheses.schema.json      # Domain Hypotheses ledger JSON Schema
+│   │   ├── safety-policy.schema.json   # Tiered Exploration Safety Policy JSON Schema
 │   │   ├── session-tape.schema.json    # v1 Session Tape JSON Schema
 │   │   ├── shards/*.md                 # Feature shards (<= 150 lines)
 │   │   └── domains/<squad>/            # Optional Tier 1/2 Federated Squad Hubs & Shards
@@ -352,9 +356,9 @@ agentic-solid-qe/
     ├── runner-daemon.mjs               # `cortex runner` (Zero-API-Key VPC Runner Daemon)
     ├── auth-vault.mjs                  # `cortex auth` (AES-256-GCM VPC Auth Vault)
     ├── report-cloud.mjs                # `cortex report` (opt-in sanitized governance telemetry)
-    ├── lib/                            # cli-output, ontology/, triage-cli, autonomous-mode, audit-solid-rules, overrides
+    ├── lib/                            # cli-output, ontology/, learn-cli, domain-learning/, triage-cli, autonomous-mode, audit-solid-rules, overrides
     ├── self-test.mjs                   # Core deterministic engine test harness
-    └── tests/*.test.mjs                # Focused regression & feature test suites (104 engine tests total)
+    └── tests/*.test.mjs                # Focused regression & feature test suites (177 engine tests total)
 ```
 
 </details>

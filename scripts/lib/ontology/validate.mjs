@@ -20,6 +20,7 @@ import {
   checkKeys,
   collectSrcClassNames,
 } from './core.mjs';
+import { validateEnvironmentContract, validateProvenance } from './epistemic.mjs';
 
 const VALID_ROOT_KEYS = new Set([
   'schemaVersion',
@@ -30,6 +31,7 @@ const VALID_ROOT_KEYS = new Set([
   'links',
   'actions',
   'invariants',
+  'environmentContract',
 ]);
 const VALID_ENTITY_KEYS = new Set([
   'id',
@@ -42,10 +44,11 @@ const VALID_ENTITY_KEYS = new Set([
   'routes',
   'components',
   'dataBuilders',
+  'provenance',
 ]);
-const VALID_TRANSITION_KEYS = new Set(['from', 'to', 'viaAction', 'guard']);
+const VALID_TRANSITION_KEYS = new Set(['from', 'to', 'viaAction', 'guard', 'provenance']);
 const VALID_PROPERTY_KEYS = new Set(['name', 'type', 'required', 'pii']);
-const VALID_LINK_KEYS = new Set(['id', 'from', 'relation', 'to', 'cardinality', 'description']);
+const VALID_LINK_KEYS = new Set(['id', 'from', 'relation', 'to', 'cardinality', 'description', 'provenance']);
 const VALID_ACTION_KEYS = new Set([
   'id',
   'name',
@@ -58,6 +61,7 @@ const VALID_ACTION_KEYS = new Set([
   'routes',
   'apiEndpoints',
   'components',
+  'provenance',
 ]);
 const VALID_API_ENDPOINT_KEYS = new Set(['method', 'pathPattern']);
 const VALID_INVARIANT_KEYS = new Set([
@@ -68,6 +72,7 @@ const VALID_INVARIANT_KEYS = new Set([
   'action',
   'personas',
   'enforcedBy',
+  'provenance',
 ]);
 const VALID_ENFORCED_BY_KEYS = new Set(['routes', 'components', 'apiEndpoints']);
 const VALID_TAPE_ONTOLOGY_KEYS = new Set(['entities', 'actions', 'transitions', 'invariants']);
@@ -168,6 +173,7 @@ export function validateOntology(ontology, { rootDir = null, checkSrcSymbols = t
           errors.push(`${eLabel}.${arrField} must be an array.`);
         }
       }
+      if (ent.provenance !== undefined) validateProvenance(ent.provenance, eLabel, errors);
       if (typeof ent.id === 'string' && ID_REGEX.test(ent.id)) {
         entityMap.set(ent.id, { states: stateSet, entity: ent });
       }
@@ -226,6 +232,7 @@ export function validateOntology(ontology, { rootDir = null, checkSrcSymbols = t
           }
         });
       }
+      if (act.provenance !== undefined) validateProvenance(act.provenance, aLabel, errors);
       if (typeof act.id === 'string' && ID_REGEX.test(act.id)) actionMap.set(act.id, act);
     });
   }
@@ -252,6 +259,7 @@ export function validateOntology(ontology, { rootDir = null, checkSrcSymbols = t
         if (!actionMap.has(tr.viaAction)) {
           errors.push(`${tLabel}.viaAction '${tr.viaAction}' does not reference a defined action.`);
         }
+        if (tr.provenance !== undefined) validateProvenance(tr.provenance, tLabel, errors);
       });
     });
   }
@@ -281,6 +289,7 @@ export function validateOntology(ontology, { rootDir = null, checkSrcSymbols = t
       if (lnk.cardinality !== undefined && !VALID_CARDINALITIES.has(lnk.cardinality)) {
         errors.push(`${lLabel}.cardinality '${lnk.cardinality}' is invalid.`);
       }
+      if (lnk.provenance !== undefined) validateProvenance(lnk.provenance, lLabel, errors);
     });
   }
 
@@ -318,12 +327,14 @@ export function validateOntology(ontology, { rootDir = null, checkSrcSymbols = t
           checkKeys(inv.enforcedBy, VALID_ENFORCED_BY_KEYS, `${iLabel}.enforcedBy`, errors);
         }
       }
+      if (inv.provenance !== undefined) validateProvenance(inv.provenance, iLabel, errors);
     });
   }
 
-  // 5. Optional src/ symbol integrity check (guarded against non-array malformed inputs)
+  // 5. Optional src/ symbol integrity check & Environment Contract check
+  let srcClasses = null;
   if (rootDir && checkSrcSymbols && fs.existsSync(path.join(rootDir, 'src'))) {
-    const srcClasses = collectSrcClassNames(rootDir);
+    srcClasses = collectSrcClassNames(rootDir);
     if (Object.keys(srcClasses).length > 0) {
       for (const ent of entities || []) {
         if (!ent || typeof ent !== 'object') continue;
@@ -356,6 +367,15 @@ export function validateOntology(ontology, { rootDir = null, checkSrcSymbols = t
       }
     }
   }
+  validateEnvironmentContract(ontology.environmentContract, {
+    entityMap,
+    actionMap,
+    srcClasses,
+    checkSrcSymbols,
+    label,
+    errors,
+    warnings,
+  });
 
   return { valid: errors.length === 0, errors, warnings };
 }

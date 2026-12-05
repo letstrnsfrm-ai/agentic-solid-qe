@@ -6,16 +6,41 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { ONTOLOGY_REL_PATH, loadOntology } from './ontology/core.mjs';
+import { ONTOLOGY_REL_PATH, isSafeWorkspaceFile, loadOntology } from './ontology/core.mjs';
 import { validateOntology } from './ontology/validate.mjs';
 import { compileOntologyIndex } from './ontology/compile.mjs';
 import { seedOntologyFile } from './ontology/infer.mjs';
+import { applyOntologyPatch } from './ontology/mutate.mjs';
 
 export * from './ontology/core.mjs';
 export * from './ontology/validate.mjs';
 export * from './ontology/compile.mjs';
 export * from './ontology/infer.mjs';
 export * from './ontology/integrations.mjs';
+export * from './ontology/epistemic.mjs';
+export * from './ontology/mutate.mjs';
+
+function getOptValues(args, flag) {
+  const vals = [];
+  for (let i = 0; i < args.length; i += 1) {
+    if (args[i] === flag && args[i + 1]) vals.push(args[++i]);
+    else if (args[i].startsWith(`${flag}=`)) vals.push(args[i].slice(flag.length + 1));
+  }
+  return vals;
+}
+
+function parseJsonArgOrFile(rootDir, raw, label) {
+  const trimmed = String(raw || '').trim();
+  if (!trimmed) throw new Error(`Missing value for ${label}.`);
+  if (trimmed.startsWith('{') || trimmed.startsWith('[')) {
+    return JSON.parse(trimmed);
+  }
+  const abs = path.resolve(rootDir, trimmed);
+  if (!isSafeWorkspaceFile(rootDir, abs)) {
+    throw new Error(`Security Error: Refusing to read ${label} '${trimmed}' (missing, symlink, or escapes workspace).`);
+  }
+  return JSON.parse(fs.readFileSync(abs, 'utf8'));
+}
 
 const isMain = (() => {
   if (!process.argv[1]) return false;
@@ -36,12 +61,46 @@ Usage:
   npx cortex ontology [--gaps] [--json]               Show ontology summary & uncovered semantic gaps (default)
   npx cortex ontology --validate [--json]             Validate .agents/domain/ontology.json & src/ symbol integrity
   npx cortex ontology --seed [--dry-run] [--force]    Infer & seed starter .agents/domain/ontology.json from shards/tapes/src
+  npx cortex ontology apply [--patch <file|json>] [--entity <json>] [--action <json>] [--transition <json>] [--invariant <json>] [--env-contract <json>] [--dry-run] [--strict-src] [--json]
 `);
     process.exit(0);
   }
 
   const rootDir = process.cwd();
   const asJson = args.includes('--json');
+
+  if (args[0] === 'apply') {
+    const patchVals = getOptValues(args, '--patch');
+    const patch = patchVals.length > 0 ? parseJsonArgOrFile(rootDir, patchVals[0], '--patch') : {};
+    const collectList = (flag) => getOptValues(args, flag).map((v) => parseJsonArgOrFile(rootDir, v, flag));
+    const entities = collectList('--entity');
+    const actions = collectList('--action');
+    const transitions = collectList('--transition');
+    const invariants = collectList('--invariant');
+    const envContracts = collectList('--env-contract');
+    if (entities.length) patch.entities = [...(patch.entities || []), ...entities];
+    if (actions.length) patch.actions = [...(patch.actions || []), ...actions];
+    if (transitions.length) patch.transitions = [...(patch.transitions || []), ...transitions];
+    if (invariants.length) patch.invariants = [...(patch.invariants || []), ...invariants];
+    if (envContracts.length) patch.environmentContract = Object.assign({}, patch.environmentContract || {}, ...envContracts);
+
+    const res = applyOntologyPatch(rootDir, patch, {
+      dryRun: args.includes('--dry-run'),
+      checkSrcSymbols: args.includes('--strict-src'),
+    });
+    if (asJson) {
+      console.log(JSON.stringify(res, null, 2));
+    } else if (!res.ok) {
+      console.error('❌ Ontology patch rejected:');
+      for (const e of res.errors || []) console.error(`  - ${e}`);
+    } else {
+      const s = res.summary;
+      console.log(
+        `${res.dryRun ? '🔎 [dry-run]' : '✅ Applied'} ${ONTOLOGY_REL_PATH}: ${s.entities} entities, ${s.links} links, ${s.actions} actions, ${s.invariants} invariants.`
+      );
+    }
+    process.exit(res.ok ? 0 : 1);
+  }
 
   if (args.includes('--seed')) {
     const dryRun = args.includes('--dry-run');

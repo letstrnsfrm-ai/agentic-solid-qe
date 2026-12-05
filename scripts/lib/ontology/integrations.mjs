@@ -9,20 +9,26 @@ import { ONTOLOGY_REL_PATH, loadOntology } from './core.mjs';
 import { validateOntology } from './validate.mjs';
 import { compileOntologyIndex, querySemanticImpact } from './compile.mjs';
 import { computeReusePlan } from '../spec-reuse-index.mjs';
+import {
+  appendLearningGateOptions,
+  auditDomainLearningGate,
+} from '../domain-learning/integrations.mjs';
+import { captureHealContradiction } from '../domain-learning/feedback-loop.mjs';
 
-/** Progressive Strictness ontology audit hook for `audit-solid.mjs`. */
+/** Progressive Strictness ontology & domain-learning audit hook for `audit-solid.mjs`. */
 export function auditOntologyGate(rootDir, { violations, warnings }) {
+  const learnNote = auditDomainLearningGate(rootDir, { violations, warnings });
   const loaded = loadOntology(rootDir);
-  if (!loaded.exists) return '';
+  if (!loaded.exists) return learnNote;
   if (loaded.parseError) {
     violations.push(`[Operational Ontology Gate] ${loaded.parseError}`);
-    return '';
+    return learnNote;
   }
   const res = validateOntology(loaded.ontology, { rootDir, checkSrcSymbols: true });
   for (const err of res.errors) violations.push(`[Operational Ontology Gate] ${err}`);
-  if (!res.valid) return '';
+  if (!res.valid) return learnNote;
   const compiled = compileOntologyIndex(rootDir, loaded.ontology);
-  if (!compiled) return '';
+  if (!compiled) return learnNote;
   const os = compiled.summary;
   for (const inv of compiled.coverage.invariants.uncovered) {
     if (inv.severity === 'p0') {
@@ -35,7 +41,7 @@ export function auditOntologyGate(rootDir, { violations, warnings }) {
       `[Ontology Coverage Gap] ${compiled.coverage.transitions.uncovered.length} uncovered state transition(s): ${sample}${compiled.coverage.transitions.uncovered.length > 4 ? ' ...' : ''}. Run 'npx cortex reuse' or 'npx cortex coverage --compact' to guide spec-first expansion.`
     );
   }
-  return `, ontology: ${os.entities} entities (${os.coveredTransitions}/${os.transitions} transitions, ${os.coveredInvariants}/${os.invariants} invariants)`;
+  return `, ontology: ${os.entities} entities (${os.coveredTransitions}/${os.transitions} transitions, ${os.coveredInvariants}/${os.invariants} invariants)${learnNote}`;
 }
 
 /** Coverage report section & compact formatter for `analyze-coverage.mjs`. */
@@ -59,8 +65,10 @@ export function formatCompactOntologyCoverageLine(report) {
   return `ONTOL  | entities=${os.coveredEntities}/${os.entities} transitions=${os.coveredTransitions}/${os.transitions} invariants=${os.coveredInvariants}/${os.invariants}${topGapTargets.length ? ` | gaps=[${topGapTargets.join(', ')}]` : ''}`;
 }
 
-/** Stage 2+ GATE_OPTIONS enrichment for `orchestrate.mjs` (Spec-First Reuse aware). */
+/** Stage 2+ GATE_OPTIONS enrichment for `orchestrate.mjs` (Spec-First Reuse + Domain Hypotheses aware). */
 export function appendOntologyGateOptions(coverage, stageOptions, whyParts, rootDir = null) {
+  const hasLearning = rootDir ? appendLearningGateOptions(rootDir, stageOptions, whyParts) : false;
+  const recPrefix = hasLearning ? '' : '(Recommended) ';
   const ontCov = coverage?.ontologyCoverage || null;
   const topGaps = Array.isArray(ontCov?.topGaps) ? ontCov.topGaps : [];
   if (topGaps.length > 0) {
@@ -90,7 +98,7 @@ export function appendOntologyGateOptions(coverage, stageOptions, whyParts, root
       const via = plan.bestTape ? `clone tape '${plan.bestTape.scenarioId}'` : `extend ${plan.bestSpec?.rel}`;
       stageOptions.push({
         id: 'ontology-gap-reuse',
-        label: `(Recommended) Cover [${priority}] ontology ${topGap.kind} '${safeTarget}' on ${safeEntity} via ${via} (zero explore)`,
+        label: `${recPrefix}Cover [${priority}] ontology ${topGap.kind} '${safeTarget}' on ${safeEntity} via ${via} (zero explore)`,
         command: cmd,
       });
     } else if (plan?.tier === 'RESUME_EXPLORE' && (plan.bestCheckpoint || plan.bestSpec)) {
@@ -99,13 +107,13 @@ export function appendOntologyGateOptions(coverage, stageOptions, whyParts, root
         : `npx cortex orchestrate --explore start --from-spec ${plan.bestSpec.rel} --scenario ${safeSlug}`;
       stageOptions.push({
         id: 'ontology-gap-explore',
-        label: `(Recommended) Cover [${priority}] ontology ${topGap.kind} '${safeTarget}' on ${safeEntity} (resume from existing spec/checkpoint)`,
+        label: `${recPrefix}Cover [${priority}] ontology ${topGap.kind} '${safeTarget}' on ${safeEntity} (resume from existing spec/checkpoint)`,
         command: resumeCmd,
       });
     } else {
       stageOptions.push({
         id: 'ontology-gap-explore',
-        label: `(Recommended) Cover [${priority}] ontology ${topGap.kind} '${safeTarget}' on ${safeEntity}`,
+        label: `${recPrefix}Cover [${priority}] ontology ${topGap.kind} '${safeTarget}' on ${safeEntity}`,
         command: `npx cortex orchestrate --explore start --scenario ${safeSlug}`,
       });
     }
@@ -119,7 +127,7 @@ export function appendOntologyGateOptions(coverage, stageOptions, whyParts, root
       command: 'npx cortex ontology --seed',
     });
   }
-  return false;
+  return hasLearning;
 }
 
 /** Entity/Action Context Pack helpers for `context-pack.mjs`. */
@@ -204,10 +212,25 @@ export function formatContextOntologyLines(slice) {
 }
 
 /** Ontology-aware drift healing helpers for `heal-drift.mjs`. */
-export function resolveHealOntologyContext(projectRoot, { componentMatch, specPath, tapeMatch }) {
+export function resolveHealOntologyContext(
+  projectRoot,
+  { componentMatch, specPath, tapeMatch, rootCause = null, errorText = '', recordContradiction = false }
+) {
   try {
     const compiledOnt = compileOntologyIndex(projectRoot);
-    if (!compiledOnt) return null;
+    if (!compiledOnt) {
+      if (!recordContradiction || !rootCause) return null;
+      const contradiction = captureHealContradiction(projectRoot, {
+        rootCause,
+        ontologyContext: null,
+        specPath,
+        errorText,
+        record: true,
+      });
+      return contradiction?.triggered
+        ? { domain: '', entities: [], actions: [], invariants: [], p0Invariants: [], contradiction }
+        : null;
+    }
     const semFiles = componentMatch?.relPath ? [componentMatch.relPath] : [];
     const sem = querySemanticImpact(projectRoot, { files: semFiles, compiledOntology: compiledOnt });
     const entSet = new Set(sem.entities);
@@ -227,14 +250,27 @@ export function resolveHealOntologyContext(projectRoot, { componentMatch, specPa
     const invariants = [...invSet]
       .map((id) => compiledOnt.semanticIndex.byInvariant[id])
       .filter(Boolean)
-      .map((inv) => ({ id: inv.id, severity: inv.severity, description: inv.description }));
-    if (entSet.size === 0 && actSet.size === 0 && invariants.length === 0) return null;
-    return {
+      .map((inv) => ({ id: inv.id, entity: inv.entity, severity: inv.severity, description: inv.description }));
+    if (entSet.size === 0 && actSet.size === 0 && invariants.length === 0 && !recordContradiction) return null;
+    const baseCtx = {
       domain: compiledOnt.domain,
       entities: [...entSet].sort(),
       actions: [...actSet].sort(),
       invariants,
       p0Invariants: invariants.filter((i) => i.severity === 'p0').map((i) => i.id),
+    };
+    const contradiction = rootCause
+      ? captureHealContradiction(projectRoot, {
+          rootCause,
+          ontologyContext: baseCtx,
+          specPath,
+          errorText,
+          record: recordContradiction,
+        })
+      : null;
+    return {
+      ...baseCtx,
+      ...(contradiction?.triggered ? { contradiction } : {}),
     };
   } catch {
     return null;
@@ -254,8 +290,13 @@ export function formatHealDefectOntologyLines(ctx) {
 
 export function formatHealCompactOntologyLine(ctx) {
   if (!ctx) return null;
-  const invSummary = ctx.invariants.slice(0, 4).map((i) => `${i.id}(${i.severity.toUpperCase()})`).join(', ');
-  return `ONTOL  | entities=[${ctx.entities.join(', ')}]${invSummary ? ` | invariants=[${invSummary}]` : ''}`;
+  const lines = [];
+  const invSummary = (ctx.invariants || []).slice(0, 4).map((i) => `${i.id}(${i.severity.toUpperCase()})`).join(', ');
+  if (ctx.entities?.length > 0 || invSummary) {
+    lines.push(`ONTOL  | entities=[${ctx.entities.join(', ')}]${invSummary ? ` | invariants=[${invSummary}]` : ''}`);
+  }
+  if (ctx.contradiction?.compactLine) lines.push(ctx.contradiction.compactLine);
+  return lines.length > 0 ? lines.join('\n') : null;
 }
 
 /** Sanitized Cloud telemetry KPI rollup for `report-cloud.mjs`. */

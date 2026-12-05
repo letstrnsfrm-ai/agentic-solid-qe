@@ -71,6 +71,7 @@ const subcommandDelegateMap = {
   runner: 'runner-daemon.mjs',
   auth: 'auth-vault.mjs',
   ontology: 'lib/ontology.mjs',
+  learn: 'lib/learn-cli.mjs',
   reuse: 'lib/reuse-cli.mjs',
   'ci-summary': 'lib/ci-summary.mjs',
 };
@@ -106,6 +107,7 @@ Usage:
   cortex migrate --discover
   cortex migrate <legacy-path> [--name <skill-id>] [--squad <squad>] [--apply]
   cortex wave [options]        2,000-test Squad Wave Factory, Wave-0 Seeders/Flows & HTML Parity Dashboard
+  cortex learn <cmd>           Human-in-the-loop domain learning, hypotheses interview, exploration safety & overrides
   cortex graph                 Compile 3-Tier Federated Brain (.agents/domain/domain-graph.json)
   cortex map [--serve|--out]   Generate or live-serve Executive Business Coverage & System Map (reports/system-map.html)
   cortex context [options]     Build single-call <=400-token Context Pack (--route/--squad/--tape/--spec/--file)
@@ -1289,6 +1291,8 @@ const coreEnginePaths = [
   '.agents/skills',
   '.agents/domain/session-tape.schema.json',
   '.agents/domain/ontology.schema.json',
+  '.agents/domain/hypotheses.schema.json',
+  '.agents/domain/safety-policy.schema.json',
   'AGENTS.md',
   '.github/copilot-instructions.md',
   '.github/prompts',
@@ -1352,6 +1356,8 @@ const ALLOWED_PRUNE_PREFIXES = [
   'scripts/',
   '.agents/domain/session-tape.schema.json',
   '.agents/domain/ontology.schema.json',
+  '.agents/domain/hypotheses.schema.json',
+  '.agents/domain/safety-policy.schema.json',
 ];
 const prunedFiles = [];
 for (const [oldRel, oldHash] of Object.entries(previousManifest.files)) {

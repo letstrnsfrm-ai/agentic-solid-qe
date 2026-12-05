@@ -18,6 +18,7 @@ import { isSafeRegexPattern } from './dotnet-enterprise-analyzer.mjs';
 import { buildAgentBrowserEnv, buildAgentBrowserNetworkFlags } from './lib/explore-proxy.mjs';
 import { captureCheckpointStorageState } from './lib/explore-checkpoint.mjs';
 import { getExploreStartReuseHint } from './lib/spec-reuse-index.mjs';
+import { assertExploreActionSafe, assertExploreStartSafe } from './lib/domain-learning/safety-policy.mjs';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const ROOT = process.cwd();
@@ -1165,6 +1166,7 @@ async function cmdStart(args) {
   const rawUrl = getFlagValue(args, '--url', process.env.BASE_URL || '');
   const authPath = getFlagValue(args, '--auth');
   const scope = getFlagValue(args, '--scope', '');
+  const safetyMode = getFlagValue(args, '--safety-mode', '');
   const headed = args.includes('--headed');
   const jsonOut = args.includes('--json');
 
@@ -1174,6 +1176,7 @@ async function cmdStart(args) {
   let resumesFrom = null;
   let checkpointPath = null;
   let specPid = null;
+  if (currentUrl && !fromSpec && !checkpointName && !fromSeed) assertExploreStartSafe(ROOT, { url: currentUrl, safetyMode });
   const resolvedAuth = authPath ? resolveConfinedPath(ROOT, authPath, '.auth/', '--auth') : null;
   if (resolvedAuth && fs.existsSync(resolvedAuth.absPath) && !fromSpec && !checkpointName) {
     runAgentBrowser(session, ['state', 'load', resolvedAuth.absPath], { allowFail: true });
@@ -1233,6 +1236,7 @@ async function cmdStart(args) {
     currentUrl = rawUrl
       ? assertSafeExploreUrl(rawUrl, '--url')
       : ckUrl || assertSafeExploreUrl(process.env.BASE_URL || 'http://localhost:3000', 'BASE_URL');
+    assertExploreStartSafe(ROOT, { url: currentUrl, safetyMode });
     variables = ck.variables || {};
     checkpointPath = `.exploratory/checkpoints/${safeCk}.json`;
     const openTarget = ckUrl || currentUrl;
@@ -1318,6 +1322,7 @@ async function cmdStart(args) {
       interpolateVariables(rawUrl || process.env.BASE_URL || 'http://localhost:3000', variables),
       '--url'
     );
+    assertExploreStartSafe(ROOT, { url: currentUrl, safetyMode });
     const openArgs = headed ? ['--headed', 'open', currentUrl] : ['open', currentUrl];
     runAgentBrowser(session, openArgs);
     resumesFrom = {
@@ -1371,6 +1376,7 @@ async function cmdStart(args) {
     specPid,
     checkpointPath,
     url: liveUrl,
+    ...(safetyMode ? { safetyMode } : {}),
     variables,
     lastSnapshot: snap,
     startedAt: new Date().toISOString(),
@@ -1488,7 +1494,7 @@ export function validateSafeCaptureRequest({ varName, from = 'url', expr = '' } 
   return { varName, from: 'eval', expr: cleanExpr };
 }
 
-async function executeActions(actionTuples, { stepTitle, scope = '', json = false, skipNetwork = false }) {
+async function executeActions(actionTuples, { stepTitle, scope = '', json = false, skipNetwork = false, confirmAction = false }) {
   const state = readJsonOrNull(LIVE_STATE_FILE);
   const draftTape = readJsonOrNull(LIVE_DRAFT_TAPE_FILE);
   if (!state || !draftTape) {
@@ -1561,6 +1567,7 @@ async function executeActions(actionTuples, { stepTitle, scope = '', json = fals
       state.variables
     );
     ensureRefHydrated(interpolatedTarget);
+    assertExploreActionSafe(ROOT, { state, action, target: interpolatedTarget, value: interpolatedVal, refMap, confirmAction });
 
     const cliArgs = [action];
     if (interpolatedTarget !== undefined) cliArgs.push(interpolatedTarget);
@@ -1986,25 +1993,27 @@ async function main() {
     const scope = getFlagValue(args, '--scope', '');
     const json = args.includes('--json');
     const skipNetwork = args.includes('--no-network');
+    const confirmAction = args.includes('--confirm-action');
     const clean = [];
     for (let i = 1; i < args.length; i++) {
       if (args[i] === '--step' || args[i] === '--scope') {
         i++;
         continue;
       }
-      if (args[i] === '--json' || args[i] === '--no-network') continue;
+      if (args[i] === '--json' || args[i] === '--no-network' || args[i] === '--confirm-action') continue;
       clean.push(args[i]);
     }
-    return executeActions([clean], { stepTitle, scope, json, skipNetwork });
+    return executeActions([clean], { stepTitle, scope, json, skipNetwork, confirmAction });
   }
   if (cmd === 'batch') {
     const stepTitle = getFlagValue(args, '--step');
     const scope = getFlagValue(args, '--scope', '');
     const json = args.includes('--json');
     const skipNetwork = args.includes('--no-network');
+    const confirmAction = args.includes('--confirm-action');
     const tuples = JSON.parse(args[1] || '[]');
     if (!Array.isArray(tuples)) throw new Error('batch expects a JSON array of action tuples.');
-    return executeActions(tuples, { stepTitle, scope, json, skipNetwork });
+    return executeActions(tuples, { stepTitle, scope, json, skipNetwork, confirmAction });
   }
   if (cmd === 'actor') return cmdActor(args.slice(1));
   if (cmd === 'capture') return cmdCapture(args.slice(1));

@@ -13,6 +13,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { ingestRuntimeAnomalies, recordDomainContradiction } from './domain-learning/feedback-loop.mjs';
+import { readSafeWorkspaceJson } from './domain-learning/secret-guard.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -33,12 +35,18 @@ export function parseTriageArgs(argv) {
   const opts = {
     help: false,
     scaffoldDefect: '',
+    dispute: '',
+    fromAnomalies: '',
+    entity: '',
+    route: '',
+    invariant: '',
     kind: 'functional',
     spec: '',
     expected: '',
     actual: '',
     evidence: '',
     outDir: 'defects',
+    json: false,
     passthrough: [],
   };
 
@@ -46,8 +54,21 @@ export function parseTriageArgs(argv) {
     const arg = argv[i];
     if (arg === '--help' || arg === '-h') {
       opts.help = true;
+    } else if (arg === '--json') {
+      opts.json = true;
+      opts.passthrough.push(arg);
     } else if (arg === '--scaffold-defect' && argv[i + 1]) {
       opts.scaffoldDefect = argv[++i];
+    } else if (arg === '--dispute' && argv[i + 1]) {
+      opts.dispute = argv[++i];
+    } else if (arg === '--from-anomalies' && argv[i + 1]) {
+      opts.fromAnomalies = argv[++i];
+    } else if (arg === '--entity' && argv[i + 1]) {
+      opts.entity = argv[++i];
+    } else if (arg === '--route' && argv[i + 1]) {
+      opts.route = argv[++i];
+    } else if (arg === '--invariant' && argv[i + 1]) {
+      opts.invariant = argv[++i];
     } else if (arg === '--kind' && argv[i + 1]) {
       opts.kind = argv[++i].toLowerCase();
     } else if (arg === '--spec' && argv[i + 1]) {
@@ -136,6 +157,12 @@ Live Failure Triage & Defect Discovery (App/NFR Bug -> defects/ vs. Data/Auth Dr
 
 Options:
   --scaffold-defect "<title>"   Create a structured defects/DEFECT-<date>-<slug>.md report
+  --dispute "<claim>"           Record a Day-2 domain contradiction into .agents/domain/hypotheses.json
+  --from-anomalies <path>       Ingest runtime-anomalies.json into domain hypotheses
+  --record-contradiction        Persist heal-drift semantic mismatch into hypotheses.json
+  --entity <Entity>             Target ontology entity for --dispute
+  --route </path>               Target route for --dispute
+  --invariant <inv-id>          Target invariant ID for --dispute
   --kind <category>             functional | ui-api-mismatch | validation | nfr | security | performance | a11y
   --spec <path>                 Affected spec path (e.g. tests/recruitment/recruitment.spec.ts)
   --expected "<text>"           Expected behavior / oracle
@@ -143,7 +170,7 @@ Options:
   --evidence "<note>"           Probe output, screenshot path, or runtime-anomalies.json note
   -h, --help                    Show this help message
 
-Without --scaffold-defect, runs dry-run failure triage via scripts/heal-drift.mjs.`);
+Without flags above, runs dry-run failure triage via scripts/heal-drift.mjs.`);
 }
 
 const isDirectRun =
@@ -153,6 +180,37 @@ if (isDirectRun) {
   const opts = parseTriageArgs(process.argv.slice(2));
   if (opts.help) {
     printHelp();
+    process.exit(0);
+  }
+
+  if (opts.dispute) {
+    const res = recordDomainContradiction(process.cwd(), {
+      source: 'triage',
+      category: opts.kind === 'functional' ? 'app-regression' : opts.kind,
+      specPath: opts.spec,
+      route: opts.route,
+      entity: opts.entity,
+      invariantId: opts.invariant,
+      expected: opts.expected || opts.dispute,
+      actual: opts.actual,
+      evidence: opts.evidence ? [opts.evidence] : [],
+    });
+    if (!res.ok) {
+      console.error((res.errors || ['Failed to record contradiction']).join('\n'));
+      process.exit(1);
+    }
+    console.log(opts.json ? JSON.stringify(res, null, 2) : res.compactText);
+    process.exit(0);
+  }
+
+  if (opts.fromAnomalies) {
+    const loaded = readSafeWorkspaceJson(process.cwd(), opts.fromAnomalies);
+    if (!loaded.exists || loaded.parseError) {
+      console.error(`❌ ${loaded.parseError || `Anomalies file not found: '${opts.fromAnomalies}'.`}`);
+      process.exit(1);
+    }
+    const res = ingestRuntimeAnomalies(process.cwd(), loaded.data, { record: true });
+    console.log(opts.json ? JSON.stringify(res, null, 2) : res.compactText);
     process.exit(0);
   }
 
