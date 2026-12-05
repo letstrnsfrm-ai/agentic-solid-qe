@@ -1,7 +1,18 @@
 {
   "schemaVersion": "1.0.0",
-  "latestVersion": "0.52.0",
+  "latestVersion": "0.53.0",
   "releases": [
+    {
+      "version": "0.53.0",
+      "date": "2026-12-05",
+      "highlights": [
+        "feat(learn): add human-in-the-loop domain learning, watch distillation, gray-box ingest & Day-2 contradiction loop (#113)",
+        "fix(nfr): add securityStaticSpa preset for Swag Labs security baseline CI (#112)"
+      ],
+      "nextActions": [
+        "Run `npx cortex upgrade` to sync v0.53.0."
+      ]
+    },
     {
       "version": "0.52.0",
       "date": "2026-12-03",
