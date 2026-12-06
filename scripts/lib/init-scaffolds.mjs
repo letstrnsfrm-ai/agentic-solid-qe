@@ -121,12 +121,18 @@ export const test = base.extend<AppFixtures>({
     try {
       await use(async (persona) => {
         const safeName = String(persona).replace(/[^a-zA-Z0-9_-]/g, '');
+        if (!safeName || safeName === 'anonymous') {
+          const ctx = await browser.newContext({ storageState: { cookies: [], origins: [] } });
+          opened.push(ctx);
+          return ctx;
+        }
         const statePath = path.join('.auth', \`\${safeName}.json\`);
-        const storageState =
-          safeName && safeName !== 'anonymous' && fs.existsSync(statePath)
-            ? statePath
-            : { cookies: [], origins: [] };
-        const ctx = await browser.newContext({ storageState });
+        if (!fs.existsSync(statePath)) {
+          throw new Error(
+            \`Missing storageState '\${statePath}' for persona '\${safeName}'. Run tests/auth.setup.ts (or /00-env-bootstrap) to mint it before calling asPersona('\${safeName}').\`
+          );
+        }
+        const ctx = await browser.newContext({ storageState: statePath });
         opened.push(ctx);
         return ctx;
       });

@@ -337,8 +337,33 @@ test('auditPitOfSuccess flags unused seeders and missing NFR activation at scale
       violations: [],
       warnings,
     });
-    assert.equal(warnings.some((w) => w.includes('[API/Seeder Advisory]') && w.includes('0 specs invoke')), true);
+    assert.equal(warnings.some((w) => w.includes('[API/Seeder Advisory]') && w.includes('0 specs or fixtures invoke')), true);
     assert.equal(warnings.some((w) => w.includes('[NFR Activation Advisory]')), true);
+
+    // Crediting auto-wired NFR and auto-seeding fixtures clears both advisories
+    const fxDir = path.join(tmpDir, 'src', 'fixtures');
+    fs.mkdirSync(fxDir, { recursive: true });
+    fs.writeFileSync(
+      path.join(fxDir, 'app.fixture.ts'),
+      `runtimeGuard: [async ({ page }, use) => { attachRuntimeGuard(page); await use(); }, { auto: true }],\nseeded: async ({ seeder }, use) => { await use(await seeder.seed()); }\n`,
+      'utf8'
+    );
+    const autoFxWarnings = [];
+    auditPitOfSuccess({
+      root: tmpDir,
+      fs,
+      path,
+      stripComments: (s) => s,
+      specFiles: specs,
+      apiFilesCount: 1,
+      seederFilesCount: 1,
+      totalShards: 1,
+      violations: [],
+      warnings: autoFxWarnings,
+    });
+    assert.equal(autoFxWarnings.some((w) => w.includes('[API/Seeder Advisory]')), false);
+    assert.equal(autoFxWarnings.some((w) => w.includes('[NFR Activation Advisory]')), false);
+    fs.rmSync(fxDir, { recursive: true, force: true });
 
     // Once specs actually use stateSeeder and a11yCollector, both advisories clear
     fs.writeFileSync(
@@ -390,6 +415,7 @@ test('scaffoldStarterTemplates wires teardownAll, strict runtimeGuard.assertClea
     assert.match(seeder, /deleteJson/);
     assert.match(fixture, /await seeder\.teardownAll\(\)/);
     assert.match(fixture, /asPersona:/);
+    assert.match(fixture, /Missing storageState/);
     assert.match(fixture, /await ctx\.close\(\)/);
     assert.match(fixture, /layoutCollector:\s*LayoutCollector/);
     assert.match(fixture, /if \(!testError\) guard\.assertClean\(\)/);

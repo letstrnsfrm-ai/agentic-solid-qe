@@ -416,20 +416,36 @@ export function auditPitOfSuccess({
     warnings.push(...auditSpecAssertionQuality(specRel, raw));
   }
 
+  let fixturesUseAutoNfr = false;
+  let fixturesUseAutoSeeder = false;
+  const fixturesDir = path.join(root, 'src', 'fixtures');
+  if (fs.existsSync(fixturesDir)) {
+    for (const entry of fs.readdirSync(fixturesDir)) {
+      if (!entry.endsWith('.ts')) continue;
+      const fxCode = stripComments(fs.readFileSync(path.join(fixturesDir, entry), 'utf8'));
+      if (/attachRuntimeGuard\s*\([\s\S]*?auto\s*:\s*true/.test(fxCode)) {
+        fixturesUseAutoNfr = true;
+      }
+      if (/\.seed\s*\(/.test(fxCode)) {
+        fixturesUseAutoSeeder = true;
+      }
+    }
+  }
+
   if (totalTests >= 20 || specFiles.length >= 4) {
     if (apiFilesCount === 0 && seederFilesCount === 0) {
       warnings.push(
         `[API/Seeder Advisory] Suite has ${totalTests} tests across ${specFiles.length} specs with 0 API clients or seeders in src/api/ or src/seeders/. Use API-backed state reading/seeding instead of hardcoding shared UI state to prevent environment churn.`
       );
-    } else if (specsUsingApiOrSeeder === 0) {
+    } else if (specsUsingApiOrSeeder === 0 && !fixturesUseAutoSeeder) {
       warnings.push(
-        `[API/Seeder Advisory] Suite has ${totalTests} tests across ${specFiles.length} specs, but 0 specs invoke an API client or StateSeeder. Use API-backed seeding + fixture teardown instead of UI-only setup.`
+        `[API/Seeder Advisory] Suite has ${totalTests} tests across ${specFiles.length} specs, but 0 specs or fixtures invoke an API client or StateSeeder. Use API-backed seeding + fixture teardown instead of UI-only setup.`
       );
     }
 
-    if (specsUsingNfr === 0) {
+    if (specsUsingNfr === 0 && !fixturesUseAutoNfr) {
       warnings.push(
-        `[NFR Activation Advisory] Suite has ${totalTests} tests across ${specFiles.length} specs with 0 specs invoking NFR collectors (a11yCollector, perfCollector, securityCollector, layoutCollector) or @nfr tags. Add at least one @nfr check on critical routes.`
+        `[NFR Activation Advisory] Suite has ${totalTests} tests across ${specFiles.length} specs with 0 specs or auto fixtures invoking NFR telemetry (runtimeGuard, a11yCollector, perfCollector, securityCollector, layoutCollector) or @nfr tags. Add at least one @nfr check on critical routes.`
       );
     }
 
