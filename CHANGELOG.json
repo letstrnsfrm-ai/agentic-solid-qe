@@ -1,7 +1,19 @@
 {
   "schemaVersion": "1.0.0",
-  "latestVersion": "0.53.0",
+  "latestVersion": "0.54.0",
   "releases": [
+    {
+      "version": "0.54.0",
+      "date": "2026-12-06",
+      "highlights": [
+        "feat(learn,audit,init): resolve v0.53.0 friction points (#3-#7) — sync init .audit-solid.json carry-through, learn safety-policy-to-spec bridge, learn CLI ergonomics, locator advisory noise control, and first-hour init scaffolds (#118)",
+        "feat(audit,scaffold): enterprise locator hygiene, CI policy hygiene, determinism & assertion quality advisories, API teardown, strict runtimeGuard, multi-persona RBAC fixture, and cross-browser storageState parity (#117)",
+        "docs(case-study): OrangeHRM v0.53.0 repeat — 101 tests, 92.1%, gates passing (#116)"
+      ],
+      "nextActions": [
+        "Run `npx cortex upgrade` to sync v0.54.0."
+      ]
+    },
     {
       "version": "0.53.0",
       "date": "2026-12-05",
