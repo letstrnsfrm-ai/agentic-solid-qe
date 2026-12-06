@@ -170,3 +170,7 @@ Framework commit `5ecca21` (v0.50.0), Playwright 1.64.1, Node v24.22.1,
 28 Nov 2026. Full-suite runs, per-module counts, flaky rates and audit
 results are in the hands-on report
 (`orangehrm-hands-on-report.md` in this folder).
+
+## Follow-up: v0.53.0 repeat (5 Dec 2026)
+
+The case study was repeated from scratch on v0.53.0 — 101 fresh tests, three runs at 97 / 94 / 91 (92.1% average), with `audit:solid` and `verify:fast` passing for the first time. See [orangehrm-hands-on-report-v2.md](orangehrm-hands-on-report-v2.md), [what-changed-v2-vs-v1.md](what-changed-v2-vs-v1.md) and [friction-points-v2.md](friction-points-v2.md). The fresh test suite is in [../orangehrm-v53-repeat](../orangehrm-v53-repeat/).
