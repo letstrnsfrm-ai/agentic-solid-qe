@@ -235,6 +235,148 @@ export function auditSpecFixtureDI(specRel, codeWithoutComments) {
 }
 
 /**
+ * Flags direct DOM queries (`page.locator(...)`, `page.getByRole(...)`, `page.getByText(...)`,
+ * `page.frameLocator(...)`, etc.) inside `tests/**\/*.spec.ts`. Specs should delegate element
+ * discovery to Page/Component objects (`src/pages/`, `src/components/`) injected via fixtures.
+ */
+export function auditSpecLocatorEncapsulation(specRel, rawContent) {
+  if (/\.setup\.ts$/.test(specRel)) return [];
+  const codeOnly = blankCommentsPreserveLines(String(rawContent || ''));
+  const findings = [];
+  const rawPageQueryRe =
+    /\bpage\.(locator|getBy(?:Role|Label|Placeholder|Text|TestId|AltText|Title)|frameLocator|\$\$?)\s*\(/g;
+
+  let match;
+  while ((match = rawPageQueryRe.exec(codeOnly)) !== null) {
+    const method = match[1];
+    const line = codeOnly.slice(0, match.index).split('\n').length;
+    findings.push(
+      `[SRP Locator Encapsulation] ${specRel}:${line} queries the DOM directly via \`page.${method}(...)\`. Encapsulate locators inside src/pages/ or src/components/ (preferring getByRole, getByLabel, getByPlaceholder, getByTestId) and inject them via src/fixtures/app.fixture.ts.`
+    );
+  }
+
+  return findings;
+}
+
+const MAX_LOCAL_SPEC_TIMEOUT_MS = 60_000;
+
+/**
+ * Flags local `retries` overrides and inflated `timeout` (> 60s) inside `tests/**\/*.spec.ts`.
+ * Retry and timeout policies belong centrally in `playwright.config.ts` so flaky tests and
+ * latency regressions are surfaced rather than hidden per-file.
+ */
+export function auditSpecCiPolicyHygiene(specRel, rawContent) {
+  if (/\.setup\.ts$/.test(specRel)) return [];
+  const codeOnly = blankCommentsPreserveLines(String(rawContent || ''));
+  const findings = [];
+
+  const configureRe = /\btest\.describe\.configure\s*\(/g;
+  let match;
+  while ((match = configureRe.exec(codeOnly)) !== null) {
+    const openParenIdx = match.index + match[0].length - 1;
+    const argsText = extractBalancedArgs(codeOnly, openParenIdx);
+    const line = codeOnly.slice(0, match.index).split('\n').length;
+
+    if (/\bretries\s*:\s*[1-9]\d*/.test(argsText)) {
+      findings.push(
+        `[CI Policy Hygiene] ${specRel}:${line} overrides \`retries\` inside \`test.describe.configure(...)\`. Keep retry policy centralized in playwright.config.ts and quarantine chronic flakes with a linked defect instead.`
+      );
+    }
+
+    const timeoutMatch = argsText.match(/\btimeout\s*:\s*([0-9_]+)/);
+    if (timeoutMatch) {
+      const ms = Number(timeoutMatch[1].replace(/_/g, ''));
+      if (Number.isFinite(ms) && ms > MAX_LOCAL_SPEC_TIMEOUT_MS) {
+        findings.push(
+          `[CI Policy Hygiene] ${specRel}:${line} sets local timeout (${ms}ms > ${MAX_LOCAL_SPEC_TIMEOUT_MS}ms) in \`test.describe.configure(...)\`. Keep timeout budgets centralized in playwright.config.ts so latency regressions are not masked.`
+        );
+      }
+    }
+  }
+
+  const setTimeoutRe = /\btest\.setTimeout\s*\(\s*([0-9_]+)\s*\)/g;
+  while ((match = setTimeoutRe.exec(codeOnly)) !== null) {
+    const ms = Number(match[1].replace(/_/g, ''));
+    if (Number.isFinite(ms) && ms > MAX_LOCAL_SPEC_TIMEOUT_MS) {
+      const line = codeOnly.slice(0, match.index).split('\n').length;
+      findings.push(
+        `[CI Policy Hygiene] ${specRel}:${line} sets local timeout (${ms}ms > ${MAX_LOCAL_SPEC_TIMEOUT_MS}ms) via \`test.setTimeout(...)\`. Keep timeout budgets centralized in playwright.config.ts.`
+      );
+    }
+  }
+
+  return findings;
+}
+
+/**
+ * Non-blocking determinism advisory for specs that accumulate conditional branching
+ * (`if (...)`) or multiple runtime `test.skip(cond, ...)` guards to survive shared state.
+ */
+export function auditSpecDeterminism(specRel, rawContent) {
+  if (/\.setup\.ts$/.test(specRel)) return [];
+  const codeOnly = blankCommentsPreserveLines(String(rawContent || ''));
+  const advisories = [];
+
+  const runtimeSkips = [
+    ...codeOnly.matchAll(/\btest\.skip\s*\(\s*(?!['"`\s)])/g),
+  ].length;
+  if (runtimeSkips >= 3) {
+    advisories.push(
+      `[Determinism Advisory] ${specRel} contains ${runtimeSkips} runtime \`test.skip(condition, ...)\` guards. Seed deterministic preconditions via API fixtures (StateSeeder) instead of skipping on shared-environment drift.`
+    );
+  }
+
+  const branchCount = (codeOnly.match(/^\s*if\s*\(/gm) || []).length;
+  if (branchCount >= 3) {
+    advisories.push(
+      `[Determinism Advisory] ${specRel} contains ${branchCount} conditional \`if (...)\` branches. Keep specs linear and deterministic by seeding known state via API fixtures.`
+    );
+  }
+
+  return advisories;
+}
+
+/**
+ * Non-blocking assertion quality advisory for weak or tautological assertions in specs:
+ *  - `toBeGreaterThanOrEqual(0)` (always true for lengths/counts)
+ *  - Permissive OR-regexes accepting both records and empty states (`|No Records Found`)
+ *  - Visibility-only specs (>= 4 assertions, all `.toBeVisible()` / `.toBeAttached()`)
+ */
+export function auditSpecAssertionQuality(specRel, rawContent) {
+  if (/\.setup\.ts$/.test(specRel)) return [];
+  const codeOnly = blankCommentsPreserveLines(String(rawContent || ''));
+  const advisories = [];
+
+  let match;
+  const gteZeroRe = /\.toBeGreaterThanOrEqual\s*\(\s*0\s*\)/g;
+  while ((match = gteZeroRe.exec(codeOnly)) !== null) {
+    const line = codeOnly.slice(0, match.index).split('\n').length;
+    advisories.push(
+      `[Assertion Quality Advisory] ${specRel}:${line} uses tautological \`toBeGreaterThanOrEqual(0)\`. Assert an exact expected count or a strict lower bound (> 0).`
+    );
+  }
+
+  const permissiveEmptyRe =
+    /\.(?:toHaveText|toContainText)\s*\(\s*\/[^/\n]*\|[^/\n]*No\s+(?:Records?\s+Found|Posts?\s+Available|Results?|Data)[^/\n]*\/[gimsuy]*\s*\)/gi;
+  while ((match = permissiveEmptyRe.exec(codeOnly)) !== null) {
+    const line = codeOnly.slice(0, match.index).split('\n').length;
+    advisories.push(
+      `[Assertion Quality Advisory] ${specRel}:${line} uses a permissive OR-regex accepting empty-state text. Seed deterministic data via API fixtures and assert the exact expected rows or state.`
+    );
+  }
+
+  const totalExpects = (codeOnly.match(/\bexpect(?:\.soft)?\s*\(/g) || []).length;
+  const visibilityOnlyExpects = (codeOnly.match(/\.toBe(?:Visible|Attached|Hidden)\s*\(/g) || []).length;
+  if (totalExpects >= 4 && visibilityOnlyExpects === totalExpects) {
+    advisories.push(
+      `[Assertion Quality Advisory] ${specRel} has ${totalExpects} assertion(s) that only check visibility. Add behavioral or data assertions (toHaveText, toHaveValue, toHaveURL, toHaveCount) to verify real business state.`
+    );
+  }
+
+  return advisories;
+}
+
+/**
  * Orchestrates pit-of-success spec & scaling checks from a single hook in `audit-solid.mjs`.
  */
 export function auditPitOfSuccess({
@@ -250,6 +392,8 @@ export function auditPitOfSuccess({
   warnings,
 }) {
   let totalTests = 0;
+  let specsUsingApiOrSeeder = 0;
+  let specsUsingNfr = 0;
 
   for (const file of specFiles) {
     const specRel = path.relative(root, file).replace(/\\/g, '/');
@@ -257,14 +401,35 @@ export function auditPitOfSuccess({
     const codeOnly = stripComments(raw);
     totalTests += (codeOnly.match(/\btest(?:\.(?:skip|fixme|only))?\s*\(\s*['"`]/g) || []).length;
 
+    if (/\b(?:apiClient|[a-zA-Z0-9_]*Seeder)\b/.test(codeOnly)) {
+      specsUsingApiOrSeeder += 1;
+    }
+    if (/\b(?:a11yCollector|perfCollector|securityCollector|layoutCollector)\b|@nfr\b/.test(codeOnly)) {
+      specsUsingNfr += 1;
+    }
+
     violations.push(...auditSpecFixtureDI(specRel, codeOnly));
+    violations.push(...auditSpecLocatorEncapsulation(specRel, raw));
+    violations.push(...auditSpecCiPolicyHygiene(specRel, raw));
     violations.push(...auditSkipTraceability(specRel, raw));
+    warnings.push(...auditSpecDeterminism(specRel, raw));
+    warnings.push(...auditSpecAssertionQuality(specRel, raw));
   }
 
   if (totalTests >= 20 || specFiles.length >= 4) {
     if (apiFilesCount === 0 && seederFilesCount === 0) {
       warnings.push(
         `[API/Seeder Advisory] Suite has ${totalTests} tests across ${specFiles.length} specs with 0 API clients or seeders in src/api/ or src/seeders/. Use API-backed state reading/seeding instead of hardcoding shared UI state to prevent environment churn.`
+      );
+    } else if (specsUsingApiOrSeeder === 0) {
+      warnings.push(
+        `[API/Seeder Advisory] Suite has ${totalTests} tests across ${specFiles.length} specs, but 0 specs invoke an API client or StateSeeder. Use API-backed seeding + fixture teardown instead of UI-only setup.`
+      );
+    }
+
+    if (specsUsingNfr === 0) {
+      warnings.push(
+        `[NFR Activation Advisory] Suite has ${totalTests} tests across ${specFiles.length} specs with 0 specs invoking NFR collectors (a11yCollector, perfCollector, securityCollector, layoutCollector) or @nfr tags. Add at least one @nfr check on critical routes.`
       );
     }
 

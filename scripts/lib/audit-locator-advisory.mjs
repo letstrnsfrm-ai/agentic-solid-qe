@@ -1,8 +1,9 @@
 /**
  * Non-blocking Locator Strength Advisory (`scripts/lib/audit-locator-advisory.mjs`).
- * Inspects Component files for brittle CSS class selectors, structural pseudo-selectors,
- * deep combinator chains, and XPath inside `.locator(...)` calls, pushing advisories
- * exclusively into `warnings` (NEVER `violations`).
+ * Inspects Component and Page files (`src/components/`, `src/pages/`) for brittle CSS class
+ * selectors, structural pseudo-selectors, deep combinator chains, XPath inside `.locator(...)`
+ * calls, and hardcoded positional `.nth(N)` indexing, pushing advisories exclusively into
+ * `warnings` (NEVER `violations`).
  * Pure Node.js ESM, zero runtime dependencies.
  */
 import fs from 'node:fs';
@@ -17,6 +18,8 @@ const COMBINATOR_RE = /[>+~]/;
 
 // Matches `.locator('...')`, `.locator("...")`, `.locator(`...`)` linearly without nested quantifiers.
 const LOCATOR_CALL_RE = /\.locator\(\s*(?:'([^'\r\n]*)'|"([^"\r\n]*)"|`([^`\r\n]*)`)\s*(?:,|\))/g;
+// Matches hardcoded positional `.nth(0)`, `.nth(1)`, etc. (ignores dynamic `.nth(i)` variables).
+const NTH_CALL_RE = /\.nth\s*\(\s*(\d+)\s*\)/g;
 
 function stripAttributeBrackets(selector) {
   let out = '';
@@ -91,7 +94,8 @@ function lineNumberAt(text, index) {
 }
 
 /**
- * Analyzes a single Component file for brittle `.locator(...)` selectors.
+ * Analyzes a single Component or Page file for brittle `.locator(...)` selectors
+ * and hardcoded positional `.nth(N)` indexing.
  * Returns `Array<{ line, selector, reason, message }>`.
  */
 export function analyzeComponentLocators(relPath, rawContent, stripCommentsFn) {
@@ -111,10 +115,23 @@ export function analyzeComponentLocators(relPath, rawContent, stripCommentsFn) {
       line,
       selector,
       reason,
-      message: `[Locator Strength Advisory] ${normPath}:${line} uses brittle ${reason} in .locator('${preview}'). Prefer semantic locators (getByRole, getByTestId, getByLabel) or stable #id / [data-test*] anchors.`,
+      message: `[Locator Strength Advisory] ${normPath}:${line} uses brittle ${reason} in .locator('${preview}'). Prefer semantic locators (getByRole, getByLabel, getByPlaceholder, getByTestId) or stable #id / [data-test*] anchors.`,
     });
   }
 
+  NTH_CALL_RE.lastIndex = 0;
+  while ((match = NTH_CALL_RE.exec(source)) !== null) {
+    const idx = match[1];
+    const line = lineNumberAt(source, match.index);
+    findings.push({
+      line,
+      selector: `.nth(${idx})`,
+      reason: 'positional .nth() indexing',
+      message: `[Locator Strength Advisory] ${normPath}:${line} uses positional .nth(${idx}) locator indexing. Prefer semantic scoping (.filter({ hasText }), getByRole, getByLabel, getByPlaceholder, getByTestId).`,
+    });
+  }
+
+  findings.sort((a, b) => a.line - b.line);
   return findings;
 }
 

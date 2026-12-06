@@ -40,7 +40,8 @@ export class LoginFormComponent implements IdentifiableComponent {
   }
 }
 ```
-Dynamic row helper: `itemCardByName(name: string): Locator { return this.root.getByTestId('inventory-item').filter({ hasText: name }); }`
+Dynamic row: `this.root.getByTestId('inventory-item').filter({ hasText: name })`.
+Locator order: `getByRole` → `getByLabel` → `getByPlaceholder` → `getByTestId` → `#id`/`[data-test*]`. Avoid CSS classes, XPath, `.nth(N)`, and raw `page.locator()`/`page.getBy*` in specs.
 
 ## 3. Page Orchestrator (`src/pages/*.page.ts` — Zero `expect()`)
 Compose atomic components; synchronize `waitForNetwork` / `waitForUrl` deterministically without sleeps:
