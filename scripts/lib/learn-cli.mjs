@@ -66,9 +66,9 @@ Usage:
   cortex learn ingest [--openapi <file>] [--docs <file|dir>] [--har <file>] [--trace <file>] [--scenario <id>] [--emit-tape] [--apply-ontology] [--apply-hypotheses] [--dry-run] [--json]
   cortex learn feedback [--from-anomalies <file>] [--dispute "<claim>" --entity <E> --route <R> --invariant <id> --expected "<e>" --actual "<a>"] [--dry-run] [--json]
   cortex learn hypotheses list [--status open|disputed|all] [--entity <E>] [--route <R>] [--json]
-  cortex learn hypotheses add --kind <k> --claim "<text>" --question "<text>" [--id <id>] [--priority p0|p1|p2] [--entity <E>] [--route <R>] [--source <src>] [--evidence "<e>"] [--patch '<json>'] [--dry-run] [--json]
+  cortex learn hypotheses add --kind <k> --claim "<text>" --question "<text>" [--id <id>] [--priority p0|p1|p2] [--entity <E>] [--route <R>] [--source <show-me|probe|openapi|docs|source-scan|triage|heal|human>] [--evidence "<e>"] [--patch '<json>'] [--dry-run] [--json]
   cortex learn hypotheses interview [--limit <n>] [--entity <E>] [--route <R>] [--json]
-  cortex learn hypotheses resolve <id> --decision confirm|reject|override|defect|dispute|defer [--note "<text>"] [--by "<who>"] [--topic <slug>] [--scope <scopes>] [--no-apply] [--dry-run] [--json]
+  cortex learn hypotheses resolve <id-or-prefix> --decision confirm|reject|override|defect|dispute|defer [--note "<text>"] [--by "<who>"] [--topic <slug>] [--scope <scopes>] [--no-apply] [--dry-run] [--json]
   cortex learn safety show [--json]
   cortex learn safety init [--mode observe-only|sandbox-mutate|full-e2e] [--prefix <p>] [--force] [--dry-run] [--json]
   cortex learn safety set [--mode <m>] [--route <r> --route-mode <m>] [--deny-route <r>] [--allow-route <r>] [--protect <id>] [--prefix <p>] [--dry-run] [--json]
@@ -170,7 +170,15 @@ export async function runLearnCli(argv = [], rootDir = process.cwd()) {
         emit(res, (res.errors || ['Failed to add hypothesis']).map((e) => `❌ ${e}`));
         return 1;
       }
-      emit(res, [`${dryRun ? '🔎 [dry-run]' : '✅ Saved'} hypothesis '${res.hypothesis.id}' (${res.hypothesis.status}/${res.hypothesis.priority})`]);
+      const addLines = [
+        `${dryRun ? '🔎 [dry-run]' : '✅ Saved'} hypothesis '${res.hypothesis.id}' (${res.hypothesis.status}/${res.hypothesis.priority})`,
+      ];
+      if (res.sourceCoerced) {
+        addLines.push(
+          `ℹ️  Mapped free-text --source '${res.sourceCoerced.from}' -> '${res.sourceCoerced.to}' (preserved in evidence).`
+        );
+      }
+      emit(res, addLines);
       return 0;
     }
     if (sub === 'interview') {
@@ -186,7 +194,7 @@ export async function runLearnCli(argv = [], rootDir = process.cwd()) {
     }
     if (sub === 'resolve') {
       const id = args[2] && !args[2].startsWith('--') ? args[2] : getFlag(args, '--id', '');
-      if (!id) throw new Error('Missing hypothesis ID: cortex learn hypotheses resolve <id> --decision <...>');
+      if (!id) throw new Error('Missing hypothesis ID: cortex learn hypotheses resolve <id-or-prefix> --decision <...>');
       const res = resolveHypothesis(rootDir, {
         id,
         decision: getFlag(args, '--decision', ''),
@@ -202,7 +210,7 @@ export async function runLearnCli(argv = [], rootDir = process.cwd()) {
         return 1;
       }
       const effectStr = res.appliedEffect ? ` -> ${res.appliedEffect.target} (${res.appliedEffect.path})` : '';
-      emit(res, [`${dryRun ? '🔎 [dry-run]' : '✅ Resolved'} '${id}' as ${res.hypothesis.resolution}${effectStr}`]);
+      emit(res, [`${dryRun ? '🔎 [dry-run]' : '✅ Resolved'} '${res.hypothesis.id}' as ${res.hypothesis.resolution}${effectStr}`]);
       return 0;
     }
     throw new Error(`Unknown hypotheses subcommand '${sub}'.`);

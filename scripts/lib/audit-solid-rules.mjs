@@ -3,6 +3,7 @@
  * Keeps `audit-solid.mjs` under the script-size ratchet while eliminating
  * false positives on stateless helpers, read-only specs, and non-data literals.
  */
+import { auditSpecSafetyBridge } from './audit-safety-bridge.mjs';
 
 /**
  * Returns true when a component file is a stateless/rootless helper that does
@@ -411,6 +412,9 @@ export function auditPitOfSuccess({
     violations.push(...auditSpecFixtureDI(specRel, codeOnly));
     violations.push(...auditSpecLocatorEncapsulation(specRel, raw));
     violations.push(...auditSpecCiPolicyHygiene(specRel, raw));
+    const safetyBridge = auditSpecSafetyBridge(root, specRel, raw, { stripComments });
+    violations.push(...safetyBridge.violations);
+    warnings.push(...safetyBridge.warnings);
     violations.push(...auditSkipTraceability(specRel, raw));
     warnings.push(...auditSpecDeterminism(specRel, raw));
     warnings.push(...auditSpecAssertionQuality(specRel, raw));

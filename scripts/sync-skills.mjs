@@ -732,75 +732,7 @@ export interface ErrorBannerContract extends IdentifiableComponent {
     });
   }
 
-  writeFileSafe(
-    path.join(TARGET_ROOT, 'src/data/user.builder.ts'),
-    `export interface UserPersona {
-  readonly role: 'standard' | 'admin' | 'unauthenticated' | string;
-  readonly username: string;
-  readonly password: string;
-  readonly expectedErrorBanner?: string;
-}
-
-function requireEnv(name: string): string {
-  const value = process.env[name];
-  if (!value) {
-    throw new Error(\`Missing required environment variable: \${name}. Set it in .env or CI secrets.\`);
-  }
-  return value;
-}
-
-/**
- * Typed Data Builder (DIP) centralizing persona credentials and expected validation messages.
- * Specs must reference UserBuilder methods rather than hardcoding magic strings.
- */
-export class UserBuilder {
-  static standardUser(): UserPersona {
-    return {
-      role: 'standard',
-      username: process.env.TEST_USERNAME ?? 'test.user@example.com',
-      password: requireEnv('TEST_PASSWORD'),
-    };
-  }
-}
-`,
-    { overwrite }
-  );
-
   scaffoldStarterTemplates({ targetRoot: TARGET_ROOT, resolvedUrl, overwrite, writeFileSafe });
-
-  writeFileSafe(
-    path.join(TARGET_ROOT, 'tests/auth.setup.ts'),
-    `import fs from 'node:fs';
-import path from 'node:path';
-import { test as setup } from '@playwright/test';
-
-const authFile = '.auth/standard.json';
-
-/**
- * Global Persona Auth Setup (wired automatically by playwright.config.ts).
- * Customize the login steps below or run /00-env-bootstrap to capture .auth/standard.json.
- */
-setup('authenticate standard persona', async ({ page }) => {
-  const username = process.env.TEST_USERNAME;
-  const password = process.env.TEST_PASSWORD;
-  if (!username || !password) {
-    setup.skip(true, 'Set TEST_USERNAME and TEST_PASSWORD in .env or CI secrets to mint .auth/standard.json');
-    return;
-  }
-
-  fs.mkdirSync(path.dirname(authFile), { recursive: true, mode: 0o700 });
-  await page.goto('/');
-  // TODO: Replace with your app login steps (or capture via /00-env-bootstrap), then save storageState:
-  await page.context().storageState({ path: authFile });
-  try {
-    fs.chmodSync(authFile, 0o600);
-  } catch {
-    /* ignore chmod no-op on non-POSIX filesystems */
-  }
-});
-`,
-    { overwrite }
-  );
 }
 
 function mergeConsumerPackageJson() {
@@ -1428,7 +1360,7 @@ if (command === 'init') {
     copyRecursive(path.join(SOURCE_ROOT, '.agents/domain/shards'), targetShardsDir, {
       overwrite: false,
     });
-    for (const relPath of ['src', 'tests', '.exploratory/tapes', 'defects']) {
+    for (const relPath of ['src', 'tests', '.exploratory/tapes', 'defects', '.audit-solid.json']) {
       copyRecursive(path.join(SOURCE_ROOT, relPath), path.join(TARGET_ROOT, relPath), {
         overwrite: false,
       });

@@ -232,7 +232,150 @@ TEST_PASSWORD=
 `;
 }
 
+export function buildUniqueHelperTemplate() {
+  return `import crypto from 'node:crypto';
+
+/**
+ * Generates a collision-free suffix for parallel and repeated test runs.
+ * Use inside Data Builders (e.g. EmployeeBuilder, UserBuilder) so records never collide.
+ */
+export function uniqueSuffix(prefix = ''): string {
+  const ts = Date.now().toString(36).slice(-5);
+  const rand = crypto.randomBytes(2).toString('hex');
+  return prefix ? \`\${prefix}-\${ts}\${rand}\` : \`\${ts}\${rand}\`;
+}
+`;
+}
+
+export function buildUserBuilderTemplate() {
+  return `import { uniqueSuffix } from '@shared/unique';
+
+export interface UserPersona {
+  readonly role: 'standard' | 'admin' | 'unauthenticated' | string;
+  readonly username: string;
+  readonly password: string;
+  readonly expectedErrorBanner?: string;
+}
+
+function requireEnv(name: string): string {
+  const value = process.env[name];
+  if (!value) {
+    throw new Error(\`Missing required environment variable: \${name}. Set it in .env or CI secrets.\`);
+  }
+  return value;
+}
+
+/**
+ * Typed Data Builder (DIP) centralizing persona credentials and synthetic user data.
+ * Specs must reference UserBuilder methods rather than hardcoding magic strings.
+ */
+export class UserBuilder {
+  static standardUser(): UserPersona {
+    return {
+      role: 'standard',
+      username: process.env.TEST_USERNAME ?? 'test.user@example.com',
+      password: requireEnv('TEST_PASSWORD'),
+    };
+  }
+
+  static adminUser(): UserPersona {
+    return {
+      role: 'admin',
+      username: process.env.ADMIN_USERNAME ?? process.env.TEST_USERNAME ?? 'admin@example.com',
+      password: process.env.ADMIN_PASSWORD ?? requireEnv('TEST_PASSWORD'),
+    };
+  }
+
+  static newUserPassword(): string {
+    return \`Qe!\${uniqueSuffix()}9A\`;
+  }
+}
+`;
+}
+
+export function buildAuthSetupTemplate() {
+  return `import fs from 'node:fs';
+import path from 'node:path';
+import { test as setup } from '@playwright/test';
+
+const loginPath = process.env.LOGIN_PATH ?? '/';
+
+async function mintPersonaState(
+  page: import('@playwright/test').Page,
+  authFile: string,
+  username: string,
+  password: string
+): Promise<void> {
+  fs.mkdirSync(path.dirname(authFile), { recursive: true, mode: 0o700 });
+  await page.goto(loginPath);
+
+  const userInput = page
+    .getByLabel(/username|email/i)
+    .or(page.getByPlaceholder(/username|email/i))
+    .or(page.locator('input[name="username"], input[type="email"]'))
+    .first();
+  const passInput = page
+    .getByLabel(/password/i)
+    .or(page.getByPlaceholder(/password/i))
+    .or(page.locator('input[name="password"], input[type="password"]'))
+    .first();
+  const submitBtn = page
+    .getByRole('button', { name: /log\\s*in|sign\\s*in|submit/i })
+    .or(page.locator('button[type="submit"], input[type="submit"]'))
+    .first();
+
+  if ((await userInput.count()) > 0 && (await passInput.count()) > 0) {
+    await userInput.fill(username);
+    await passInput.fill(password);
+    await submitBtn.click();
+    await page.waitForLoadState('domcontentloaded');
+  }
+
+  await page.context().storageState({ path: authFile });
+  try {
+    fs.chmodSync(authFile, 0o600);
+  } catch {
+    /* ignore chmod no-op on non-POSIX filesystems */
+  }
+}
+
+/**
+ * Global Persona Auth Setup (wired automatically by playwright.config.ts).
+ * Mints .auth/standard.json (and .auth/admin.json when ADMIN_USERNAME/ADMIN_PASSWORD are set).
+ */
+setup('authenticate standard persona', async ({ page }) => {
+  const username = process.env.TEST_USERNAME;
+  const password = process.env.TEST_PASSWORD;
+  if (!username || !password) {
+    setup.skip(true, 'Set TEST_USERNAME and TEST_PASSWORD in .env or CI secrets to mint .auth/standard.json');
+    return;
+  }
+  await mintPersonaState(page, '.auth/standard.json', username, password);
+});
+
+setup('authenticate admin persona (optional)', async ({ page }) => {
+  const username = process.env.ADMIN_USERNAME;
+  const password = process.env.ADMIN_PASSWORD;
+  if (!username || !password) {
+    setup.skip(true, 'Set ADMIN_USERNAME and ADMIN_PASSWORD to mint .auth/admin.json for RBAC tests');
+    return;
+  }
+  await mintPersonaState(page, '.auth/admin.json', username, password);
+});
+`;
+}
+
 export function scaffoldStarterTemplates({ targetRoot, resolvedUrl, overwrite, writeFileSafe }) {
+  writeFileSafe(
+    path.join(targetRoot, 'src/shared/unique.ts'),
+    buildUniqueHelperTemplate(),
+    { overwrite }
+  );
+  writeFileSafe(
+    path.join(targetRoot, 'src/data/user.builder.ts'),
+    buildUserBuilderTemplate(),
+    { overwrite }
+  );
   writeFileSafe(
     path.join(targetRoot, 'src/seeders/state.seeder.ts'),
     buildStateSeederTemplate(),
@@ -241,6 +384,11 @@ export function scaffoldStarterTemplates({ targetRoot, resolvedUrl, overwrite, w
   writeFileSafe(
     path.join(targetRoot, 'src/fixtures/app.fixture.ts'),
     buildAppFixtureTemplate(),
+    { overwrite }
+  );
+  writeFileSafe(
+    path.join(targetRoot, 'tests/auth.setup.ts'),
+    buildAuthSetupTemplate(),
     { overwrite }
   );
   writeFileSafe(

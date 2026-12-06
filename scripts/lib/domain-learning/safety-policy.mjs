@@ -33,6 +33,7 @@ const VALID_ROOT_KEYS = new Set([
   'requireSyntheticPrefix',
   'protectedRecords',
   'routeOverrides',
+  'specExemptions',
 ]);
 
 export const DEFAULT_AUTH_ROUTES = ['/login', '/signin', '/sign-in', '/auth', '/oauth', '/sso', '/logout'];

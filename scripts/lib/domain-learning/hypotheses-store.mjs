@@ -187,6 +187,15 @@ export function addHypothesis(rootDir = process.cwd(), input = {}, { dryRun = fa
       ? [String(input.evidence).trim()]
       : [];
 
+  const rawSource = String(input.source || 'probe').trim();
+  let normalizedSource = rawSource || 'probe';
+  let sourceCoerced = null;
+  if (!VALID_HYPOTHESIS_SOURCES.has(normalizedSource)) {
+    sourceCoerced = { from: normalizedSource, to: 'human' };
+    normalizedSource = 'human';
+    evList.push(`Source: ${sourceCoerced.from}`.slice(0, 300));
+  }
+
   const existingIdx = doc.hypotheses.findIndex((h) => h.id === id);
   let merged = false;
   let item;
@@ -214,11 +223,11 @@ export function addHypothesis(rootDir = process.cwd(), input = {}, { dryRun = fa
       priority: input.priority || 'p1',
       claim: String(input.claim || '').trim(),
       question: String(input.question || '').trim(),
-      source: input.source || 'probe',
+      source: normalizedSource,
       ...(input.entity ? { entity: String(input.entity).trim() } : {}),
       ...(input.action ? { action: String(input.action).trim() } : {}),
       ...(input.route ? { route: String(input.route).trim() } : {}),
-      ...(evList.length > 0 ? { evidence: evList } : {}),
+      ...(evList.length > 0 ? { evidence: [...new Set(evList)] } : {}),
       ...(input.proposedPatch ? { proposedPatch: input.proposedPatch } : {}),
       createdAt: today,
     };
@@ -231,7 +240,15 @@ export function addHypothesis(rootDir = process.cwd(), input = {}, { dryRun = fa
   if (!dryRun) {
     writeSafeWorkspaceFile(rootDir, HYPOTHESES_REL_PATH, `${JSON.stringify(doc, null, 2)}\n`, HYPOTHESES_REL_PATH);
   }
-  return { ok: true, written: !dryRun, dryRun, merged, hypothesis: item, path: HYPOTHESES_REL_PATH };
+  return {
+    ok: true,
+    written: !dryRun,
+    dryRun,
+    merged,
+    ...(sourceCoerced ? { sourceCoerced } : {}),
+    hypothesis: item,
+    path: HYPOTHESES_REL_PATH,
+  };
 }
 
 export function buildInterviewQueue(rootDir = process.cwd(), { limit = 5, entity = '', route = '', includeDeferred = false } = {}) {
@@ -304,7 +321,22 @@ export function resolveHypothesis(
   if (!loaded.exists || !loaded.doc) return { ok: false, errors: [`No ${HYPOTHESES_REL_PATH} found.`] };
 
   const doc = structuredClone(loaded.doc);
-  const idx = doc.hypotheses.findIndex((h) => h.id === id);
+  let idx = doc.hypotheses.findIndex((h) => h.id === id);
+  if (idx < 0 && id) {
+    const prefixMatches = doc.hypotheses
+      .map((h, i) => ({ id: h.id, i }))
+      .filter((entry) => entry.id.startsWith(id));
+    if (prefixMatches.length === 1) {
+      idx = prefixMatches[0].i;
+    } else if (prefixMatches.length > 1) {
+      return {
+        ok: false,
+        errors: [
+          `Ambiguous hypothesis prefix '${id}' matches ${prefixMatches.length} IDs: ${prefixMatches.map((m) => m.id).join(', ')}. Provide a longer prefix.`,
+        ],
+      };
+    }
+  }
   if (idx < 0) return { ok: false, errors: [`Hypothesis '${id}' not found in ${HYPOTHESES_REL_PATH}.`] };
 
   const today = new Date().toISOString().slice(0, 10);
