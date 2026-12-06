@@ -13,6 +13,7 @@ import { fileURLToPath } from 'node:url';
 import { analyzeCoverage } from '../analyze-coverage.mjs';
 import { readRuntimeCoverageState } from './coverage-matrix.mjs';
 import { renderTestDepthMarkdown } from './test-depth-planner.mjs';
+import { parsePlaywrightJsonResults } from './verify-flake-telemetry.mjs';
 import { normalizeNfrAnnotations, normalizeRuntimeAnomalies } from './nfr-map-panel.mjs';
 
 const PROTECTED_TOP_LEVEL = new Set(['.git', 'node_modules', 'scripts', 'src', 'package.json', 'tsconfig.json']);
@@ -155,6 +156,7 @@ export function buildCiSummary(rootDir = process.cwd(), { squad = null } = {}) {
     },
     nfrCoverage: report.nfrCoverage || null,
     testDepth: report.testDepth || null,
+    stability: parsePlaywrightJsonResults(path.join(resolvedRoot, 'playwright-report', 'results.json')),
     coverageMatrix: matrix,
     ontologyCoverage: report.ontologyCoverage || null,
     lastRun: runtimeState.lastRun || null,
@@ -262,6 +264,17 @@ export function renderCiSummaryMarkdown(summary) {
         lines.push(`- \`${escMdCell(ann.type, 40)}\` (\`${escMdCell(ann.specFile, 64)}\`): ${escMdCell(ann.description, 140)}`);
       }
       if (anns.length > 10) lines.push(`- _...and ${anns.length - 10} more NFR annotation(s)._`);
+    }
+  }
+  if (summary.stability) {
+    const st = summary.stability;
+    lines.push(
+      `- **Stability:** ${st.passed}/${st.totalTests} passed · ${st.flaky} retry-flaky · ${st.guardedSkips} \`@guard-reason\` skip(s) (${st.guardSkipRatioPct}%)`
+    );
+    if (st.guardSkipAlert) {
+      lines.push(
+        `> ⚠️ **High Runtime Guard-Skip Ratio (${st.guardSkipRatioPct}% > 25%):** Shared environment data is mostly empty; re-seed fixtures via \`StateSeeder\`.`
+      );
     }
   }
   lines.push('');

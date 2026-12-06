@@ -33,6 +33,11 @@ import {
   spawnAsync,
   summarizeRepeatRuns,
 } from './lib/verify-helpers.mjs';
+import {
+  formatStabilitySummaryLine,
+  parsePlaywrightJsonResults,
+  summarizePerTestRepeatStability,
+} from './lib/verify-flake-telemetry.mjs';
 
 export { sanitizeSpecList, resolveExplicitWorkers };
 
@@ -356,9 +361,29 @@ export async function runFastVerify({
   };
 
   let repeatSummary = null;
+  let stability = null;
+  const resultsJsonPath = path.join(rootDir, 'playwright-report', 'results.json');
+  const collectRunStability = () => parsePlaywrightJsonResults(resultsJsonPath);
+  const recordStabilityAlerts = (st) => {
+    if (!st) return;
+    if (st.guardSkipAlert) {
+      const msg = `HIGH RUNTIME GUARD-SKIP RATIO: ${st.guardedSkips}/${st.totalTests} (${st.guardSkipRatioPct}%) skipped via @guard-reason (>25% threshold). Re-seed environment data.`;
+      warnings.push(msg);
+      if (!quiet) console.warn(`⚠️  ${msg}`);
+    }
+    const flakyCount = st.retryMaskedFlakyCount ?? st.flaky ?? 0;
+    if (flakyCount > 0) {
+      const msg = `RETRY-MASKED FLAKY TESTS: ${flakyCount} test(s) failed first attempt and passed on retry. Run 'npx cortex heal --apply' or stabilize SPA waits.`;
+      warnings.push(msg);
+      if (!quiet) console.warn(`⚠️  ${msg}`);
+    }
+  };
+
   if (shouldRunAnyPlaywright) {
     if (repeatCount === 1) {
       const passRes = await runPlaywrightPass(true);
+      stability = collectRunStability();
+      recordStabilityAlerts(stability);
       if (!passRes.ok) {
         return {
           ok: false,
@@ -367,14 +392,18 @@ export async function runFastVerify({
           stages,
           impact,
           warnings,
+          ...(stability ? { stability } : {}),
           totalMs: Math.round(performance.now() - tStart),
         };
       }
     } else {
       const iterRuns = [];
+      const runReports = [];
       let firstFailedStage = null;
       for (let iter = 1; iter <= repeatCount; iter++) {
         const passRes = await runPlaywrightPass(iter === 1);
+        const rep = collectRunStability();
+        if (rep) runReports.push(rep);
         iterRuns.push({
           run: iter,
           ok: passRes.ok,
@@ -386,9 +415,12 @@ export async function runFastVerify({
         }
       }
       repeatSummary = summarizeRepeatRuns(iterRuns, repeatCount);
+      stability = summarizePerTestRepeatStability(runReports);
+      recordStabilityAlerts(stability);
       if (repeatSummary.failedRuns > 0) {
         if (!quiet) {
           console.error(`❌ verify stability check failed (${formatRepeatSummaryLine(repeatSummary)})`);
+          if (stability) console.error(`   ${formatStabilitySummaryLine(stability)}`);
         }
         return {
           ok: false,
@@ -398,6 +430,7 @@ export async function runFastVerify({
           impact,
           warnings,
           repeatSummary,
+          ...(stability ? { stability } : {}),
           totalMs: Math.round(performance.now() - tStart),
         };
       }
@@ -414,6 +447,7 @@ export async function runFastVerify({
     impact,
     warnings,
     ...(repeatSummary ? { repeatSummary } : {}),
+    ...(stability ? { stability } : {}),
     totalMs: Math.round(performance.now() - tStart),
   };
 }

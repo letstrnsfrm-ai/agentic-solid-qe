@@ -19,6 +19,7 @@ import { isCompactMode } from './lib/cli-output.mjs';
 import { getFileImpact } from './impact-graph.mjs';
 import { resolveHealOntologyContext, formatHealDefectOntologyLines, formatHealCompactOntologyLine } from './lib/ontology.mjs';
 import { classifyNfrOrDataDrift, isDefectLoggableCategory } from './lib/triage-classifiers.mjs';
+import { handleRaceOrDataDrift } from './lib/heal-race-and-data.mjs';
 import { runFastVerify } from './verify-fast.mjs';
 
 const MAX_FILE_BYTES = 1024 * 1024;
@@ -907,10 +908,7 @@ export function analyzeAndHealDrift(projectRoot, options = {}) {
     result.nextCommand = 'npx playwright test --project=setup';
     return result;
   }
-  if (rootCause.category === 'data-drift') {
-    result.status = 'data-reseed-required';
-    result.nextCommand = 'npx cortex verify --fast';
-    result.remediation = rootCause.remediation || 'Re-seed isolated test fixtures via API/StateSeeder instead of patching locators.';
+  if (handleRaceOrDataDrift({ projectRoot, rootCause, specPath, componentPath: options.component, apply: Boolean(options.apply), result })) {
     return result;
   }
   if (isDefectLoggableCategory(rootCause.category)) {

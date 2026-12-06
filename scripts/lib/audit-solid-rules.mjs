@@ -93,7 +93,7 @@ export function extractSpecMagicStringLiterals(specBodyOnly) {
 }
 
 const TRACEABILITY_MARKER_RE =
-  /(?:defects\/DEFECT-[A-Za-z0-9_.-]+|\bDEFECT-[A-Za-z0-9_.-]+|\b(?:ISSUE|BUG|JIRA)-[A-Za-z0-9_.-]+|#[0-9]{2,}|@skip-reason\s*:)/i;
+  /(?:defects\/DEFECT-[A-Za-z0-9_.-]+|\bDEFECT-[A-Za-z0-9_.-]+|\b(?:ISSUE|BUG|JIRA)-[A-Za-z0-9_.-]+|#[0-9]{2,}|@(?:skip|guard)-reason\s*:)/i;
 
 /**
  * Replaces JS/TS line and block comments with spaces while preserving line breaks
@@ -418,6 +418,7 @@ export function auditPitOfSuccess({
     violations.push(...auditSkipTraceability(specRel, raw));
     warnings.push(...auditSpecDeterminism(specRel, raw));
     warnings.push(...auditSpecAssertionQuality(specRel, raw));
+    warnings.push(...auditSpecLiveDataResilience(specRel, raw));
   }
 
   let fixturesUseAutoNfr = false;
@@ -464,5 +465,32 @@ export function auditPitOfSuccess({
       );
     }
   }
+}
+
+export function auditSpecLiveDataResilience(specRel, rawContent) {
+  if (/\.setup\.ts$/.test(specRel)) return [];
+  const raw = String(rawContent || '');
+  const codeOnly = blankCommentsPreserveLines(raw);
+  const warnings = [];
+  const hasDynamicData = /\b(?:StateSeeder|stateSeeder|sampleLiveValue|uniqueSuffix|\.seed\s*\(|\.create[A-Z])/.test(codeOnly);
+  if (!hasDynamicData) {
+    const staticFilterRe = /\.(?:filterBy[A-Za-z0-9_]*|searchBy[A-Za-z0-9_]*|selectFilter[A-Za-z0-9_]*)\s*\(\s*(['"`])([A-Za-z][A-Za-z0-9_-]*\s+[A-Za-z0-9 _-]{2,})\1/g;
+    for (const m of codeOnly.matchAll(staticFilterRe)) {
+      const line = codeOnly.slice(0, m.index).split('\n').length;
+      warnings.push(
+        `[Unseeded Filter Assumption Advisory] ${specRel}:${line} filters by static value '${m[2]}' without StateSeeder or sampleLiveValue(). Prefer StateSeeder or sampleLiveValue() to prevent shared-environment data-drift.`
+      );
+    }
+  }
+  const condSkipRe = /\btest\.skip\s*\(\s*([^'"`\s,][^,]*),\s*(['"`])([^'"`]+)\2/g;
+  for (const m of codeOnly.matchAll(condSkipRe)) {
+    if (!/@guard-reason\s*:/i.test(m[3])) {
+      const line = codeOnly.slice(0, m.index).split('\n').length;
+      warnings.push(
+        `[Runtime Guard Hygiene Advisory] ${specRel}:${line} uses conditional test.skip() without '@guard-reason:'. Tag runtime empty-state guards with '@guard-reason: ...' so verify/CI can track guard-skip ratios.`
+      );
+    }
+  }
+  return warnings;
 }
 

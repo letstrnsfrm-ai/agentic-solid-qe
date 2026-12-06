@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { assertSafeTargetHttpUrl } from './report-cloud.mjs';
 import { loadOntology, validateTapeOntologyBindings } from './lib/ontology.mjs';
 import { EXTRA_CHAOS_KEYS, indexDataBuilders, validateChaosAndLatencyContracts, validateTapeBuilderRefs } from './lib/tape-ref-validator.mjs';
+import { isSafeInputDataRef, validateGovernedLocatorContract, validateSpaStepExtensions } from './lib/tape-spa-validator.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -404,15 +405,14 @@ export function validateTapeObject(tape, file = 'session-tape.json', { expectedS
           `${stepLabel} Invalid componentCandidate '${step.componentCandidate}'. Must be a valid class identifier.`
         );
       }
-      if (step.inputDataRef !== undefined && !isSafeMemberRef(step.inputDataRef)) {
-        errors.push(
-          `${stepLabel} Invalid inputDataRef '${step.inputDataRef}'. Must be a safe Data Builder member reference.`
-        );
+      if (step.inputDataRef !== undefined && !isSafeInputDataRef(step.inputDataRef, isSafeMemberRef)) {
+        errors.push(`${stepLabel} Invalid inputDataRef '${step.inputDataRef}'. Must be a safe Data Builder or capturedVariable reference.`);
       }
       if (!step.locatorContract || !VALID_STRATEGIES.has(step.locatorContract.strategy)) {
         errors.push(`${stepLabel} Invalid or missing locatorContract.strategy.`);
       } else {
         checkUnknownKeys(step.locatorContract, VALID_LOCATOR_KEYS, `${stepLabel} locatorContract`, errors);
+        validateSpaStepExtensions(step, stepLabel, declaredVars, errors);
         if (typeof step.locatorContract.value !== 'string') {
           errors.push(`${stepLabel} locatorContract.value must be a string.`);
         }
@@ -590,14 +590,7 @@ export function validateTapeObject(tape, file = 'session-tape.json', { expectedS
     );
   }
 
-  const validExpectedLocatorStrategies = new Set([
-    'getByRole',
-    'getByLabel',
-    'getByPlaceholder',
-    'getByText',
-    'getByTestId',
-    'locator',
-  ]);
+  const validExpectedLocatorStrategies = new Set(['getByRole', 'getByLabel', 'getByPlaceholder', 'getByText', 'getByTestId', 'locator']);
 
   if (!Array.isArray(tape.expectedStates) || tape.expectedStates.length === 0) {
     errors.push(`[${file}] expectedStates must be a non-empty array.`);
@@ -621,23 +614,15 @@ export function validateTapeObject(tape, file = 'session-tape.json', { expectedS
         if (!state.locatorContract || typeof state.locatorContract !== 'object' || Array.isArray(state.locatorContract)) {
           errors.push(`[${file}] expectedStates.locatorContract must be a non-null object.`);
         } else {
-          checkUnknownKeys(
-            state.locatorContract,
-            VALID_LOCATOR_KEYS,
-            `[${file} expectedStates.locatorContract]`,
-            errors
-          );
+          checkUnknownKeys(state.locatorContract, VALID_LOCATOR_KEYS, `[${file} expectedStates.locatorContract]`, errors);
           if (!validExpectedLocatorStrategies.has(state.locatorContract.strategy)) {
-            errors.push(
-              `[${file}] Invalid expectedStates.locatorContract.strategy '${state.locatorContract.strategy}'.`
-            );
+            errors.push(`[${file}] Invalid expectedStates.locatorContract.strategy '${state.locatorContract.strategy}'.`);
           }
+          validateGovernedLocatorContract(state.locatorContract, `[${file} expectedStates.locatorContract]`, errors);
           if (typeof state.locatorContract.value !== 'string') {
             errors.push(`[${file}] expectedStates.locatorContract.value must be a string.`);
           } else if (/^@?e\d+$/.test(state.locatorContract.value)) {
-            errors.push(
-              `[${file}] Ephemeral CLI ref '${state.locatorContract.value}' leaked into expectedStates.locatorContract.value!`
-            );
+            errors.push(`[${file}] Ephemeral CLI ref '${state.locatorContract.value}' leaked into expectedStates.locatorContract.value!`);
           }
           if (
             state.locatorContract.nth !== undefined &&

@@ -1259,6 +1259,7 @@ const coreEnginePaths = [
   'src/shared/data/relative-date.helper.ts',
   'src/shared/ui/explore-handshake.ts',
   'src/shared/ui/overlay-handler.ts',
+  'src/shared/ui/spa-widgets.ts',
   'src/shared/ui/table-settle.ts',
   'src/shared/nfr',
 ];
