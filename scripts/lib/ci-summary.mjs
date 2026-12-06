@@ -12,6 +12,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { analyzeCoverage } from '../analyze-coverage.mjs';
 import { readRuntimeCoverageState } from './coverage-matrix.mjs';
+import { renderTestDepthMarkdown } from './test-depth-planner.mjs';
 import { normalizeNfrAnnotations, normalizeRuntimeAnomalies } from './nfr-map-panel.mjs';
 
 const PROTECTED_TOP_LEVEL = new Set(['.git', 'node_modules', 'scripts', 'src', 'package.json', 'tsconfig.json']);
@@ -153,6 +154,7 @@ export function buildCiSummary(rootDir = process.cwd(), { squad = null } = {}) {
       nfrAnnotations: nfrAnnotations.length,
     },
     nfrCoverage: report.nfrCoverage || null,
+    testDepth: report.testDepth || null,
     coverageMatrix: matrix,
     ontologyCoverage: report.ontologyCoverage || null,
     lastRun: runtimeState.lastRun || null,
@@ -199,6 +201,8 @@ export function renderCiSummaryMarkdown(summary) {
     );
   }
   lines.push('');
+
+  if (summary.testDepth) lines.push(...renderTestDepthMarkdown(summary.testDepth));
 
   if (rows.length > 0) {
     const maxRows = 20;

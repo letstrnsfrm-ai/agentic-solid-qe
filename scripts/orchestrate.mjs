@@ -32,6 +32,7 @@ import {
   formatCompactNfrHealth,
   formatMarkdownNfrHealth,
 } from './lib/nfr-orchestration.mjs';
+import { appendTestDepthGateOptions } from './lib/test-depth-planner.mjs';
 import { discoverLegacyTests, MIGRATION_MANIFEST_REL_PATH } from './legacy-test-migrator.mjs';
 import {
   selectNextWaveBatch,
@@ -567,6 +568,7 @@ export function buildOrchestrationBlueprint(rootDir = process.cwd(), options = {
       hasRecommended: hasOntologyGaps || stageNum === 2,
       hasTapes: tapeFiles.length > 0,
     });
+    const hasDepthGaps = appendTestDepthGateOptions(stageOptions, coverage);
     stageOptions.push({
       id: 'verify-suite',
       label: 'Run full verification gate (tsc + domain:graph + audit:solid + validate:tapes + smoke)',
@@ -576,7 +578,7 @@ export function buildOrchestrationBlueprint(rootDir = process.cwd(), options = {
     else if (stageNum === 3) whyParts.push('Ready for Stage 3 enterprise wizard/API/seeder expansion.');
     if (handoffs.length > 0) whyParts.push(`${handoffs.length} long tape(s) eligible for Point-to-Point handoff segmentation.`);
 
-    const hasExpansionOptions = stageNum < 4 || handoffs.length > 0 || hasOntologyGaps || hasNfrGaps;
+    const hasExpansionOptions = stageNum < 4 || handoffs.length > 0 || hasOntologyGaps || hasNfrGaps || hasDepthGaps;
     nextAction = {
       priority: 7,
       skill: 'agentic-solid-qe',
@@ -633,6 +635,7 @@ export function buildOrchestrationBlueprint(rootDir = process.cwd(), options = {
       openDefects: openDefects.length,
       handoffRecommendations: counts.handoffRecommendations || 0,
       ...buildNfrHealthSnapshot(coverage),
+      ...(coverage.testDepth ? { testDepth: { depthScore: coverage.testDepth.depthScore, shallowRatioPct: coverage.testDepth.shallowRatioPct, missingDimensions: coverage.testDepth.missingDimensions } } : {}),
       ciConfigured,
     },
     queuePreview: {

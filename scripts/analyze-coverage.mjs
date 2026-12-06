@@ -13,6 +13,7 @@ import { buildOntologyCoverageSection, formatCompactOntologyCoverageLine } from 
 import { computeCoverageReuseSummary } from './lib/spec-reuse-index.mjs';
 import { computeNfrCoverage, formatCompactNfrLine, isStage2ExpansionCharter } from './lib/nfr-orchestration.mjs';
 import { buildCoverageMatrix, readRuntimeCoverageState } from './lib/coverage-matrix.mjs';
+import { analyzeTestDepth, formatCompactTestDepthLine } from './lib/test-depth-planner.mjs';
 
 const MAX_SCAN_FILE_BYTES = 1024 * 1024; // 1 MB cap
 
@@ -519,6 +520,7 @@ if (fs.existsSync(migrationManifestPath) && !fs.lstatSync(migrationManifestPath)
 const scopedSpecFileSet = new Set(scopedSpecs.map((s) => s.file));
 const scopedRawSpecs = specsWithContent.filter((s) => scopedSpecFileSet.has(s.file));
 const nfrCoverage = computeNfrCoverage(scopedRawSpecs, scopedTapes);
+const testDepth = analyzeTestDepth(scopedRawSpecs);
 const runtimeState = readRuntimeCoverageState(ROOT);
 const coverageMatrix = buildCoverageMatrix({
   shards: scopedShards,
@@ -572,6 +574,7 @@ const report = isCompact
         handoffRecommendations: scopedHandoffRecommendations.length,
       },
       nfrCoverage,
+      testDepth,
       coverageMatrix,
       ...(ontologyCoverage ? { ontologyCoverage } : {}),
       topUncoveredShards: scopedUncovered.slice(0, 10),
@@ -592,6 +595,7 @@ const report = isCompact
       targetApp: { appName, baseUrl, needsTargetUrlConfig, savedAuthSessions, missingAuthSessions: scopedMissingAuthSessions },
       federatedBrain: { domainGraphPath: '.agents/domain/domain-graph.json', domainHubs: domainGraph.domainHubs, routeIndex: domainGraph.routeIndex, staleShards: scopedStale },
       nfrCoverage,
+      testDepth,
       coverageMatrix,
       ...(ontologyCoverage ? { ontologyCoverage } : {}),
       domainShards: scopedShards,
@@ -635,6 +639,8 @@ export function formatCompactCoverage(report) {
   const ontLine = formatCompactOntologyCoverageLine(report);
   if (ontLine) lines.push(ontLine);
   if (report.nfrCoverage) lines.push(formatCompactNfrLine(report));
+  const depthLine = formatCompactTestDepthLine(report);
+  if (depthLine) lines.push(depthLine);
   if (uncompiled.length) lines.push(`UNCOMP | ${uncompiled.join(', ')}`);
   if (uncovered.length) lines.push(`UNCOV  | ${uncovered.join(', ')}`);
   if (report.nextSingleScenarioToAutomate) {
