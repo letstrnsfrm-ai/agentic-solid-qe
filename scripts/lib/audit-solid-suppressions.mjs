@@ -53,13 +53,14 @@ function normRelPath(p) {
  */
 export function loadAuditConfig(rootDir) {
   const allowLiterals = new Set();
+  const allowedCssPrefixes = [];
   const suppressions = [];
   const violations = [];
   const warnings = [];
   const configPath = path.join(rootDir, AUDIT_CONFIG_FILENAME);
 
   if (!fs.existsSync(configPath)) {
-    return { allowLiterals, suppressions, violations, warnings };
+    return { allowLiterals, allowedCssPrefixes, suppressions, violations, warnings };
   }
 
   let parsed;
@@ -69,12 +70,12 @@ export function loadAuditConfig(rootDir) {
     violations.push(
       `[Audit Config Error] Failed to parse ${AUDIT_CONFIG_FILENAME}: ${err.message}`
     );
-    return { allowLiterals, suppressions, violations, warnings };
+    return { allowLiterals, allowedCssPrefixes, suppressions, violations, warnings };
   }
 
   if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
     violations.push(`[Audit Config Error] ${AUDIT_CONFIG_FILENAME} must contain a JSON object.`);
-    return { allowLiterals, suppressions, violations, warnings };
+    return { allowLiterals, allowedCssPrefixes, suppressions, violations, warnings };
   }
 
   if (parsed.allowLiterals !== undefined) {
@@ -86,6 +87,21 @@ export function loadAuditConfig(rootDir) {
       for (const lit of parsed.allowLiterals) {
         if (typeof lit === 'string' && lit.trim().length > 0) {
           allowLiterals.add(lit.trim());
+        }
+      }
+    }
+  }
+
+  if (parsed.allowedCssPrefixes !== undefined) {
+    if (!Array.isArray(parsed.allowedCssPrefixes)) {
+      violations.push(
+        `[Audit Config Error] ${AUDIT_CONFIG_FILENAME} 'allowedCssPrefixes' must be an array of CSS class prefix strings (e.g. [".oxd-"]).`
+      );
+    } else {
+      for (const raw of parsed.allowedCssPrefixes) {
+        if (typeof raw === 'string' && raw.trim().length > 0) {
+          const clean = raw.trim();
+          allowedCssPrefixes.push(clean.startsWith('.') ? clean : `.${clean}`);
         }
       }
     }
@@ -132,7 +148,7 @@ export function loadAuditConfig(rootDir) {
     }
   }
 
-  return { allowLiterals, suppressions, violations, warnings };
+  return { allowLiterals, allowedCssPrefixes, suppressions, violations, warnings };
 }
 
 /**
@@ -257,11 +273,22 @@ export function runAuditSuppressions(rootDir, auditConfig, auditedFiles, violati
   const allWarnings = [...warnings, ...auditConfig.warnings, ...inline.warnings];
   const allViolations = [...violations, ...auditConfig.violations, ...inline.violations];
   const allSuppressions = [...auditConfig.suppressions, ...inline.suppressions];
-  const { remaining, suppressed, unused } = applySuppressions(allViolations, allSuppressions);
-  for (const s of unused) {
-    allWarnings.push(
+
+  const violRes = applySuppressions(allViolations, allSuppressions);
+  const warnRes = applySuppressions(allWarnings, allSuppressions);
+
+  const unusedViolSet = new Set(violRes.unused);
+  const trulyUnused = warnRes.unused.filter((s) => unusedViolSet.has(s));
+
+  const finalWarnings = [...warnRes.remaining];
+  for (const s of trulyUnused) {
+    finalWarnings.push(
       `[Stale Suppression Warning] ${s.source} suppresses [${s.rule}] on '${s.file}', which did not match any finding. Remove stale suppressions.`
     );
   }
-  return { violations: remaining, warnings: allWarnings, suppressed };
+  return {
+    violations: violRes.remaining,
+    warnings: finalWarnings,
+    suppressed: [...violRes.suppressed, ...warnRes.suppressed],
+  };
 }

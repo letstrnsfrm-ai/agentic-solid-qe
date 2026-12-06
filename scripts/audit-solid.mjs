@@ -1091,9 +1091,10 @@ violations.push(...overridesAudit.violations, ...scriptsRatchetAudit.violations)
 warnings.push(...overridesAudit.warnings, ...scriptsRatchetAudit.warnings);
 const ontologySummaryNote = auditOntologyGate(ROOT, { violations, warnings });
 auditPitOfSuccess({ root: ROOT, fs, path, stripComments, specFiles, apiFilesCount: apiClientFiles.length, seederFilesCount: seederFiles.length, totalShards: globalShardFiles.length + squadShardFiles.length, violations, warnings });
-auditLocatorStrength(ROOT, [...componentFiles, ...pageFiles], warnings, { stripComments });
+auditLocatorStrength(ROOT, [...componentFiles, ...pageFiles], warnings, { stripComments, allowedCssPrefixes: auditConfig.allowedCssPrefixes });
 const supRes = runAuditSuppressions(ROOT, auditConfig, [...allSrcTsFiles, ...specFiles], violations, warnings);
 violations = supRes.violations;
+warnings.splice(0, warnings.length, ...supRes.warnings);
 if (supRes.suppressed.length > 0) console.log(`\nℹ️  Suppressed ${supRes.suppressed.length} reviewed finding(s) via inline/.audit-solid.json directives.`);
 if (supRes.warnings.length > 0) {
   console.warn('\n⚠️  SOLID & Scale Hygiene Warnings:\n');

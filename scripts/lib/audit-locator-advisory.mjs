@@ -39,7 +39,14 @@ function stripAttributeBrackets(selector) {
   return out;
 }
 
-function classifyBrittleSelector(rawSelector) {
+function isAllowlistedCssSelector(withoutAttrs, allowedCssPrefixes) {
+  if (!Array.isArray(allowedCssPrefixes) || allowedCssPrefixes.length === 0) return false;
+  const classMatches = withoutAttrs.match(/\.[a-zA-Z_-][a-zA-Z0-9_-]*/g);
+  if (!classMatches || classMatches.length === 0) return false;
+  return classMatches.every((cls) => allowedCssPrefixes.some((prefix) => cls.startsWith(prefix)));
+}
+
+function classifyBrittleSelector(rawSelector, allowedCssPrefixes = []) {
   const sel = String(rawSelector || '').trim();
   if (!sel) return null;
   // Skip pure dynamic template interpolation with no static CSS syntax
@@ -70,6 +77,9 @@ function classifyBrittleSelector(rawSelector) {
   }
 
   if (CSS_CLASS_RE.test(withoutAttrs)) {
+    if (isAllowlistedCssSelector(withoutAttrs, allowedCssPrefixes) && !COMBINATOR_RE.test(withoutAttrs)) {
+      return null;
+    }
     return 'CSS class selector';
   }
 
@@ -98,7 +108,7 @@ function lineNumberAt(text, index) {
  * and hardcoded positional `.nth(N)` indexing.
  * Returns `Array<{ line, selector, reason, message }>`.
  */
-export function analyzeComponentLocators(relPath, rawContent, stripCommentsFn) {
+export function analyzeComponentLocators(relPath, rawContent, stripCommentsFn, { allowedCssPrefixes = [] } = {}) {
   const source = typeof stripCommentsFn === 'function' ? stripCommentsFn(String(rawContent || '')) : String(rawContent || '');
   const normPath = String(relPath || '').replace(/\\/g, '/');
   const findings = [];
@@ -107,7 +117,7 @@ export function analyzeComponentLocators(relPath, rawContent, stripCommentsFn) {
   let match;
   while ((match = LOCATOR_CALL_RE.exec(source)) !== null) {
     const selector = match[1] ?? match[2] ?? match[3] ?? '';
-    const reason = classifyBrittleSelector(selector);
+    const reason = classifyBrittleSelector(selector, allowedCssPrefixes);
     if (!reason) continue;
     const line = lineNumberAt(source, match.index);
     const preview = selector.length > 80 ? `${selector.slice(0, 77)}...` : selector;
@@ -136,17 +146,17 @@ export function analyzeComponentLocators(relPath, rawContent, stripCommentsFn) {
 }
 
 /**
- * Audits all discovered component files and pushes non-blocking advisories
+ * Audits all discovered component and page files and pushes non-blocking advisories
  * exclusively into `warnings` (never mutates `violations` or exit code).
  */
-export function auditLocatorStrength(rootDir, componentFiles, warnings, { stripComments } = {}) {
+export function auditLocatorStrength(rootDir, componentFiles, warnings, { stripComments, allowedCssPrefixes = [] } = {}) {
   if (!Array.isArray(componentFiles) || !Array.isArray(warnings)) return [];
   const allFindings = [];
   for (const filePath of componentFiles) {
     try {
       const raw = fs.readFileSync(filePath, 'utf8');
       const rel = path.relative(rootDir, filePath).replace(/\\/g, '/');
-      const findings = analyzeComponentLocators(rel, raw, stripComments);
+      const findings = analyzeComponentLocators(rel, raw, stripComments, { allowedCssPrefixes });
       for (const f of findings) {
         warnings.push(f.message);
         allFindings.push(f);
