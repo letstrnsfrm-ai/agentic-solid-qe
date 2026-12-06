@@ -13,37 +13,66 @@ export function buildStateSeederTemplate() {
   return `import type { StateSeederContract } from '@contracts/state-seeder.contract';
 import type { AppApiClient } from '@shared/api/app-api.client';
 
+export interface SeededStateInput {
+  readonly endpoint?: string;
+  readonly payload?: Record<string, unknown>;
+  readonly teardownEndpoint?: string;
+}
+
 export interface SeededStateHandle {
   readonly id: string;
   readonly source: 'api' | 'fallback';
+  readonly teardownEndpoint?: string;
   readonly metadata?: Record<string, unknown>;
 }
 
 /**
  * Composable Domain State Seeder (LSP — zero expect() calls).
  * Extend or compose specialized seeders (e.g., EmployeeSeeder, OrderSeeder) so specs
- * read live state or create isolated records via API instead of hardcoding volatile UI data.
+ * seed isolated records via API and automatically tear them down in fixture teardown.
  */
-export class StateSeeder implements StateSeederContract<{ endpoint?: string }, SeededStateHandle> {
+export class StateSeeder implements StateSeederContract<SeededStateInput, SeededStateHandle> {
+  private readonly seededHandles: SeededStateHandle[] = [];
+
   constructor(private readonly api: AppApiClient) {}
 
-  async seed(input?: { endpoint?: string }): Promise<SeededStateHandle> {
+  async seed(input?: SeededStateInput): Promise<SeededStateHandle> {
     if (input?.endpoint) {
-      const res = await this.api.getJson<Record<string, unknown>>(input.endpoint);
-      return {
-        id: String((res.body as { id?: unknown } | null)?.id ?? 'live-state'),
+      const res = input.payload
+        ? await this.api.postJson<Record<string, unknown>>(input.endpoint, input.payload)
+        : await this.api.getJson<Record<string, unknown>>(input.endpoint);
+      const id = String((res.body as { id?: unknown } | null)?.id ?? 'live-state');
+      const handle: SeededStateHandle = {
+        id,
         source: res.ok ? 'api' : 'fallback',
+        teardownEndpoint: input.teardownEndpoint?.replace(':id', encodeURIComponent(id)),
         metadata: res.body ?? undefined,
       };
+      if (handle.teardownEndpoint) this.seededHandles.push(handle);
+      return handle;
     }
     return { id: \`seed-\${Date.now()}\`, source: 'fallback' };
+  }
+
+  async teardown(handle: SeededStateHandle): Promise<void> {
+    if (!handle.teardownEndpoint) return;
+    await this.api.deleteJson(handle.teardownEndpoint);
+  }
+
+  async teardownAll(): Promise<void> {
+    while (this.seededHandles.length > 0) {
+      const handle = this.seededHandles.pop();
+      if (handle) await this.teardown(handle);
+    }
   }
 }
 `;
 }
 
 export function buildAppFixtureTemplate() {
-  return `import { test as base, expect, type BrowserContext, type Page } from '@playwright/test';
+  return `import fs from 'node:fs';
+import path from 'node:path';
+import { test as base, expect, type BrowserContext, type Page } from '@playwright/test';
 import { AppApiClient } from '@shared/api/app-api.client';
 import { StateSeeder } from '@seeders/state.seeder';
 import { NfrBudgetBuilder } from '@data/nfr-budget.builder';
@@ -51,6 +80,7 @@ import { registerOverlayHandlers } from '@shared/ui/overlay-handler';
 import { holdForExplore } from '@shared/ui/explore-handshake';
 import {
   AccessibilityCollector,
+  LayoutCollector,
   PerformanceCollector,
   SecurityHygieneCollector,
   attachRuntimeGuard,
@@ -63,9 +93,11 @@ import {
 export interface AppFixtures {
   apiClient: AppApiClient;
   stateSeeder: StateSeeder;
+  asPersona: (persona: 'admin' | 'standard' | 'anonymous' | (string & {})) => Promise<BrowserContext>;
   a11yCollector: AccessibilityCollector;
   perfCollector: PerformanceCollector;
   securityCollector: SecurityHygieneCollector;
+  layoutCollector: LayoutCollector;
   runtimeGuard: void;
   explorePause: void;
 }
@@ -77,7 +109,38 @@ export const test = base.extend<AppFixtures>({
     await use(new AppApiClient(request));
   },
   stateSeeder: async ({ apiClient }, use) => {
-    await use(new StateSeeder(apiClient));
+    const seeder = new StateSeeder(apiClient);
+    try {
+      await use(seeder);
+    } finally {
+      await seeder.teardownAll();
+    }
+  },
+  asPersona: async ({ browser }, use) => {
+    const opened: BrowserContext[] = [];
+    try {
+      await use(async (persona) => {
+        const safeName = String(persona).replace(/[^a-zA-Z0-9_-]/g, '');
+        if (!safeName || safeName === 'anonymous') {
+          const ctx = await browser.newContext({ storageState: { cookies: [], origins: [] } });
+          opened.push(ctx);
+          return ctx;
+        }
+        const statePath = path.join('.auth', \`\${safeName}.json\`);
+        if (!fs.existsSync(statePath)) {
+          throw new Error(
+            \`Missing storageState '\${statePath}' for persona '\${safeName}'. Run tests/auth.setup.ts (or /00-env-bootstrap) to mint it before calling asPersona('\${safeName}').\`
+          );
+        }
+        const ctx = await browser.newContext({ storageState: statePath });
+        opened.push(ctx);
+        return ctx;
+      });
+    } finally {
+      for (const ctx of opened) {
+        await ctx.close().catch(() => undefined);
+      }
+    }
   },
   a11yCollector: async ({}, use) => {
     await use(new AccessibilityCollector());
@@ -88,14 +151,22 @@ export const test = base.extend<AppFixtures>({
   securityCollector: async ({}, use) => {
     await use(new SecurityHygieneCollector());
   },
+  layoutCollector: async ({}, use) => {
+    await use(new LayoutCollector());
+  },
   runtimeGuard: [
     async ({ page }, use, testInfo) => {
       const guard = attachRuntimeGuard(page, NfrBudgetBuilder.runtimeGuard());
+      let testError: unknown;
       try {
         await use();
+      } catch (err) {
+        testError = err;
+        throw err;
       } finally {
         guard.detach();
         await guard.attachReport(testInfo);
+        if (!testError) guard.assertClean();
       }
     },
     { auto: true },
@@ -150,6 +221,11 @@ export function buildEnvExampleTemplate(resolvedUrl) {
 BASE_URL=${resolvedUrl}
 TEST_USERNAME=test.user@example.com
 TEST_PASSWORD=
+# Optional multi-persona RBAC credentials (minted into .auth/admin.json & .auth/standard.json):
+# ADMIN_USERNAME=admin@example.com
+# ADMIN_PASSWORD=
+# Set to 1 in CI to fail tests on uncaught page errors, console errors, or HTTP 5xx responses:
+# ASQE_STRICT_RUNTIME_GUARD=1
 # Optional sandbox / corporate proxy settings:
 # PLAYWRIGHT_PROXY=http://127.0.0.1:18080
 # IGNORE_HTTPS_ERRORS=1

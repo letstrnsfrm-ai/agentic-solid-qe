@@ -52,6 +52,8 @@ function resolveSafeProxyUrl(rawProxy: string | undefined): { server: string } |
 
 const optionalProxy = resolveSafeProxyUrl(process.env.PLAYWRIGHT_PROXY);
 
+const authStorageState = hasAuthSetup ? { storageState: '.auth/standard.json' } : {};
+
 export default defineConfig({
   testDir: './tests',
   fullyParallel: true,
@@ -84,6 +86,7 @@ export default defineConfig({
       name: 'chromium',
       use: {
         ...devices['Desktop Chrome'],
+        ...authStorageState,
         ...(exploreCdpPort
           ? {
               launchOptions: {
@@ -99,12 +102,12 @@ export default defineConfig({
     },
     {
       name: 'firefox',
-      use: { ...devices['Desktop Firefox'] },
+      use: { ...devices['Desktop Firefox'], ...authStorageState },
       ...(hasAuthSetup ? { dependencies: ['setup'] } : {}),
     },
     {
       name: 'webkit',
-      use: { ...devices['Desktop Safari'] },
+      use: { ...devices['Desktop Safari'], ...authStorageState },
       ...(hasAuthSetup ? { dependencies: ['setup'] } : {}),
     },
   ],

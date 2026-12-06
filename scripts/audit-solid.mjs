@@ -1091,7 +1091,7 @@ violations.push(...overridesAudit.violations, ...scriptsRatchetAudit.violations)
 warnings.push(...overridesAudit.warnings, ...scriptsRatchetAudit.warnings);
 const ontologySummaryNote = auditOntologyGate(ROOT, { violations, warnings });
 auditPitOfSuccess({ root: ROOT, fs, path, stripComments, specFiles, apiFilesCount: apiClientFiles.length, seederFilesCount: seederFiles.length, totalShards: globalShardFiles.length + squadShardFiles.length, violations, warnings });
-auditLocatorStrength(ROOT, componentFiles, warnings, { stripComments });
+auditLocatorStrength(ROOT, [...componentFiles, ...pageFiles], warnings, { stripComments });
 const supRes = runAuditSuppressions(ROOT, auditConfig, [...allSrcTsFiles, ...specFiles], violations, warnings);
 violations = supRes.violations;
 if (supRes.suppressed.length > 0) console.log(`\nℹ️  Suppressed ${supRes.suppressed.length} reviewed finding(s) via inline/.audit-solid.json directives.`);

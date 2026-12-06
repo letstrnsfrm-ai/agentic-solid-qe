@@ -31,6 +31,12 @@ export class AppApiClient implements ApiClientContract {
     return { status: response.status(), ok: response.ok(), headers: response.headers(), body };
   }
 
+  async deleteJson<TBody = unknown>(endpoint: string): Promise<ApiResponseEnvelope<TBody>> {
+    const response = await this.request.delete(this.resolveUrl(endpoint));
+    const body = (await response.json().catch(() => null)) as TBody;
+    return { status: response.status(), ok: response.ok(), headers: response.headers(), body };
+  }
+
   private resolveUrl(endpoint: string): string {
     if (/^https?:\/\//i.test(endpoint)) return endpoint;
     const normalized = endpoint.startsWith('/') ? endpoint : `/${endpoint}`;
