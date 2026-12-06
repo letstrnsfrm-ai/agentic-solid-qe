@@ -103,13 +103,24 @@ function lineNumberAt(text, index) {
   return line;
 }
 
+const FALLBACK_COMMENT_RE = /@locator-fallback\s*:\s*\S.{8,}/i;
+
+function hasGovernedFallbackComment(rawLines, lineNumber) {
+  const idx = lineNumber - 1;
+  const current = rawLines[idx] || '';
+  const prev = idx > 0 ? rawLines[idx - 1] || '' : '';
+  return FALLBACK_COMMENT_RE.test(current) || FALLBACK_COMMENT_RE.test(prev);
+}
+
 /**
  * Analyzes a single Component or Page file for brittle `.locator(...)` selectors
  * and hardcoded positional `.nth(N)` indexing.
  * Returns `Array<{ line, selector, reason, message }>`.
  */
 export function analyzeComponentLocators(relPath, rawContent, stripCommentsFn, { allowedCssPrefixes = [] } = {}) {
-  const source = typeof stripCommentsFn === 'function' ? stripCommentsFn(String(rawContent || '')) : String(rawContent || '');
+  const raw = String(rawContent || '');
+  const rawLines = raw.split(/\r?\n/);
+  const source = typeof stripCommentsFn === 'function' ? stripCommentsFn(raw) : raw;
   const normPath = String(relPath || '').replace(/\\/g, '/');
   const findings = [];
 
@@ -120,6 +131,9 @@ export function analyzeComponentLocators(relPath, rawContent, stripCommentsFn, {
     const reason = classifyBrittleSelector(selector, allowedCssPrefixes);
     if (!reason) continue;
     const line = lineNumberAt(source, match.index);
+    if (reason !== 'XPath selector' && reason !== 'structural pseudo-selector' && hasGovernedFallbackComment(rawLines, line)) {
+      continue;
+    }
     const preview = selector.length > 80 ? `${selector.slice(0, 77)}...` : selector;
     findings.push({
       line,

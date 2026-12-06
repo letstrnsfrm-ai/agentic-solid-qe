@@ -3,8 +3,38 @@
  * Preserves legacy baselined script line budgets and backward compatibility on repos without
  * `.agents/domain/hypotheses.json` or `.agents/domain/safety-policy.json`.
  */
+import fs from 'node:fs';
+import path from 'node:path';
 import { buildInterviewQueue, loadHypotheses, validateHypothesesDoc } from './hypotheses-store.mjs';
 import { loadSafetyPolicy, resolveEffectiveSafetyMode, validateSafetyPolicy } from './safety-policy.mjs';
+
+const OPENAPI_NAME_RE = /^(?:openapi|swagger)(?:[-_.].+)?\.(?:json|ya?ml)$/i;
+const PRD_NAME_RE = /(?:prd|requirements|domain-spec|api-spec).*\.md$/i;
+
+/** Scans top-level and `docs/` / `.exploratory/` for un-ingested OpenAPI, HAR, or PRD files. */
+export function discoverGrayboxSources(rootDir) {
+  const found = { openapi: [], har: [], docs: [] };
+  if (!rootDir || !fs.existsSync(rootDir)) return found;
+  const dirs = ['', 'docs', 'api', '.exploratory', '.exploratory/traces'];
+  for (const relDir of dirs) {
+    const absDir = relDir ? path.join(rootDir, relDir) : rootDir;
+    if (!fs.existsSync(absDir)) continue;
+    let entries = [];
+    try {
+      entries = fs.readdirSync(absDir, { withFileTypes: true });
+    } catch {
+      continue;
+    }
+    for (const ent of entries) {
+      if (!ent.isFile() || ent.isSymbolicLink()) continue;
+      const rel = relDir ? `${relDir}/${ent.name}` : ent.name;
+      if (OPENAPI_NAME_RE.test(ent.name)) found.openapi.push(rel);
+      else if (ent.name.toLowerCase().endsWith('.har')) found.har.push(rel);
+      else if (relDir && PRD_NAME_RE.test(ent.name)) found.docs.push(rel);
+    }
+  }
+  return found;
+}
 
 /** Progressive Strictness audit hook invoked from `auditOntologyGate`. */
 export function auditDomainLearningGate(rootDir, { violations, warnings }) {
@@ -53,14 +83,43 @@ export function auditDomainLearningGate(rootDir, { violations, warnings }) {
   return parts.length > 0 ? `, ${parts.join(', ')}` : '';
 }
 
-/** Surfaces unresolved/disputed domain hypotheses inside `orchestrate` GATE_OPTIONS. */
+/** Surfaces unresolved/disputed domain hypotheses & un-ingested gray-box specs inside `orchestrate` GATE_OPTIONS. */
 export function appendLearningGateOptions(rootDir, stageOptions, whyParts) {
   if (!rootDir) return false;
+  let appended = false;
+
+  const ontPath = path.join(rootDir, '.agents/domain/ontology.json');
+  let ontologyEmpty = !fs.existsSync(ontPath);
+  if (!ontologyEmpty) {
+    try {
+      const ont = JSON.parse(fs.readFileSync(ontPath, 'utf8'));
+      ontologyEmpty = !Array.isArray(ont?.entities) || ont.entities.length === 0;
+    } catch {
+      ontologyEmpty = true;
+    }
+  }
+  if (ontologyEmpty) {
+    const sources = discoverGrayboxSources(rootDir);
+    const flags = [];
+    if (sources.openapi[0]) flags.push(`--openapi ${sources.openapi[0]}`);
+    if (sources.har[0]) flags.push(`--har ${sources.har[0]}`);
+    if (sources.docs[0]) flags.push(`--docs ${sources.docs[0]}`);
+    if (flags.length > 0) {
+      stageOptions.unshift({
+        id: 'learn-graybox-ingest',
+        label: `Bootstrap Ontology & Seeder Recipes from detected gray-box artifacts (${flags.join(' ')})`,
+        command: `npx cortex learn ingest ${flags.join(' ')} --apply`,
+      });
+      whyParts.push(`Detected un-ingested gray-box domain artifacts (${flags.join(', ')}) while ontology is empty.`);
+      appended = true;
+    }
+  }
+
   const hypRes = loadHypotheses(rootDir);
-  if (!hypRes.exists || hypRes.parseError || !hypRes.doc) return false;
+  if (!hypRes.exists || hypRes.parseError || !hypRes.doc) return appended;
   const queue = buildInterviewQueue(rootDir, { limit: 3 });
   const activeCount = queue.totalOpen + queue.totalDisputed;
-  if (activeCount === 0 || queue.items.length === 0) return false;
+  if (activeCount === 0 || queue.items.length === 0) return appended;
 
   const top = queue.items[0];
   stageOptions.unshift({

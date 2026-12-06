@@ -1,10 +1,10 @@
 import type { Locator, Page } from '@playwright/test';
 
 export interface TableSettleOptions {
-  /** Optional spinner/loader locator that must become hidden before reading rows. */
-  readonly spinner?: Locator;
-  /** Optional empty-state locator (e.g. "No Records Found") that signals immediate settle. */
-  readonly emptyState?: Locator;
+  /** Optional spinner/loader locator or selector that must become hidden before reading rows. */
+  readonly spinner?: Locator | string;
+  /** Optional empty-state locator or selector (e.g. "No Records Found") that signals immediate settle. */
+  readonly emptyState?: Locator | string;
   /** Maximum time to wait for spinner + row-count stability (ms). Default: 15000. */
   readonly timeoutMs?: number;
   /** Polling interval between consecutive row-count checks (ms). Default: 200. */
@@ -24,14 +24,16 @@ export async function waitForTableSettled(
   const timeoutMs = options.timeoutMs ?? 15_000;
   const pollIntervalMs = options.pollIntervalMs ?? 200;
   const deadline = Date.now() + timeoutMs;
+  const spinnerLoc = typeof options.spinner === 'string' ? page.locator(options.spinner) : options.spinner;
+  const emptyLoc = typeof options.emptyState === 'string' ? page.locator(options.emptyState) : options.emptyState;
 
-  if (options.spinner) {
-    await options.spinner.first().waitFor({ state: 'hidden', timeout: timeoutMs }).catch(() => {});
+  if (spinnerLoc) {
+    await spinnerLoc.first().waitFor({ state: 'hidden', timeout: timeoutMs }).catch(() => {});
   }
 
   let previousCount = -1;
   while (Date.now() < deadline) {
-    if (options.emptyState && (await options.emptyState.first().isVisible().catch(() => false))) {
+    if (emptyLoc && (await emptyLoc.first().isVisible().catch(() => false))) {
       return 0;
     }
     const currentCount = await rows.count();

@@ -136,8 +136,35 @@ export function classifyNfrOrDataDrift(arg = {}) {
     };
   }
 
-  // Shared-environment / seed-data drift ONLY when server (5xx) and runtime console are clean.
+  // Shared-environment / seed-data drift & SPA interaction races ONLY when server (5xx) and runtime console are clean.
   if (!has5xx && consoleErrs.length === 0) {
+    const expValMatch = err.match(/\bExpected(?:\s+(?:string|value))?:\s*["']([^"'\r\n]{2,120})["']/i);
+    const recValMatch = err.match(/\bReceived(?:\s+(?:string|value))?:\s*["']([^"'\r\n]{0,200})["']/i);
+    const isInputConcatRace =
+      /\btoHaveValue\b/i.test(err) &&
+      Boolean(expValMatch && recValMatch) &&
+      (recValMatch[1] === '' ||
+        (recValMatch[1].length > expValMatch[1].length && recValMatch[1].includes(expValMatch[1])));
+    const isUnsettledTableRace =
+      /\b(?:table|rows?|grid|list|cards?|columnValues)\b/i.test(err) &&
+      /\bReceived(?:\s+(?:length|number|count))?:\s*0\b/i.test(err) &&
+      !/\bno records? found\b/i.test(err);
+
+    if (isInputConcatRace || isUnsettledTableRace) {
+      return {
+        category: 'interaction-race',
+        caseId: 13,
+        raceKind: isInputConcatRace ? 'input-concat-or-rerender' : 'unsettled-table-read',
+        summary: isInputConcatRace
+          ? 'SPA input interaction race detected (pre-filled concatenation or re-render keystroke drop) — upgrade helper to replaceInput() without weakening expect().'
+          : 'Unsettled SPA table/list read race detected (read 0 rows before render settled) — upgrade helper with waitForTableSettled() without weakening expect().',
+        neverWeakenAssertions: true,
+        remediation: isInputConcatRace
+          ? 'Replace raw .fill() in the Component/Page helper with replaceInput() from @shared/ui/spa-widgets.'
+          : 'Await waitForTableSettled() from @shared/ui/table-settle before reading rows/cards in the Component/Page helper.',
+      };
+    }
+
     const isCountDrift =
       /\bexpect\(locator\)\.toHaveCount\b/i.test(err) &&
       /\bReceived:\s*\d+/i.test(err) &&
@@ -146,9 +173,9 @@ export function classifyNfrOrDataDrift(arg = {}) {
       return {
         category: 'data-drift',
         caseId: 8,
-        summary: 'Shared-environment or seed-data churn detected (clean console & API) — re-seed or isolate test data.',
+        summary: 'Shared-environment or seed-data churn detected (clean console & API) — re-seed or sample live data.',
         neverWeakenAssertions: true,
-        remediation: 'Re-seed isolated test fixtures via API/StateSeeder (src/seeders/) instead of patching locators or weakening expect().',
+        remediation: 'Use StateSeeder (src/seeders/) or sampleLiveValue() + @guard-reason instead of hardcoded shared dataset values or weakening expect().',
       };
     }
   }

@@ -19,6 +19,7 @@ import { buildAgentBrowserEnv, buildAgentBrowserNetworkFlags } from './lib/explo
 import { captureCheckpointStorageState } from './lib/explore-checkpoint.mjs';
 import { getExploreStartReuseHint } from './lib/spec-reuse-index.mjs';
 import { assertExploreActionSafe, assertExploreStartSafe } from './lib/domain-learning/safety-policy.mjs';
+import { SPA_EXPLORE_ACTIONS, SPA_VALUE_ACTIONS, autoDistillExploreOntology, coalesceCompositeSpaSteps, normalizeExploreAction, remapStepIndices, synthesizeMeaningfulExpectedStates } from './lib/explore-spa-coalesce.mjs';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const ROOT = process.cwd();
@@ -468,9 +469,8 @@ export function appendRecordedAction(
   draftTape,
   { action, refOrSelector, value, refMap, pageRoute, businessStep, actor, domainGraph, scope = '' }
 ) {
-  const allowedActions = new Set(['goto', 'fill', 'click', 'selectOption', 'check', 'uncheck', 'press', 'hover']);
-  const normalizedAction =
-    action === 'type' ? 'fill' : action === 'select' ? 'selectOption' : action;
+  const allowedActions = new Set(['goto', 'fill', 'click', 'selectOption', 'check', 'uncheck', 'press', 'hover', ...SPA_EXPLORE_ACTIONS]);
+  const normalizedAction = normalizeExploreAction(action);
   if (!allowedActions.has(normalizedAction)) return null;
 
   const stepIndex = draftTape.semanticSteps.length + 1;
@@ -482,7 +482,7 @@ export function appendRecordedAction(
 
   let dataBuilderRef;
   let redacted = false;
-  if (normalizedAction === 'fill' || normalizedAction === 'selectOption') {
+  if (normalizedAction === 'fill' || normalizedAction === 'selectOption' || SPA_VALUE_ACTIONS.has(normalizedAction)) {
     const res = redactInputToBuilderRef(fieldMeta, value, draftTape.scenarioId);
     dataBuilderRef = res.dataBuilderRef;
     redacted = res.redacted;
@@ -581,14 +581,15 @@ export function finalizeDraftTape(draftTape, scenarioId) {
     });
     cleanedSteps.forEach((st, i) => { st.stepIndex = i + 1; });
   }
-  const shiftArr = (arr, key) => (Array.isArray(arr) ? arr : []).map((x) => (shiftedGoto && typeof x?.[key] === 'number' ? { ...x, [key]: x[key] + 1 } : x));
+  const { steps: coalescedSteps, indexMap: coalesceMap } = coalesceCompositeSpaSteps(cleanedSteps, safeId);
+  const shiftArr = (arr, key) => remapStepIndices(Array.isArray(arr) ? arr : [], key, coalesceMap).map((x) => (shiftedGoto && typeof x?.[key] === 'number' ? { ...x, [key]: x[key] + 1 } : x));
   const capturedVariables = shiftArr(draftTape.capturedVariables, 'capturedAtStep');
   const finalized = {
     ...draftTape,
     scenarioId: safeId,
     baseUrl,
     recordedAt: new Date().toISOString(),
-    semanticSteps: cleanedSteps,
+    semanticSteps: coalescedSteps,
     expectedStates: shiftArr(draftTape.expectedStates, 'afterStepIndex'),
     ...(capturedVariables.length > 0 ? { capturedVariables } : {}),
     networkContracts: Array.isArray(draftTape.networkContracts) ? draftTape.networkContracts : [],
@@ -606,16 +607,7 @@ export function finalizeDraftTape(draftTape, scenarioId) {
     });
   }
   if (finalized.expectedStates.length === 0) {
-    const lastStep = finalized.semanticSteps[finalized.semanticSteps.length - 1];
-    finalized.expectedStates.push({
-      description: `Verify ${lastStep.componentCandidate} is visible`,
-      businessStep: lastStep.businessStep || 'Verify workflow outcome',
-      targetComponent: lastStep.componentCandidate,
-      targetProperty: 'root',
-      assertionType: 'toBeVisible',
-      expectedValueRef: 'true',
-      ...(lastStep.actor ? { actor: lastStep.actor } : {}),
-    });
+    finalized.expectedStates = synthesizeMeaningfulExpectedStates(finalized);
   }
   if (Array.isArray(finalized.capturedVariables) && finalized.capturedVariables.length === 0) {
     delete finalized.capturedVariables;
@@ -1867,6 +1859,7 @@ async function cmdFinish(args) {
   }
 
   const finalized = finalizeDraftTape(draftTape, scenarioId);
+  autoDistillExploreOntology(finalized, ROOT);
   const { validateTapeObject } = await import('./validate-tapes.mjs');
   const valErrors = validateTapeObject(finalized, `${scenarioId}.json`, { expectedScenarioId: scenarioId });
   if (valErrors.length > 0) {

@@ -163,7 +163,7 @@
           "capturedAtStep": { "type": "integer", "minimum": 1 },
           "source": {
             "type": "string",
-            "enum": ["textContent", "inputValue", "urlParam", "urlPathSegment", "attribute", "apiResponseJson"]
+            "enum": ["textContent", "inputValue", "urlParam", "urlPathSegment", "attribute", "apiResponseJson", "liveSample"]
           },
           "jsonPath": {
             "type": "string",
@@ -224,14 +224,20 @@
             "enum": [
               "goto",
               "fill",
+              "replaceInput",
               "click",
               "selectOption",
+              "chooseCustomOption",
+              "fillTypeahead",
               "press",
               "check",
               "uncheck",
               "hover",
               "upload",
               "waitFor",
+              "settleTable",
+              "sampleLive",
+              "guardNonEmpty",
               "route",
               "apiCall"
             ]
@@ -243,8 +249,32 @@
           },
           "inputDataRef": {
             "type": "string",
-            "pattern": "^[A-Za-z_][A-Za-z0-9_.()]*$",
-            "description": "Symbolic reference to src/data/ builder field (never raw magic strings in specs)."
+            "pattern": "^(?:capturedVariable:[a-zA-Z][a-zA-Z0-9_]*|[A-Za-z_][A-Za-z0-9_.()]*)$",
+            "description": "Symbolic reference to src/data/ builder field or capturedVariable:<name> (never raw magic strings in specs)."
+          },
+          "optionSelector": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120,
+            "description": "Optional portal option selector for chooseCustomOption/fillTypeahead (default: [role='option'])."
+          },
+          "spinnerSelector": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120,
+            "description": "Optional loading spinner selector for settleTable/sampleLive."
+          },
+          "emptyStateSelector": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120,
+            "description": "Optional empty-state selector for settleTable/sampleLive/guardNonEmpty."
+          },
+          "guardReason": {
+            "type": "string",
+            "minLength": 10,
+            "maxLength": 240,
+            "description": "Explicit @guard-reason explanation emitted on runtime empty-state test.skip() for sampleLive/guardNonEmpty."
           },
           "waitForUrl": {
             "type": "string",
@@ -312,7 +342,7 @@
               },
               "strategy": {
                 "type": "string",
-                "enum": ["getByRole", "getByLabel", "getByPlaceholder", "getByText", "getByTestId", "url", "apiEndpoint"]
+                "enum": ["getByRole", "getByLabel", "getByPlaceholder", "getByText", "getByTestId", "locator", "url", "apiEndpoint"]
               },
               "role": {
                 "type": "string",
@@ -320,7 +350,13 @@
               },
               "value": {
                 "type": "string",
-                "description": "Accessible name, label, placeholder, text, testId value, or API endpoint path."
+                "description": "Accessible name, label, placeholder, text, testId value, governed CSS selector, or API endpoint path."
+              },
+              "fallbackReason": {
+                "type": "string",
+                "minLength": 10,
+                "maxLength": 240,
+                "description": "Mandatory justification (>= 10 chars) whenever strategy is 'locator' explaining why no semantic role/label/testId anchor exists."
               },
               "nameExact": {
                 "type": "boolean",
@@ -476,6 +512,7 @@
               },
               "role": { "type": "string" },
               "value": { "type": "string" },
+              "fallbackReason": { "type": "string", "minLength": 10, "maxLength": 240 },
               "nameExact": { "type": "boolean", "default": true },
               "nth": { "type": "integer", "minimum": 0 },
               "hint": { "type": "string" }

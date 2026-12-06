@@ -25,6 +25,7 @@ import {
   compileNfrAssertion,
   getNfrFixtureEntries,
 } from './lib/compile-nfr-helpers.mjs';
+import { buildSpaImportLines, compileSpaStepAction, formatGovernedLocatorInit, resolveStepInputExpr } from './lib/compile-spa-helpers.mjs';
 import {
   FORBIDDEN_IDENTIFIERS,
   isSafeClassName,
@@ -968,6 +969,7 @@ export class ${clientClass} implements ApiClientContract {
 
     // Map each step to a locator property name (disambiguating colliding names with different expressions)
     const stepLocatorProps = new Map(); // propName -> locatorExpr
+    const stepLocatorContracts = new Map();
     for (const s of steps) {
       const basePropName = deriveLocatorPropertyName(s);
       const expr = buildLocatorExpression(s.locatorContract, 'this.root');
@@ -979,6 +981,7 @@ export class ${clientClass} implements ApiClientContract {
       s.__compiledComponentProp = propNameOnPage;
       s.__compiledLocatorProp = propName;
       stepLocatorProps.set(propName, expr);
+      if (s.locatorContract) stepLocatorContracts.set(propName, s.locatorContract);
     }
 
     // Add any expectedState targetProperty that maps to this component's propNameOnPage or className (#32)
@@ -995,6 +998,7 @@ export class ${clientClass} implements ApiClientContract {
               safeReqProp,
               locContract ? buildLocatorExpression(locContract, 'this.root') : `this.root`
             );
+            if (locContract) stepLocatorContracts.set(safeReqProp, locContract);
           }
         }
       }
@@ -1013,7 +1017,7 @@ export class ${clientClass} implements ApiClientContract {
         let updated = existing.content;
         const propDecls = missingProps.map(([pName]) => `  readonly ${pName}: Locator;`).join('\n');
         const propInits = missingProps
-          .map(([pName, expr]) => `    this.${pName} = ${expr};`)
+          .map(([pName, expr]) => formatGovernedLocatorInit(pName, expr, stepLocatorContracts.get(pName)))
           .join('\n');
 
         updated = updated.replace(/(readonly\s+root\s*:\s*Locator\s*;)/, (_, m1) => `${m1}\n${propDecls}`);
@@ -1057,7 +1061,7 @@ export class ${clientClass} implements ApiClientContract {
         .map((pName) => `  readonly ${pName}: Locator;`)
         .join('\n');
       const propInits = [...stepLocatorProps.entries()]
-        .map(([pName, expr]) => `    this.${pName} = ${expr};`)
+        .map(([pName, expr]) => formatGovernedLocatorInit(pName, expr, stepLocatorContracts.get(pName)))
         .join('\n');
 
       let contractImport = `import type { IdentifiableComponent } from '@contracts/identifiable-component.contract';`;
@@ -1710,11 +1714,11 @@ export { expect };
       }
     }
     const businessGroups = [];
+    const spaImportsUsed = new Set();
     const primaryPageFixture = pageFixtureDescriptors.keys().next().value;
 
     for (const step of tape.semanticSteps || []) {
-      const parsedInput = parseBuilderRef(step.inputDataRef);
-      const inputExpr = parsedInput?.callExpression || 'undefined';
+      const inputExpr = resolveStepInputExpr(step.inputDataRef, parseBuilderRef, assertSafeJsIdentifier).expr;
 
       let stmt = '';
       const groupMatchKeys = new Set();
@@ -1794,7 +1798,17 @@ export { expect };
         groupMatchKeys.add(`${stepPageFixture}.${stepCompProp}`);
         const locRef = `${stepPageFixture}.${stepCompProp}.${step.__compiledLocatorProp}`;
         const forceArg = step.locatorContract?.force ? '{ force: true }' : '';
-        if (step.action === 'fill') {
+        const spaCompiled = compileSpaStepAction(step, {
+          locRef,
+          inputExpr,
+          injectedFixtures,
+          spaImportsUsed,
+          capturedVarsDeclared,
+          assertSafeJsIdentifier,
+        });
+        if (spaCompiled) {
+          stmt = spaCompiled.stmt;
+        } else if (step.action === 'fill') {
           stmt = `await ${locRef}.fill(String(${inputExpr}));`;
         } else if (step.action === 'selectOption') {
           stmt = `await ${locRef}.selectOption(String(${inputExpr}));`;
@@ -1822,7 +1836,7 @@ export { expect };
           if (!injectedFixtures.includes('page')) injectedFixtures.push('page');
           stmt = `page.once('dialog', (d) => d.${step.dialogAction}());\n${stmt}`;
         }
-        if (step.capturesVariable) {
+        if (step.capturesVariable && !spaCompiled?.handlesCapture) {
           const safeCapVar = assertSafeJsIdentifier(step.capturesVariable, 'capturesVariable');
           capturedVarsDeclared.add(safeCapVar);
           stmt += `\n${safeCapVar} = (await ${locRef}.textContent()) ?? '';`;
@@ -2027,7 +2041,7 @@ export { expect };
       }
     }
 
-    const extraNodeImports = [];
+    const extraNodeImports = [...buildSpaImportLines(spaImportsUsed)];
     let resumesFromPreamble = '';
     if (tape.resumesFrom && typeof tape.resumesFrom === 'object') {
       const rf = tape.resumesFrom;

@@ -16,8 +16,8 @@ When invoked as `/03-drift-healer`:
 
 ## 3. Root-Cause Classification & Action
 - **App / NFR Regression:** Never weaken `expect()` or loosen `NfrBudgetBuilder` thresholds (`@a11y`/`@perf`/`@security`). Capture `screenshot defects/evidence.png --annotate`, log `defects/DEFECT-<timestamp>.md`, mark `test.fixme()`/`test.fail()`, pause for review.
-- **Expired `.auth/<persona>.json` (`401/403`):** Refresh via `00-env-bootstrap` before editing code.
-- **UI/Wizard/API/Sandbox Drift:** Run `npx cortex heal --apply` (`--verify-affected` for shared modules), refresh shard `**Last Verified:**`, run `npm run verify:fast -- --specs <spec>` ➔ `npm run verify`.
+- **Expired `.auth/<persona>.json` (`401/403`):** Refresh via `00-env-bootstrap` first.
+- **UI/Race/Data Drift:** Run `npx cortex heal --apply` (`--verify-affected` for shared files) to heal locators, `interaction-race` (`replaceInput`/`waitForTableSettled`), or `data-drift` without weakening `expect()`; re-verify via `verify:fast`.
 
 ## 4. Lazy Reference Index (Read ONLY When Needed)
 - `references/healing-playbook.md` — 8-Way Differential Diagnosis Matrix (Bug vs. Drift vs. Auth/Sandbox).

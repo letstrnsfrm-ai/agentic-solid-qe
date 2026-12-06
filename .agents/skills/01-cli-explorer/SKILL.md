@@ -11,18 +11,18 @@ description: Autonomous feature discovery, multi-page/multi-portal exploration, 
 3. **Checkpoint 1:** Present **Top 3 Uncovered Scenarios** (`references/charters.md`); pick **1**.
 
 ## 2. Batched Exploration & Variants (FR-1.2, FR-1.3)
-- **Batch:** `npx cortex explore batch '[["fill","@e2","..."],["click","@e5"],["assert","@e9","toContainText","..."]]' --step "<business>" --scope main`
+- **Batch/SPA:** `npx cortex explore batch '[["replaceInput","@e2","..."],["chooseCustomOption","@e4","..."],["sampleLive","@e9"]]' --step "<step>"` (`fillTypeahead`, `settleTable`, `guardNonEmpty`; click+option coalesces).
 - **State/Portals:** `capture <var>`, `checkpoint save <name>`, `actor <id> --url <url> --auth .auth/<p>.json`.
-- **Tapes:** `npx cortex tape clone|patch` (bind `ontology` entities/transitions/invariants).
+- **Tapes:** `npx cortex tape clone|patch` (CSS needs `fallbackReason`; `finish` auto-distills `ontology.json`).
 
 ## 3. Defects, Shards & Finish (FR-1.4, FR-1.5)
 - **Defects:** `npx agent-browser --session explore screenshot defects/evidence.png --annotate` + `defects/DEFECT-<ts>.md`.
-- **Finish:** Debrief Matrix, update shard (`≤ 150`L), run `npx cortex explore finish --scenario <id> --compile --verify` + `npm run domain:graph -- --seed-from-tapes`.
+- **Finish:** Update shard (`≤ 150`L), run `npx cortex explore finish --scenario <id> --compile --verify`.
 
 ## 4. Lazy References (Read ONLY When Needed)
 - `references/charters.md` — Charters & oracles.
-- `references/charter-resume-and-codegen.md` — Resume, codegen & `resumesFrom`.
-- `references/charter-complex-ui-and-a11y.md` — Wizards, APIs, portals, overlays, iframes.
+- `references/charter-resume-and-codegen.md` — Resume & `resumesFrom`.
+- `references/charter-complex-ui-and-a11y.md` — Wizards, APIs, portals, iframes.
 - `references/charter-nfr.md` — NFR (`@a11y`, `@perf`, `@security`, `@visual`).
-- `references/charter-debrief-and-tapes.md` — Debrief Matrix & `cortex tape`.
+- `references/charter-debrief-and-tapes.md` — Debrief & `cortex tape`.
 - `references/defect-template.md` — Defect template.
