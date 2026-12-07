@@ -4,6 +4,14 @@
  * false positives on stateless helpers, read-only specs, and non-data literals.
  */
 import { auditSpecSafetyBridge } from './audit-safety-bridge.mjs';
+import {
+  auditSpecAssertionBlocking,
+  auditSpecAssertionQuality,
+  auditSpecTestIsolation,
+} from './audit-assertion-quality.mjs';
+import { auditSpecAssertionWeakening } from './audit-assertion-diff.mjs';
+
+export { auditSpecAssertionBlocking, auditSpecAssertionQuality, auditSpecTestIsolation };
 
 /**
  * Returns true when a component file is a stateless/rootless helper that does
@@ -338,46 +346,6 @@ export function auditSpecDeterminism(specRel, rawContent) {
 }
 
 /**
- * Non-blocking assertion quality advisory for weak or tautological assertions in specs:
- *  - `toBeGreaterThanOrEqual(0)` (always true for lengths/counts)
- *  - Permissive OR-regexes accepting both records and empty states (`|No Records Found`)
- *  - Visibility-only specs (>= 4 assertions, all `.toBeVisible()` / `.toBeAttached()`)
- */
-export function auditSpecAssertionQuality(specRel, rawContent) {
-  if (/\.setup\.ts$/.test(specRel)) return [];
-  const codeOnly = blankCommentsPreserveLines(String(rawContent || ''));
-  const advisories = [];
-
-  let match;
-  const gteZeroRe = /\.toBeGreaterThanOrEqual\s*\(\s*0\s*\)/g;
-  while ((match = gteZeroRe.exec(codeOnly)) !== null) {
-    const line = codeOnly.slice(0, match.index).split('\n').length;
-    advisories.push(
-      `[Assertion Quality Advisory] ${specRel}:${line} uses tautological \`toBeGreaterThanOrEqual(0)\`. Assert an exact expected count or a strict lower bound (> 0).`
-    );
-  }
-
-  const permissiveEmptyRe =
-    /\.(?:toHaveText|toContainText)\s*\(\s*\/[^/\n]*\|[^/\n]*No\s+(?:Records?\s+Found|Posts?\s+Available|Results?|Data)[^/\n]*\/[gimsuy]*\s*\)/gi;
-  while ((match = permissiveEmptyRe.exec(codeOnly)) !== null) {
-    const line = codeOnly.slice(0, match.index).split('\n').length;
-    advisories.push(
-      `[Assertion Quality Advisory] ${specRel}:${line} uses a permissive OR-regex accepting empty-state text. Seed deterministic data via API fixtures and assert the exact expected rows or state.`
-    );
-  }
-
-  const totalExpects = (codeOnly.match(/\bexpect(?:\.soft)?\s*\(/g) || []).length;
-  const visibilityOnlyExpects = (codeOnly.match(/\.toBe(?:Visible|Attached|Hidden)\s*\(/g) || []).length;
-  if (totalExpects >= 4 && visibilityOnlyExpects === totalExpects) {
-    advisories.push(
-      `[Assertion Quality Advisory] ${specRel} has ${totalExpects} assertion(s) that only check visibility. Add behavioral or data assertions (toHaveText, toHaveValue, toHaveURL, toHaveCount) to verify real business state.`
-    );
-  }
-
-  return advisories;
-}
-
-/**
  * Orchestrates pit-of-success spec & scaling checks from a single hook in `audit-solid.mjs`.
  */
 export function auditPitOfSuccess({
@@ -416,10 +384,13 @@ export function auditPitOfSuccess({
     violations.push(...safetyBridge.violations);
     warnings.push(...safetyBridge.warnings);
     violations.push(...auditSkipTraceability(specRel, raw));
+    violations.push(...auditSpecAssertionBlocking(specRel, raw));
     warnings.push(...auditSpecDeterminism(specRel, raw));
     warnings.push(...auditSpecAssertionQuality(specRel, raw));
+    warnings.push(...auditSpecTestIsolation(specRel, raw));
     warnings.push(...auditSpecLiveDataResilience(specRel, raw));
   }
+  violations.push(...auditSpecAssertionWeakening(root, specFiles));
 
   let fixturesUseAutoNfr = false;
   let fixturesUseAutoSeeder = false;
