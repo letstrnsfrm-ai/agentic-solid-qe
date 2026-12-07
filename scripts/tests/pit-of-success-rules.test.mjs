@@ -113,7 +113,10 @@ test('auditPitOfSuccess emits API/Seeder and Workflow Adherence advisories at sc
     const specs = [];
     for (let i = 0; i < 4; i += 1) {
       const specPath = path.join(tmpDir, `mod-${i}.spec.ts`);
-      const testsBlock = Array.from({ length: 6 }, (_, j) => `test('case ${j}', async ({ appPage }) => {});`).join('\n');
+      const testsBlock = Array.from(
+        { length: 6 },
+        (_, j) => `test('case ${j}', async ({ appPage }) => { await expect(appPage.heading).toHaveText('ok'); });`
+      ).join('\n');
       fs.writeFileSync(specPath, testsBlock, 'utf8');
       specs.push(specPath);
     }
