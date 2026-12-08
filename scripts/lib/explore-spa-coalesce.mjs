@@ -129,75 +129,10 @@ export function remapStepIndices(items = [], key, indexMap) {
  * Synthesizes meaningful `expectedStates` when an explore session finishes with none recorded,
  * avoiding shallow `root.toBeVisible` bloat where route, captured variable, or network evidence exists.
  */
+import { synthesizeTriLayerExpectedStates } from './oracle-synthesizer.mjs';
+
 export function synthesizeMeaningfulExpectedStates(finalized) {
-  if (!finalized || (Array.isArray(finalized.expectedStates) && finalized.expectedStates.length > 0)) {
-    return finalized?.expectedStates || [];
-  }
-  const steps = Array.isArray(finalized.semanticSteps) ? finalized.semanticSteps : [];
-  const lastStep = steps[steps.length - 1] || {
-    stepIndex: 1,
-    componentCandidate: 'MainSectionComponent',
-    businessStep: 'Verify workflow outcome',
-    pageRoute: '/',
-  };
-  const states = [];
-
-  // 1. If a variable was captured (e.g. via sampleLive or API), assert its presence in UI state
-  const captured = Array.isArray(finalized.capturedVariables) ? finalized.capturedVariables : [];
-  if (captured.length > 0) {
-    const cv = captured[captured.length - 1];
-    states.push({
-      description: `Verify captured '${cv.name}' is reflected in ${lastStep.componentCandidate}`,
-      businessStep: lastStep.businessStep || 'Verify workflow outcome',
-      targetComponent: lastStep.componentCandidate,
-      targetProperty: 'root',
-      assertionType: 'toContainText',
-      expectedValueRef: `capturedVariable:${cv.name}`,
-      afterStepIndex: lastStep.stepIndex,
-      ...(lastStep.actor ? { actor: lastStep.actor } : {}),
-    });
-  }
-
-  // 2. If the flow navigated to a non-root route or had waitForUrl, assert the destination URL
-  const navRoute = lastStep.waitForUrl || (lastStep.pageRoute && lastStep.pageRoute !== '/' ? lastStep.pageRoute : '');
-  if (navRoute && states.length === 0) {
-    const cleanStem =
-      String(finalized.scenarioId || 'scenario')
-        .split(/[^a-zA-Z0-9]+/)
-        .filter(Boolean)
-        .map((p) => p[0].toUpperCase() + p.slice(1))
-        .join('') || 'Scenario';
-    const builderClass = `${/^\d/.test(cleanStem) ? `Scenario${cleanStem}` : cleanStem}DataBuilder`;
-    states.push({
-      description: `Verify route navigates to ${navRoute}`,
-      businessStep: lastStep.businessStep || 'Verify navigation outcome',
-      targetComponent: 'page',
-      targetProperty: 'url',
-      assertionType: 'toHaveURL',
-      expectedValueRef: `${builderClass}.expectedRoute()`,
-      afterStepIndex: lastStep.stepIndex,
-      ...(lastStep.actor ? { actor: lastStep.actor } : {}),
-    });
-  }
-
-  // 3. Fallback: non-root interactive target if available, else root visibility
-  if (states.length === 0) {
-    const loc = lastStep.locatorContract;
-    const useLoc = loc && loc.strategy !== 'url' && loc.strategy !== 'apiEndpoint' ? loc : undefined;
-    states.push({
-      description: `Verify ${lastStep.componentCandidate} outcome is visible`,
-      businessStep: lastStep.businessStep || 'Verify workflow outcome',
-      targetComponent: lastStep.componentCandidate,
-      targetProperty: useLoc ? 'outcomeTarget' : 'root',
-      ...(useLoc ? { locatorContract: useLoc } : {}),
-      assertionType: 'toBeVisible',
-      expectedValueRef: 'true',
-      afterStepIndex: lastStep.stepIndex,
-      ...(lastStep.actor ? { actor: lastStep.actor } : {}),
-    });
-  }
-
-  return states;
+  return synthesizeTriLayerExpectedStates(finalized);
 }
 
 /**

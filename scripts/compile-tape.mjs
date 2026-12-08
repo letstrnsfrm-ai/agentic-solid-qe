@@ -26,6 +26,8 @@ import {
   getNfrFixtureEntries,
 } from './lib/compile-nfr-helpers.mjs';
 import { buildSpaImportLines, compileSpaStepAction, formatGovernedLocatorInit, resolveStepInputExpr } from './lib/compile-spa-helpers.mjs';
+import { buildExtraOracleBuilderMethods, compileAriaSnapshotAssertion, compileStatusAssertion } from './lib/compile-oracle-helpers.mjs';
+import { mergeCompiledTestIntoSpec, resolveTargetSpecWithRollover } from './lib/compile-spec-appender.mjs';
 import {
   FORBIDDEN_IDENTIFIERS,
   isSafeClassName,
@@ -529,6 +531,7 @@ export function compileSessionTape({
   apply = false,
   forceSpec = false,
   emitSeeder = false,
+  intoSpec = '',
   rootDir = process.cwd(),
   domainGraph: providedDomainGraph = null,
   deferGraphRefresh = false,
@@ -766,12 +769,14 @@ export function compileSessionTape({
         })
         .join('\n\n');
 
-      const needsRequireEnv = methodsCode.includes('requireEnv(');
+      const extraOracleMethods = buildExtraOracleBuilderMethods(tape, builderClass);
+      const allMethodsCode = [methodsCode, ...extraOracleMethods].filter(Boolean).join('\n\n');
+      const needsRequireEnv = allMethodsCode.includes('requireEnv(');
       const codeContent = `${needsRequireEnv ? REQUIRE_ENV_HELPER_CODE : ''}/**
  * Typed Data Builder (DIP) synthesized from Session Tape '${sanitizeCodeComment(scenarioId)}'.
  */
 export class ${builderClass} {
-${methodsCode}
+${allMethodsCode}
 }
 `;
       plannedOperations.push({
@@ -1938,13 +1943,9 @@ export { expect };
       if (state.assertionType === 'toHaveStatus') {
         const apiDesc = apiClientImports.get(state.targetComponent);
         const apiFix = apiDesc?.fixtureProp || 'apiClient';
-        const matchingNc = (tape.networkContracts || []).find(
-          (nc) => nc.clientCandidate === state.targetComponent
-        );
+        const matchingNc = (tape.networkContracts || []).find((nc) => nc.clientCandidate === state.targetComponent);
         const endpointArg = JSON.stringify(matchingNc?.urlPattern || '/api/v1/resource');
-        const statusMatch = String(state.expectedValueRef || '').match(/(\d{3})/);
-        const expectedStatus = statusMatch ? Number(statusMatch[1]) : 200;
-        assertStmt = `expect((await ${apiFix}.executeRequest(${endpointArg})).status).toBe(${expectedStatus});`;
+        assertStmt = compileStatusAssertion(state, { apiFix, endpointArg });
       } else if (
         state.assertionType === 'toBeVisible' ||
         state.assertionType === 'toBeHidden' ||
@@ -1957,6 +1958,8 @@ export { expect };
         assertStmt = `await expect(${targetExpr}).toHaveCount(Number(${valExpr}));`;
       } else if (state.assertionType === 'toMatchObject') {
         assertStmt = `await expect(${targetExpr}).toMatchObject(${valExpr});`;
+      } else if (state.assertionType === 'toMatchAriaSnapshot') {
+        assertStmt = compileAriaSnapshotAssertion(targetExpr, valExpr);
       } else if (state.assertionType === 'toHaveURL') {
         const rawUrl = String(state.expectedValueRef || '').trim();
         const urlArg = valExpr
@@ -2193,13 +2196,17 @@ ${specBody}
   });
 });
 `;
-    plannedOperations.push({
-      layer: 'spec',
-      action: matchingExistingSpec ? 'overwrite' : 'create',
-      file: specRelPath,
-      addedMembers: [scenarioId],
-      codeContent: specCode,
-    });
+    if (intoSpec) {
+      const target = resolveTargetSpecWithRollover(ROOT, intoSpec);
+      if (target.exists) {
+        const merged = mergeCompiledTestIntoSpec(fs.readFileSync(target.absPath, 'utf8'), specCode, scenarioId);
+        plannedOperations.push({ layer: 'spec', action: merged.appended ? 'extend-existing' : 'reuse-existing', file: target.relPath, addedMembers: merged.appended ? [scenarioId] : [], ...(merged.appended ? { codeContent: merged.content } : {}) });
+      } else {
+        plannedOperations.push({ layer: 'spec', action: 'create', file: target.relPath, addedMembers: [scenarioId], codeContent: specCode });
+      }
+    } else {
+      plannedOperations.push({ layer: 'spec', action: matchingExistingSpec ? 'overwrite' : 'create', file: specRelPath, addedMembers: [scenarioId], codeContent: specCode });
+    }
   }
 
   // 8. Apply File Operations & Synchronize Domain Shard Published Capabilities
@@ -2344,6 +2351,7 @@ Usage:
 
   let tapeInput = '';
   let squadOverride = '';
+  let intoSpec = '';
   let apply = false;
   let forceSpec = false;
   let emitSeeder = false;
@@ -2352,36 +2360,21 @@ Usage:
 
   for (let i = 0; i < args.length; i++) {
     const a = args[i];
-    if (a === '--apply') {
-      apply = true;
-    } else if (a === '--force-spec') {
-      forceSpec = true;
-    } else if (a === '--emit-seeder') {
-      emitSeeder = true;
-    } else if (a === '--skip-map') {
-      skipMap = true;
-    } else if (a === '--json') {
-      jsonOut = true;
-    } else if (a === '--compact' || a === '--verbose' || a === '--full') {
-      /* handled by isCompactMode */
-    } else if (a === '--squad' && args[i + 1]) {
-      squadOverride = args[++i];
-    } else if (a.startsWith('--squad=')) {
-      squadOverride = a.slice('--squad='.length);
-    } else if (!a.startsWith('-') && !tapeInput) {
-      tapeInput = a;
-    }
+    if (a === '--apply') apply = true;
+    else if (a === '--force-spec') forceSpec = true;
+    else if (a === '--emit-seeder') emitSeeder = true;
+    else if (a === '--skip-map') skipMap = true;
+    else if (a === '--json') jsonOut = true;
+    else if (a === '--compact' || a === '--verbose' || a === '--full') { /* handled by isCompactMode */ }
+    else if (a === '--squad' && args[i + 1]) squadOverride = args[++i];
+    else if (a.startsWith('--squad=')) squadOverride = a.slice('--squad='.length);
+    else if (a === '--into-spec' && args[i + 1]) intoSpec = args[++i];
+    else if (a.startsWith('--into-spec=')) intoSpec = a.slice('--into-spec='.length);
+    else if (!a.startsWith('-') && !tapeInput) tapeInput = a;
   }
 
   try {
-    const report = compileSessionTape({
-      tapeInput,
-      squadOverride,
-      apply,
-      forceSpec,
-      emitSeeder,
-      skipMap,
-    });
+    const report = compileSessionTape({ tapeInput, squadOverride, apply, forceSpec, emitSeeder, intoSpec, skipMap });
     const compact = !jsonOut && isCompactMode(args, { autoNonTty: false });
     if (jsonOut) {
       console.log(JSON.stringify(report, null, 2));

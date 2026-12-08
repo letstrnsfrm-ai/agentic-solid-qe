@@ -24,6 +24,14 @@ import { buildImpactGraph, getFileImpact } from './impact-graph.mjs';
 import { resolveContextOntologySlice, collectOntologyKeywords, formatContextOntologyLines } from './lib/ontology.mjs';
 import { collectEnrichedScopeKeywords, computeReusePlan, formatReusePlanLines } from './lib/spec-reuse-index.mjs';
 import { formatContextLearningLines } from './lib/domain-learning/integrations.mjs';
+import {
+  extractEditReadySignature,
+  extractFixtureSignatures,
+  formatCompactShardsLine,
+  formatEditReadyItem,
+  packSectionsProportionally,
+} from './lib/context-signatures.mjs';
+import { recordCliTokenUsage } from './lib/token-telemetry.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 
@@ -72,22 +80,7 @@ function walkFiles(dir, predicate = () => true) {
 }
 
 function extractClassSignature(filePath, rootDir) {
-  const src = readTextSafe(filePath);
-  const rel = path.relative(rootDir, filePath).replace(/\\/g, '/');
-  const classMatch = src.match(/export\s+class\s+(\w+)/);
-  const className = classMatch ? classMatch[1] : path.basename(filePath, '.ts');
-  const locators = [...src.matchAll(/readonly\s+(\w+)\s*:\s*Locator/g)].map((m) => m[1]);
-  const methods = [
-    ...src.matchAll(/^\s*(?:public\s+)?(?:static\s+)?(?:async\s+)?(\w+)\s*\([^)]*\)\s*(?::\s*[^{]+)?\{/gm),
-  ]
-    .map((m) => m[1])
-    .filter((m) => !['constructor', 'if', 'for', 'while', 'switch', 'catch'].includes(m));
-  return {
-    rel,
-    className,
-    locators: [...new Set(locators)],
-    methods: [...new Set(methods)],
-  };
+  return extractEditReadySignature(filePath, rootDir);
 }
 
 function formatLocatorShort(lc) {
@@ -461,6 +454,7 @@ export function buildContextPack(
     reusePlan,
     shards,
     overrides,
+    fixtures: extractFixtureSignatures(rootDir),
     architecture: arch,
     impact,
     tapeSummary: effectiveTape?.data ? summarizeTapeCompact(effectiveTape.data) : null,
@@ -472,67 +466,57 @@ export function buildContextPack(
 }
 
 export function formatContextPack(pack, { maxTokens = 400 } = {}) {
-  const lines = [];
+  const sections = [];
   const scopeBits = Object.entries(pack.scope).filter(([, v]) => v).map(([k, v]) => `${k}=${v}`);
-  lines.push(`CONTEXT | ${scopeBits.length > 0 ? scopeBits.join(' ') : 'repo-overview'} | base=${pack.app.baseUrl} | auth=[${pack.app.authSessions.join(', ') || 'none'}]`);
-  lines.push(...formatContextOntologyLines(pack.ontologySlice));
-  if (pack.learningLines?.length) lines.push(...pack.learningLines);
+  sections.push({ priority: 1, text: `CONTEXT | ${scopeBits.length > 0 ? scopeBits.join(' ') : 'repo-overview'} | base=${pack.app.baseUrl} | auth=[${pack.app.authSessions.join(', ') || 'none'}]` });
+  for (const l of formatContextOntologyLines(pack.ontologySlice)) sections.push({ priority: 1, text: l });
+  if (pack.learningLines?.length) sections.push({ priority: 1, text: pack.learningLines.join('\n') });
 
   if (pack.specInfo) {
-    lines.push(`SPEC   | ${pack.specInfo.rel} | tags=${pack.specInfo.tags.join(' ') || 'none'} | fixtures=[${pack.specInfo.fixturesUsed.join(', ')}]`);
-    if (pack.specInfo.steps.length > 0) lines.push(`BSTEPS | ${pack.specInfo.steps.join(' -> ')}`);
+    sections.push({ priority: 1, text: `SPEC   | ${pack.specInfo.rel} | tags=${pack.specInfo.tags.join(' ') || 'none'} | fixtures=[${pack.specInfo.fixturesUsed.join(', ')}]` });
+    if (pack.specInfo.steps.length > 0) sections.push({ priority: 2, text: `BSTEPS | ${pack.specInfo.steps.join(' -> ')}` });
   }
-
   if (pack.impact?.target) {
     const t = pack.impact.target;
     const tag = t.isShared ? `SHARED risk=${t.riskTier}` : `risk=${t.riskTier}`;
-    lines.push(`IMPACT | ${t.file} [${tag} fanIn=${t.fanIn}] -> ${t.affectedSpecs.slice(0, 5).join(', ') || 'none'}${t.affectedSpecs.length > 5 ? ` (+${t.affectedSpecs.length - 5} more)` : ''}`);
+    sections.push({ priority: 1, text: `IMPACT | ${t.file} [${tag} fanIn=${t.fanIn}] -> ${t.affectedSpecs.slice(0, 5).join(', ') || 'none'}${t.affectedSpecs.length > 5 ? ` (+${t.affectedSpecs.length - 5} more)` : ''}` });
   } else if (pack.impact?.sharedModules?.length) {
     const items = pack.impact.sharedModules.slice(0, 4).map((m) => `${path.basename(m.file)}(${m.fanIn}s${m.isShared ? ',SHARED' : ''})`).join(', ');
-    lines.push(`IMPACT | Shared deps (prefer additive OCP or run affected): ${items}`);
+    sections.push({ priority: 2, text: `IMPACT | Shared deps (prefer additive OCP or run affected): ${items}` });
   }
-
   if (pack.reusePlan && !pack.tapeSummary) {
-    lines.push(...formatReusePlanLines(pack.reusePlan, { includeSpecs: !pack.specInfo }));
+    sections.push({ priority: 1, text: formatReusePlanLines(pack.reusePlan, { includeSpecs: !pack.specInfo }).join('\n') });
   }
+  if (pack.tapeSummary) sections.push({ priority: 1, text: pack.tapeSummary });
+  if (pack.overrides?.length > 0) sections.push({ priority: 1, text: formatOverridesForContextPack(pack.overrides).join('\n') });
 
-  if (pack.tapeSummary) lines.push(pack.tapeSummary);
-  if (pack.overrides?.length > 0) lines.push(...formatOverridesForContextPack(pack.overrides));
-
-  if (pack.shards.length > 0) {
-    lines.push(`SHARDS (${pack.shards.length}):`);
-    for (const sh of pack.shards.slice(0, 4)) {
-      lines.push(`  - ${sh.rel} [${sh.routes.join(', ') || 'no-routes'}]: ${sh.title}`);
-      if (pack.scope.route || pack.scope.squad) {
-        for (const b of sh.bullets.slice(0, 1)) lines.push(`    ${b}`);
-      }
-    }
+  const shardLine = formatCompactShardsLine(pack.shards);
+  if (shardLine) sections.push({ priority: 1, text: shardLine });
+  if (pack.fixtures?.length) {
+    const fxCompact = pack.fixtures.slice(0, 6).map((f) => {
+      const [k, t] = f.split(':');
+      return t && k.toLowerCase() === t.toLowerCase() ? k : f;
+    });
+    sections.push({ priority: 1, text: `FIXTURES | ${fxCompact.join(', ')}` });
   }
-
-  const fmtSig = (item) => {
-    const parts = [];
-    if (item.methods.length) parts.push(`fn:${item.methods.slice(0, 4).join(',')}`);
-    if (item.locators.length) parts.push(`loc:${item.locators.slice(0, 4).join(',')}`);
-    return `${item.className}(${parts.join('; ')})`;
-  };
 
   const { pages, components, builders, apiClients, seeders, flows } = pack.architecture;
-  if (pages.length) lines.push(`PAGES  | ${pages.slice(0, 4).map(fmtSig).join(' | ')}`);
-  if (components.length) lines.push(`COMPS  | ${components.slice(0, 5).map(fmtSig).join(' | ')}`);
-  if (builders.length) lines.push(`DATA   | ${builders.slice(0, 4).map(fmtSig).join(' | ')}`);
-  if (apiClients.length) lines.push(`API    | ${apiClients.slice(0, 4).map(fmtSig).join(' | ')}`);
-  if (seeders.length) lines.push(`SEEDS  | ${seeders.slice(0, 4).map(fmtSig).join(' | ')}`);
-  if (flows.length) lines.push(`FLOWS  | ${flows.slice(0, 4).map(fmtSig).join(' | ')}`);
+  if (pages.length) sections.push({ priority: 1, text: `PAGES  | ${pages.slice(0, 3).map((i) => formatEditReadyItem(i)).join(' | ')}` });
+  if (components.length) sections.push({ priority: 1, text: `COMPS  | ${components.slice(0, 4).map((i) => formatEditReadyItem(i)).join(' | ')}` });
+  if (builders.length) sections.push({ priority: 1, text: `DATA   | ${builders.slice(0, 3).map((i) => formatEditReadyItem(i, { includeKeys: true })).join(' | ')}` });
+  if (apiClients.length) sections.push({ priority: 1, text: `API    | ${apiClients.slice(0, 3).map((i) => formatEditReadyItem(i)).join(' | ')}` });
+  if (seeders.length) sections.push({ priority: 2, text: `SEEDS  | ${seeders.slice(0, 3).map((i) => formatEditReadyItem(i)).join(' | ')}` });
+  if (flows.length) sections.push({ priority: 2, text: `FLOWS  | ${flows.slice(0, 3).map((i) => formatEditReadyItem(i)).join(' | ')}` });
 
   if (!pack.tapeSummary && pack.tapes.length > 0) {
-    lines.push(`TAPES  | ${pack.tapes.slice(0, 8).map((t) => `${t.scenarioId}(${t.steps}s)`).join(', ')}`);
+    sections.push({ priority: 2, text: `TAPES  | ${pack.tapes.slice(0, 6).map((t) => `${t.scenarioId}(${t.steps}s)`).join(', ')}` });
   }
   const hasRichSpecs = Boolean(pack.reusePlan && !pack.tapeSummary && pack.reusePlan.matchedSpecs?.length > 0);
   if (!pack.specInfo && !hasRichSpecs && pack.specs.length > 0) {
-    lines.push(`SPECS  | ${pack.specs.slice(0, 8).join(', ')}`);
+    sections.push({ priority: 2, text: `SPECS  | ${pack.specs.slice(0, 6).join(', ')}` });
   }
 
-  return capToTokens(lines.join('\n'), maxTokens, 'narrow --route/--squad/--tape/--spec/--file/--entity/--action or raise --max-tokens');
+  return capToTokens(packSectionsProportionally(sections, maxTokens), maxTokens, 'narrow --route/--squad/--tape/--spec/--file/--entity/--action or raise --max-tokens');
 }
 
 const isMain = (() => {
@@ -558,11 +542,14 @@ if (isMain) {
   const maxTokens = Math.max(120, Math.min(2000, Number(getVal('--max-tokens')) || 400));
   const jsonOnly = args.includes('--json');
 
+  const t0 = Date.now();
   const pack = buildContextPack(process.cwd(), { route, squad, tape, spec, file, skill, entity, action });
+  const formatted = formatContextPack(pack, { maxTokens });
   if (jsonOnly) {
-    const out = { ...pack, tapeData: undefined, estimatedTokens: estimateTokens(formatContextPack(pack, { maxTokens })) };
+    const out = { ...pack, tapeData: undefined, estimatedTokens: estimateTokens(formatted) };
     console.log(JSON.stringify(out));
   } else {
-    console.log(formatContextPack(pack, { maxTokens }));
+    console.log(formatted);
   }
+  recordCliTokenUsage(process.cwd(), { command: 'context', stdoutText: formatted, durationMs: Date.now() - t0 });
 }

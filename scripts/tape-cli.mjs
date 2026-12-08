@@ -22,6 +22,7 @@ import { fileURLToPath } from 'node:url';
 import { validateTapeObject } from './validate-tapes.mjs';
 import { summarizeTapeCompact } from './context-pack.mjs';
 import { applyOntologyBindings, tryConsumeOntologyFlag } from './lib/tape-ontology-bind.mjs';
+import { applySemanticInvariantClone } from './lib/tape-semantic-clone.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const SAFE_SCENARIO_ID_RE = /^[a-z0-9][a-z0-9-]{1,80}$/;
@@ -179,14 +180,12 @@ export function cloneTape(
   rootDir,
   srcId,
   newId,
-  { title, charter, tags, personaRole, personaBuilder, setData = [], dryRun = false } = {}
+  { title, charter, tags, personaRole, personaBuilder, setData = [], forInvariant = '', atStep = null, dryRun = false } = {}
 ) {
   const src = readTape(rootDir, srcId);
   const safeNewId = assertSafeScenarioId(newId);
   const { full: destFull } = resolveTapePath(rootDir, safeNewId);
-  if (fs.existsSync(destFull)) {
-    throw new Error(`Target tape already exists: .exploratory/tapes/${safeNewId}.json`);
-  }
+  if (fs.existsSync(destFull)) throw new Error(`Target tape already exists: .exploratory/tapes/${safeNewId}.json`);
   const cloned = JSON.parse(JSON.stringify(src.data));
   cloned.scenarioId = safeNewId;
   cloned.recordedAt = new Date().toISOString();
@@ -195,9 +194,7 @@ export function cloneTape(
   if (tags && tags.length > 0) {
     cloned.tags = tags.map((t) => (t.startsWith('@') ? t : `@${t}`));
   } else if (charter && NON_SMOKE_CHARTERS.has(String(charter).trim().toLowerCase())) {
-    const preservedDomainTags = (Array.isArray(cloned.tags) ? cloned.tags : []).filter(
-      (t) => !/^@(?:p0|smoke|p1|regression)$/i.test(String(t))
-    );
+    const preservedDomainTags = (Array.isArray(cloned.tags) ? cloned.tags : []).filter((t) => !/^@(?:p0|smoke|p1|regression)$/i.test(String(t)));
     cloned.tags = ['@p1', '@regression', ...preservedDomainTags];
   }
   if (personaRole || personaBuilder) {
@@ -205,12 +202,12 @@ export function cloneTape(
     if (personaRole) cloned.persona.role = personaRole;
     if (personaBuilder) cloned.persona.dataBuilderRef = personaBuilder;
   }
+  const semanticClone = forInvariant || Number.isInteger(atStep)
+    ? applySemanticInvariantClone(rootDir, cloned, { forInvariant, atStep, charter })
+    : null;
   const res = writeValidatedTape(rootDir, safeNewId, cloned, { dryRun });
-  const dataOverridesApplied =
-    Array.isArray(setData) && setData.length > 0
-      ? applyBuilderDataOverrides(rootDir, setData, { dryRun })
-      : [];
-  return { ...res, tape: cloned, dataOverridesApplied };
+  const dataOverridesApplied = Array.isArray(setData) && setData.length > 0 ? applyBuilderDataOverrides(rootDir, setData, { dryRun }) : [];
+  return { ...res, tape: cloned, dataOverridesApplied, semanticClone };
 }
 
 const ALLOWED_STEP_PATCH_FIELDS = new Set([
@@ -582,12 +579,12 @@ if (isMain) {
             .filter(Boolean);
         } else if (a === '--persona-role') cloneOpts.personaRole = requireVal(args, ++i, a);
         else if (a === '--persona-builder') cloneOpts.personaBuilder = requireVal(args, ++i, a);
+        else if (a === '--for-invariant') cloneOpts.forInvariant = requireVal(args, ++i, a);
+        else if (a === '--at-step') cloneOpts.atStep = Number(requireVal(args, ++i, a));
         else if (a === '--set-data') {
           const kv = requireVal(args, ++i, a);
           const eqIdx = kv.indexOf('=');
-          if (eqIdx <= 0) {
-            throw new Error(`Invalid --set-data '${kv}'. Expected 'BuilderClass.method().property=value'.`);
-          }
+          if (eqIdx <= 0) throw new Error(`Invalid --set-data '${kv}'. Expected 'BuilderClass.method().property=value'.`);
           cloneOpts.setData.push({ ref: kv.slice(0, eqIdx).trim(), value: kv.slice(eqIdx + 1) });
         } else if (a.startsWith('--')) throw new Error(`Unknown flag '${a}' for 'clone'.`);
         else pos.push(a);
@@ -595,13 +592,8 @@ if (isMain) {
       const [srcId, newId] = pos;
       if (!srcId || !newId) throw new Error('Usage: npx cortex tape clone <srcId> <newId> [options]');
       const res = cloneTape(process.cwd(), srcId, newId, { ...cloneOpts, dryRun });
-      if (jsonOnly) {
-        console.log(JSON.stringify({ action: dryRun ? 'dry-run' : 'cloned', file: res.relFile, tape: res.tape }));
-      } else {
-        console.log(
-          `${dryRun ? 'DRY-RUN' : 'CLONED'} | ${res.relFile}\n${summarizeTapeCompact(res.tape)}`
-        );
-      }
+      if (jsonOnly) console.log(JSON.stringify({ action: dryRun ? 'dry-run' : 'cloned', file: res.relFile, tape: res.tape, ...(res.semanticClone ? { semanticClone: res.semanticClone } : {}) }));
+      else console.log(`${dryRun ? 'DRY-RUN' : 'CLONED'} | ${res.relFile}${res.semanticClone ? ` [${res.semanticClone.layer} ${res.semanticClone.truncatedFrom}->${res.semanticClone.truncatedTo}s]` : ''}\n${summarizeTapeCompact(res.tape)}`);
     } else if (sub === 'patch') {
       const pos = [];
       const opts = {

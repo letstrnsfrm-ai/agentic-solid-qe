@@ -15,6 +15,7 @@ import { readRuntimeCoverageState } from './coverage-matrix.mjs';
 import { renderTestDepthMarkdown } from './test-depth-planner.mjs';
 import { parsePlaywrightJsonResults } from './verify-flake-telemetry.mjs';
 import { normalizeNfrAnnotations, normalizeRuntimeAnomalies } from './nfr-map-panel.mjs';
+import { summarizeCliTokenUsage, renderTokenTelemetryMarkdown } from './token-telemetry.mjs';
 
 const PROTECTED_TOP_LEVEL = new Set(['.git', 'node_modules', 'scripts', 'src', 'package.json', 'tsconfig.json']);
 const STATUS_ICONS = {
@@ -157,6 +158,7 @@ export function buildCiSummary(rootDir = process.cwd(), { squad = null } = {}) {
     nfrCoverage: report.nfrCoverage || null,
     testDepth: report.testDepth || null,
     stability: parsePlaywrightJsonResults(path.join(resolvedRoot, 'playwright-report', 'results.json')),
+    tokenTelemetry: summarizeCliTokenUsage(resolvedRoot),
     coverageMatrix: matrix,
     ontologyCoverage: report.ontologyCoverage || null,
     lastRun: runtimeState.lastRun || null,
@@ -289,6 +291,10 @@ export function renderCiSummaryMarkdown(summary) {
     if (defects.length > 10) lines.push(`- _...and ${defects.length - 10} more defect(s)._`);
   }
   lines.push('');
+
+  if (summary.tokenTelemetry?.calls > 0) {
+    lines.push(renderTokenTelemetryMarkdown(summary.tokenTelemetry));
+  }
 
   if (summary.recommendedNextAction) {
     lines.push('### Recommended Next Action');
