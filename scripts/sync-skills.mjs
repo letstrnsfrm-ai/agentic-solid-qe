@@ -722,6 +722,7 @@ export interface ErrorBannerContract extends IdentifiableComponent {
   for (const sharedPath of [
     'src/contracts/api-client.contract.ts',
     'src/contracts/flow.contract.ts',
+    'src/contracts/mutation-receipt.contract.ts',
     'src/contracts/state-seeder.contract.ts',
     'src/contracts/stateless-helper.contract.ts',
     'src/contracts/wizard-step.contract.ts',
@@ -1256,6 +1257,7 @@ const coreEnginePaths = [
   'scripts/self-test.mjs',
   'src/shared/api/app-api.client.ts',
   'src/shared/api/auth-token.bridge.ts',
+  'src/shared/api/mutation-receipt.helper.ts',
   'src/shared/data/relative-date.helper.ts',
   'src/shared/ui/explore-handshake.ts',
   'src/shared/ui/overlay-handler.ts',
@@ -1448,6 +1450,7 @@ if (command === 'init') {
     'src/contracts/error-banner.contract.ts',
     'src/contracts/api-client.contract.ts',
     'src/contracts/flow.contract.ts',
+    'src/contracts/mutation-receipt.contract.ts',
     'src/contracts/state-seeder.contract.ts',
     'src/contracts/stateless-helper.contract.ts',
     'src/contracts/catalog-list.contract.ts',

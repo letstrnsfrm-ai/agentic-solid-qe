@@ -33,6 +33,8 @@ import {
   spawnAsync,
   summarizeRepeatRuns,
 } from './lib/verify-helpers.mjs';
+import { deduplicatePlaywrightFailureText } from './lib/verify-failure-dedup.mjs';
+import { recordCliTokenUsage } from './lib/token-telemetry.mjs';
 import {
   formatStabilitySummaryLine,
   parsePlaywrightJsonResults,
@@ -253,9 +255,9 @@ export async function runFastVerify({
         ...(pwSummary ? { summary: pwSummary.summaryLine } : {}),
       };
       if (pwRes.status !== 0) {
-        const blocks = pwSummary?.failureBlocks?.length
-          ? pwSummary.failureBlocks.join('\n')
-          : capLines(pwRes.stderr || pwRes.stdout || '', { maxLines: 25 });
+        const deduped = deduplicatePlaywrightFailureText(`${pwRes.stdout || ''}\n${pwRes.stderr || ''}`);
+        const blocks = deduped
+          || (pwSummary?.failureBlocks?.length ? pwSummary.failureBlocks.join('\n') : capLines(pwRes.stderr || pwRes.stdout || '', { maxLines: 25 }));
         const ctxHint = pwSummary?.errorContextPaths?.length
           ? `\nArtifacts: ${pwSummary.errorContextPaths.join(', ')}`
           : '';
@@ -493,15 +495,21 @@ if (isMain) {
     compact: parsed.compactOut,
   })
     .then((res) => {
+      let printed = '';
       if (parsed.jsonOut) {
-        console.log(JSON.stringify(res, null, 2));
+        printed = JSON.stringify(res, null, 2);
+        console.log(printed);
       } else if (res.ok) {
         const parts = Object.entries(res.stages)
           .map(([k, v]) => `${k}:${v.summary ? `${v.summary} ` : ''}${v.durationMs}ms`)
           .join(', ');
         const repeatSuffix = res.repeatSummary ? ` | ${formatRepeatSummaryLine(res.repeatSummary)}` : '';
-        console.log(`✅ verify (${res.mode}) passed in ${res.totalMs}ms [${parts}]${repeatSuffix}`);
+        printed = `✅ verify (${res.mode}) passed in ${res.totalMs}ms [${parts}]${repeatSuffix}`;
+        console.log(printed);
+      } else {
+        printed = res.failedStage?.output || '';
       }
+      recordCliTokenUsage(process.cwd(), { command: 'verify', subcommand: res.mode, stdoutText: printed, durationMs: res.totalMs, outcome: res.ok ? 'ok' : 'fail' });
       process.exit(res.ok ? 0 : 1);
     })
     .catch((err) => {

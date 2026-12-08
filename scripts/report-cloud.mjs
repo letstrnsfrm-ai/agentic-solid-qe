@@ -20,6 +20,7 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { computeTokenFootprint } from './lib/cli-output.mjs';
 import { buildCloudOntologyCoverage } from './lib/ontology.mjs';
+import { summarizeCliTokenUsage } from './lib/token-telemetry.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -511,11 +512,11 @@ export function buildSanitizedReport({ prNumber } = {}) {
       totalNfrSpecs: Number(nfrCov.totalNfrSpecs ?? 0), nfrTapes: Number(nfrCov.nfrTapes ?? 0),
     },
     ...buildCloudOntologyCoverage(covJson),
-    componentCount: Number(counts.components ?? 0),
-    pageCount: Number(counts.pages ?? 0),
-    apiClientCount: Number(counts.apiClients ?? 0),
-    openDefectCount: Number(counts.openDefects ?? 0),
+    componentCount: Number(counts.components ?? 0), pageCount: Number(counts.pages ?? 0),
+    apiClientCount: Number(counts.apiClients ?? 0), openDefectCount: Number(counts.openDefects ?? 0),
     tokenFootprint: computeTokenFootprint(ROOT),
+    tokenTelemetry: summarizeCliTokenUsage(ROOT),
+    ...(covJson.testDepth ? { testDepth: covJson.testDepth } : {}),
   };
 }
 

@@ -20,6 +20,7 @@ import { captureCheckpointStorageState } from './lib/explore-checkpoint.mjs';
 import { getExploreStartReuseHint } from './lib/spec-reuse-index.mjs';
 import { assertExploreActionSafe, assertExploreStartSafe } from './lib/domain-learning/safety-policy.mjs';
 import { SPA_EXPLORE_ACTIONS, SPA_VALUE_ACTIONS, autoDistillExploreOntology, coalesceCompositeSpaSteps, normalizeExploreAction, remapStepIndices, synthesizeMeaningfulExpectedStates } from './lib/explore-spa-coalesce.mjs';
+import { resolveEntityBuilder } from './lib/builder-resolver.mjs';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const ROOT = process.cwd();
@@ -321,7 +322,7 @@ export function isSensitiveInput(fieldMeta = {}, value = '') {
   return false;
 }
 
-export function redactInputToBuilderRef(fieldMeta = {}, value = '', scenarioId = 'explore') {
+export function redactInputToBuilderRef(fieldMeta = {}, value = '', scenarioId = 'explore', rootDir = '') {
   const pascal = String(scenarioId)
     .split(/[^a-zA-Z0-9]+/)
     .filter(Boolean)
@@ -348,11 +349,10 @@ export function redactInputToBuilderRef(fieldMeta = {}, value = '', scenarioId =
     prop = `field${prop[0].toUpperCase()}${prop.slice(1)}`;
   }
   const redacted = isSensitiveInput(fieldMeta, value);
+  const existingBuilder = rootDir ? resolveEntityBuilder(rootDir, { propName: prop, scenarioId }) : null;
+  if (existingBuilder) return { dataBuilderRef: existingBuilder.ref, redacted };
   const safeBuilderClass = /^\d/.test(builderClass) ? `Scenario${builderClass}` : builderClass;
-  return {
-    dataBuilderRef: `${safeBuilderClass}.standard().${prop}`,
-    redacted,
-  };
+  return { dataBuilderRef: `${safeBuilderClass}.standard().${prop}`, redacted };
 }
 
 export function interpolateVariables(template, variables = {}) {

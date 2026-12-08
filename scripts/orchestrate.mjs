@@ -33,6 +33,8 @@ import {
   formatMarkdownNfrHealth,
 } from './lib/nfr-orchestration.mjs';
 import { appendTestDepthGateOptions } from './lib/test-depth-planner.mjs';
+import { formatCompactGateOptions, loadPickedGateOption, saveLastGateOptions } from './lib/gate-options-compact.mjs';
+import { formatCompactTokenTelemetry, recordCliTokenUsage, summarizeCliTokenUsage } from './lib/token-telemetry.mjs';
 import { discoverLegacyTests, MIGRATION_MANIFEST_REL_PATH } from './legacy-test-migrator.mjs';
 import {
   selectNextWaveBatch,
@@ -661,7 +663,7 @@ export function computeBlueprintFingerprint(bp) {
   ].join('|');
 }
 
-export function formatCompactBlueprint(bp) {
+export function formatCompactBlueprint(bp, { allOptions = false, rootDir = '' } = {}) {
   const h = bp.healthSnapshot;
   const lines = [
     `CORTEX | ${bp.targetApp.appName} (${bp.targetApp.baseUrl || 'unconfigured'}) | ${bp.maturityStage}`,
@@ -672,10 +674,10 @@ export function formatCompactBlueprint(bp) {
   ];
   const opts = bp.nextAction?.gatePayload?.options;
   if (Array.isArray(opts) && opts.length > 0) {
-    lines.push(
-      `GATE_OPTIONS | ${opts.map((o, i) => `[${i + 1}] ${o.label} -> ${o.command}`).join(' | ')}`
-    );
+    lines.push(formatCompactGateOptions(opts, { allOptions }));
   }
+  const tokLine = rootDir ? formatCompactTokenTelemetry(summarizeCliTokenUsage(rootDir)) : '';
+  if (tokLine) lines.push(tokLine);
   return lines.join('\n');
 }
 
@@ -2683,16 +2685,35 @@ Usage:
         process.exit(1);
       });
   } else {
-    const blueprint = buildOrchestrationBlueprint(rootDir, { squad });
-    const useCompact = !jsonOut && (compactOut || isCompactMode(args));
-
-    if (jsonOut) {
-      console.log(JSON.stringify(blueprint, null, 2));
-    } else if (useCompact) {
-      console.log(formatCompactBlueprint(blueprint));
-    } else {
-      console.log(formatBlueprintMarkdown(blueprint));
+    const pickIdx = args.indexOf('--pick');
+    if (pickIdx !== -1) {
+      const pickVal = args[pickIdx + 1];
+      try {
+        const chosen = loadPickedGateOption(rootDir, pickVal);
+        const execRes = executeSafeGateOption(rootDir, chosen);
+        if (jsonOut) console.log(JSON.stringify({ picked: chosen, ...execRes }, null, 2));
+        else if (execRes.stdout) process.stdout.write(execRes.stdout);
+        if (execRes.stderr && !jsonOut) process.stderr.write(execRes.stderr);
+        if (!execRes.executed && !jsonOut) console.error(`⚠️  ${execRes.reason}`);
+        recordCliTokenUsage(rootDir, { command: 'orchestrate', subcommand: 'pick', stdoutText: execRes.stdout || '', outcome: execRes.exitCode === 0 ? 'ok' : 'fail' });
+        process.exit(execRes.executed ? (execRes.exitCode ?? 0) : 1);
+      } catch (err) {
+        console.error(`❌ orchestrate --pick: ${err.message}`);
+        process.exit(1);
+      }
     }
+    const t0 = Date.now();
+    const allOptions = args.includes('--all-options');
+    const blueprint = buildOrchestrationBlueprint(rootDir, { squad });
+    saveLastGateOptions(rootDir, blueprint.nextAction?.gatePayload?.options || []);
+    const useCompact = !jsonOut && (compactOut || isCompactMode(args));
+    const rendered = jsonOut
+      ? JSON.stringify(blueprint, null, 2)
+      : useCompact
+        ? formatCompactBlueprint(blueprint, { allOptions, rootDir })
+        : formatBlueprintMarkdown(blueprint);
+    console.log(rendered);
+    recordCliTokenUsage(rootDir, { command: 'orchestrate', subcommand: useCompact ? 'compact' : 'full', stdoutText: rendered, durationMs: Date.now() - t0 });
 
     if (runNext) {
       if (!blueprint.nextAction.autoRunnable) {
