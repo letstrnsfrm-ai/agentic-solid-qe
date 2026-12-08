@@ -932,7 +932,7 @@ for (const targetFile of allCodeAndArtifactFiles) {
       if (
         literalVal &&
         literalVal !== 'invalid-test-credential' &&
-        !literalVal.startsWith('${') &&
+        !literalVal.includes('${') &&
         !literalVal.startsWith('<') &&
         !/^\$[A-Z_][A-Z0-9_]*$/.test(literalVal)
       ) {

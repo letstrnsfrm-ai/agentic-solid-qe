@@ -73,10 +73,56 @@ export function loadPickedGateOption(rootDir, pickIndex) {
 }
 
 function summarizeOptionLabel(label = '') {
-  return String(label || '')
-    .replace(/\s+/g, ' ')
-    .trim()
-    .slice(0, 96);
+  const clean = String(label || '').replace(/\s+/g, ' ').trim();
+  if (clean.length <= 96) return clean;
+  const cut = clean.slice(0, 93);
+  const lastSpace = cut.lastIndexOf(' ');
+  return `${(lastSpace > 50 ? cut.slice(0, lastSpace) : cut).trimEnd()}...`;
+}
+
+const SAFE_ORCHESTRATE_FLAGS = new Set([
+  '--bootstrap',
+  '--discover-shards',
+  '--ci-init',
+  '--context',
+  '--reuse',
+  '--verify',
+  '--loop',
+  '--heal-action',
+]);
+
+const FORBIDDEN_ORCHESTRATE_FLAGS = new Set(['--pick', '--resume-gate', '--explore']);
+
+const DETERMINISTIC_SUBCMD_SCRIPTS = {
+  compile: 'compile-tape.mjs',
+  verify: 'verify-fast.mjs',
+  heal: 'heal-drift.mjs',
+  graph: 'build-domain-graph.mjs',
+  audit: 'audit-solid.mjs',
+  gaps: 'analyze-coverage.mjs',
+  tape: 'tape-cli.mjs',
+  wave: 'migration-wave-factory.mjs',
+  context: 'context-pack.mjs',
+  reuse: 'lib/reuse-cli.mjs',
+  ontology: 'lib/ontology.mjs',
+  learn: 'lib/learn-cli.mjs',
+};
+
+/**
+ * Resolves a parsed gate command (`subcmd`, `restArgs`) to an allowlisted deterministic
+ * local script path relative to `scripts/`, or `null` if it requires an interactive agent seat.
+ */
+export function resolveDeterministicGateScript(subcmd, restArgs = []) {
+  if (!subcmd) return null;
+  if (Object.hasOwn(DETERMINISTIC_SUBCMD_SCRIPTS, subcmd)) {
+    return DETERMINISTIC_SUBCMD_SCRIPTS[subcmd];
+  }
+  if (subcmd === 'orchestrate') {
+    const flags = restArgs.filter((a) => String(a).startsWith('--'));
+    if (flags.some((f) => FORBIDDEN_ORCHESTRATE_FLAGS.has(f))) return null;
+    if (flags.some((f) => SAFE_ORCHESTRATE_FLAGS.has(f))) return 'orchestrate.mjs';
+  }
+  return null;
 }
 
 /**

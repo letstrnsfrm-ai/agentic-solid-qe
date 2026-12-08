@@ -33,7 +33,12 @@ import {
   formatMarkdownNfrHealth,
 } from './lib/nfr-orchestration.mjs';
 import { appendTestDepthGateOptions } from './lib/test-depth-planner.mjs';
-import { formatCompactGateOptions, loadPickedGateOption, saveLastGateOptions } from './lib/gate-options-compact.mjs';
+import {
+  formatCompactGateOptions,
+  loadPickedGateOption,
+  resolveDeterministicGateScript,
+  saveLastGateOptions,
+} from './lib/gate-options-compact.mjs';
 import { formatCompactTokenTelemetry, recordCliTokenUsage, summarizeCliTokenUsage } from './lib/token-telemetry.mjs';
 import { discoverLegacyTests, MIGRATION_MANIFEST_REL_PATH } from './legacy-test-migrator.mjs';
 import {
@@ -2109,17 +2114,6 @@ export function resolveGateChoice(blueprint, gateId, choiceIndex) {
   };
 }
 
-const DETERMINISTIC_GATE_SCRIPTS = {
-  compile: 'compile-tape.mjs',
-  verify: 'verify-fast.mjs',
-  heal: 'heal-drift.mjs',
-  graph: 'build-domain-graph.mjs',
-  audit: 'audit-solid.mjs',
-  gaps: 'analyze-coverage.mjs',
-  tape: 'tape-cli.mjs',
-  wave: 'migration-wave-factory.mjs',
-};
-
 function splitSimpleCommand(cmd) {
   const str = String(cmd || '').trim();
   if (!str) return [];
@@ -2168,7 +2162,8 @@ export function executeSafeGateOption(rootDir, option) {
   const subcmd = tokens[idx];
   const restArgs = tokens.slice(idx + 1);
 
-  if (!subcmd || !Object.hasOwn(DETERMINISTIC_GATE_SCRIPTS, subcmd)) {
+  const scriptRel = resolveDeterministicGateScript(subcmd, restArgs);
+  if (!scriptRel) {
     return {
       executed: false,
       requiresAgentSeat: true,
@@ -2176,7 +2171,7 @@ export function executeSafeGateOption(rootDir, option) {
     };
   }
 
-  const scriptPath = path.join(__dirname, DETERMINISTIC_GATE_SCRIPTS[subcmd]);
+  const scriptPath = path.join(__dirname, scriptRel);
   const res = spawnSync(process.execPath, [scriptPath, ...restArgs], {
     cwd: rootDir,
     encoding: 'utf8',

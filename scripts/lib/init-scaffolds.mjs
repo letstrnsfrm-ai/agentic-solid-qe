@@ -300,14 +300,36 @@ import { test as setup } from '@playwright/test';
 
 const loginPath = process.env.LOGIN_PATH ?? '/';
 
+const AUTH_MAX_AGE_MS = Number(process.env.AUTH_STATE_MAX_AGE_MS ?? 20 * 60 * 1000);
+
+function hasFreshAuthState(authFile: string): boolean {
+  if (process.env.FORCE_AUTH_REFRESH === '1' || !fs.existsSync(authFile)) return false;
+  try {
+    const stat = fs.statSync(authFile);
+    if (Date.now() - stat.mtimeMs > AUTH_MAX_AGE_MS) return false;
+    const data = JSON.parse(fs.readFileSync(authFile, 'utf8')) as {
+      cookies?: unknown[];
+      origins?: Array<{ localStorage?: Array<{ name: string; value: string }> }>;
+    };
+    const hasCookies = Array.isArray(data.cookies) && data.cookies.length > 0;
+    const hasToken = (data.origins ?? []).some((o) =>
+      (o.localStorage ?? []).some((kv) => /token|auth|session|jwt/i.test(kv.name) && Boolean(kv.value))
+    );
+    return hasCookies || hasToken;
+  } catch {
+    return false;
+  }
+}
+
 async function mintPersonaState(
   page: import('@playwright/test').Page,
   authFile: string,
   username: string,
   password: string
 ): Promise<void> {
+  if (hasFreshAuthState(authFile)) return;
   fs.mkdirSync(path.dirname(authFile), { recursive: true, mode: 0o700 });
-  await page.goto(loginPath);
+  await page.goto(loginPath, { waitUntil: 'domcontentloaded' });
 
   const userInput = page
     .getByLabel(/username|email/i)
@@ -324,11 +346,17 @@ async function mintPersonaState(
     .or(page.locator('button[type="submit"], input[type="submit"]'))
     .first();
 
-  if ((await userInput.count()) > 0 && (await passInput.count()) > 0) {
+  await userInput.waitFor({ state: 'visible', timeout: 8_000 }).catch(() => undefined);
+  if ((await userInput.isVisible().catch(() => false)) && (await passInput.isVisible().catch(() => false))) {
+    const preLoginUrl = page.url();
     await userInput.fill(username);
     await passInput.fill(password);
     await submitBtn.click();
-    await page.waitForLoadState('domcontentloaded');
+    await Promise.race([
+      passInput.waitFor({ state: 'hidden', timeout: 10_000 }),
+      page.waitForURL((url) => url.href !== preLoginUrl, { timeout: 10_000 }),
+    ]).catch(() => undefined);
+    await page.waitForLoadState('networkidle', { timeout: 5_000 }).catch(() => undefined);
   }
 
   await page.context().storageState({ path: authFile });
