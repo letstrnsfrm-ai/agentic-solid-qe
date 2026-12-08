@@ -370,7 +370,7 @@ export function auditPitOfSuccess({
     const codeOnly = stripComments(raw);
     totalTests += (codeOnly.match(/\btest(?:\.(?:skip|fixme|only))?\s*\(\s*['"`]/g) || []).length;
 
-    if (/\b(?:apiClient|[a-zA-Z0-9_]*Seeder)\b/.test(codeOnly)) {
+    if (/\b(?:[a-zA-Z0-9_]*Api(?:Client)?|[a-zA-Z0-9_]*Seeder)\b/.test(codeOnly)) {
       specsUsingApiOrSeeder += 1;
     }
     if (/\b(?:a11yCollector|perfCollector|securityCollector|layoutCollector)\b|@nfr\b/.test(codeOnly)) {

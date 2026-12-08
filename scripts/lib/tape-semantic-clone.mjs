@@ -205,7 +205,11 @@ export function applySemanticInvariantClone(
     }
   }
 
-  clonedTape.semanticSteps = truncatedSteps.map((s, idx) => ({ ...s, stepIndex: idx + 1 }));
+  clonedTape.semanticSteps = truncatedSteps.map((s, idx) => {
+    const copy = { ...s, stepIndex: idx + 1 };
+    if (idx === truncatedSteps.length - 1) delete copy.waitForUrl;
+    return copy;
+  });
   const finalStepIdx = clonedTape.semanticSteps.length || 1;
   const layer = classifyInvariantLayer(invariant, charter || clonedTape.charter);
 

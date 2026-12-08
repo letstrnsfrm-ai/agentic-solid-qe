@@ -380,7 +380,7 @@ export function parseNetworkContracts(networkOutput = '', existing = []) {
       urlPath = urlPath.split(/[?#]/)[0];
     }
     // Skip static assets
-    if (/\.(js|css|png|jpg|jpeg|svg|ico|woff2?|map)(\?|$)/i.test(urlPath)) continue;
+    if (/\.(js|css|png|jpg|jpeg|svg|ico|woff2?|map|webmanifest)(\?|$)/i.test(urlPath)) continue;
     const afterUrl = line.slice((m.index || 0) + m[0].length);
     const statusMatches = [...afterUrl.matchAll(/\b([2-5]\d{2})\b/g)];
     const expectedStatus = statusMatches.length > 0 ? Number(statusMatches[statusMatches.length - 1][1]) : 200;
@@ -1858,6 +1858,15 @@ async function cmdFinish(args) {
     }
   }
 
+  if (state?.url && Array.isArray(draftTape.semanticSteps) && draftTape.semanticSteps.length > 0) {
+    const lastStep = draftTape.semanticSteps.filter((s) => s && s.action !== 'wait').slice(-1)[0];
+    if (lastStep && !lastStep.waitForUrl) {
+      try {
+        const finalPath = new URL(state.url).pathname;
+        if (finalPath && finalPath !== '/' && finalPath !== lastStep.pageRoute) lastStep.waitForUrl = finalPath;
+      } catch { /* ignore invalid state.url */ }
+    }
+  }
   const finalized = finalizeDraftTape(draftTape, scenarioId);
   autoDistillExploreOntology(finalized, ROOT);
   const { validateTapeObject } = await import('./validate-tapes.mjs');

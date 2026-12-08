@@ -302,6 +302,8 @@ export function parseVerifyArgs(args = []) {
         throw new Error(`Invalid --repeat value '': must be a positive integer (>= 1).`);
       }
       repeat = parseRepeatCount(val);
+    } else if (!a.startsWith('-') && /\.(spec|test)\.[mc]?[jt]s$/i.test(a)) {
+      specs.push(a);
     }
   }
 

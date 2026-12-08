@@ -26,7 +26,17 @@ import {
   getNfrFixtureEntries,
 } from './lib/compile-nfr-helpers.mjs';
 import { buildSpaImportLines, compileSpaStepAction, formatGovernedLocatorInit, resolveStepInputExpr } from './lib/compile-spa-helpers.mjs';
-import { buildExtraOracleBuilderMethods, compileAriaSnapshotAssertion, compileStatusAssertion } from './lib/compile-oracle-helpers.mjs';
+import {
+  ORACLE_STRING_BUILDER_METHODS,
+  buildExtraOracleBuilderMethods,
+  compileAriaSnapshotAssertion,
+  compileStatusAssertion,
+  compileUrlAssertion,
+  renderOracleBuilderMethod,
+  resolveGotoOpenArg,
+  resolvePageDefaultRoute,
+  wrapStepWithMutationReceipt,
+} from './lib/compile-oracle-helpers.mjs';
 import { mergeCompiledTestIntoSpec, resolveTargetSpecWithRollover } from './lib/compile-spec-appender.mjs';
 import {
   FORBIDDEN_IDENTIFIERS,
@@ -713,6 +723,7 @@ export function compileSessionTape({
         const injectedMethodsCode = missingMethods
           .map((mName) => {
             assertSafeJsIdentifier(mName, 'Data Builder method');
+            if (ORACLE_STRING_BUILDER_METHODS.has(mName)) return renderOracleBuilderMethod(mName, tape);
             const props = methodMap.get(mName);
             if (!props || props.size === 0) {
               return `  static ${mName}(): Record<string, string> {\n    return { role: 'standard' };\n  }`;
@@ -759,6 +770,7 @@ export function compileSessionTape({
       const methodsCode = [...methodMap.entries()]
         .map(([mName, props]) => {
           assertSafeJsIdentifier(mName, 'Data Builder method');
+          if (ORACLE_STRING_BUILDER_METHODS.has(mName)) return renderOracleBuilderMethod(mName, tape);
           if (!props || props.size === 0) {
             return `  static ${mName}() {\n    return {\n      role: 'standard',\n    };\n  }`;
           }
@@ -769,7 +781,7 @@ export function compileSessionTape({
         })
         .join('\n\n');
 
-      const extraOracleMethods = buildExtraOracleBuilderMethods(tape, builderClass);
+      const extraOracleMethods = buildExtraOracleBuilderMethods(tape, builderClass, new Set(methodMap.keys()));
       const allMethodsCode = [methodsCode, ...extraOracleMethods].filter(Boolean).join('\n\n');
       const needsRequireEnv = allMethodsCode.includes('requireEnv(');
       const codeContent = `${needsRequireEnv ? REQUIRE_ENV_HELPER_CODE : ''}/**
@@ -1247,22 +1259,7 @@ ${compProps ? compProps + '\n' : ''}
   constructor(private readonly page: Page) {
 ${compInits ? compInits + '\n' : ''}  }
 
-  async open(routePath = ${JSON.stringify(
-        (() => {
-          if (tape.baseUrl && domainGraph?.targetApp?.baseUrl) {
-            try {
-              if (new URL(tape.baseUrl).origin !== new URL(domainGraph.targetApp.baseUrl).origin) {
-                const firstGoto = (tape.semanticSteps || []).find((s) => s.action === 'goto');
-                const rawRoute = firstGoto?.locatorContract?.value || firstGoto?.pageRoute || '/';
-                return rawRoute.startsWith('http') ? rawRoute : new URL(rawRoute, tape.baseUrl).toString();
-              }
-            } catch {
-              /* fallback '/' */
-            }
-          }
-          return '/';
-        })()
-      )}): Promise<void> {
+  async open(routePath = ${JSON.stringify(resolvePageDefaultRoute(tape, domainGraph))}): Promise<void> {
     const resolved = ${(() => {
       if (tape.baseUrl && domainGraph?.targetApp?.baseUrl) {
         try {
@@ -1722,6 +1719,8 @@ export { expect };
     const spaImportsUsed = new Set();
     const primaryPageFixture = pageFixtureDescriptors.keys().next().value;
 
+    const receiptVarsByStep = new Map();
+    const oracleExtraImports = [];
     for (const step of tape.semanticSteps || []) {
       const inputExpr = resolveStepInputExpr(step.inputDataRef, parseBuilderRef, assertSafeJsIdentifier).expr;
 
@@ -1757,25 +1756,13 @@ export { expect };
         }
       } else if (step.action === 'goto') {
         const targetRoute = step.locatorContract?.value || step.pageRoute || '/';
-        const isAbsoluteUrl = /^https?:\/\//i.test(targetRoute);
-        let isCrossOriginRelative = false;
-        if (targetRoute.startsWith('/') && tape.baseUrl && domainGraph?.targetApp?.baseUrl) {
-          try {
-            if (new URL(tape.baseUrl).origin !== new URL(domainGraph.targetApp.baseUrl).origin) {
-              isCrossOriginRelative = true;
-            }
-          } catch {
-            /* keep relative targetRoute */
-          }
-        }
         if (primaryPageFixture) {
           groupMatchKeys.add(primaryPageFixture);
           const firstGotoRoute = (tape.semanticSteps || []).find((s) => s.action === 'goto')?.locatorContract?.value || (tape.semanticSteps || []).find((s) => s.action === 'goto')?.pageRoute || '/';
-          if (isAbsoluteUrl || (isCrossOriginRelative && targetRoute === firstGotoRoute)) {
-            stmt = `await ${primaryPageFixture}.open();`;
-          } else {
-            stmt = `await ${primaryPageFixture}.open(${JSON.stringify(targetRoute)});`;
-          }
+          const openArg = resolveGotoOpenArg(targetRoute, tape.baseUrl, resolvePageDefaultRoute(tape, domainGraph), { domainGraph, firstGotoRoute });
+          stmt = openArg
+            ? `await ${primaryPageFixture}.open(${JSON.stringify(openArg)});`
+            : `await ${primaryPageFixture}.open();`;
         }
       } else if (step.action === 'route') {
         const chaosCompiled = compileChaosRouteStep(step, tape);
@@ -1846,6 +1833,12 @@ export { expect };
           capturedVarsDeclared.add(safeCapVar);
           stmt += `\n${safeCapVar} = (await ${locRef}.textContent()) ?? '';`;
         }
+        const wrappedReceipt = wrapStepWithMutationReceipt(stmt, tape, step.stepIndex, {
+          injectedFixtures,
+          extraImports: oracleExtraImports,
+        });
+        stmt = wrappedReceipt.stmt;
+        if (wrappedReceipt.receiptVarName) receiptVarsByStep.set(step.stepIndex, wrappedReceipt.receiptVarName);
       }
 
       if (stmt) {
@@ -1945,7 +1938,8 @@ export { expect };
         const apiFix = apiDesc?.fixtureProp || 'apiClient';
         const matchingNc = (tape.networkContracts || []).find((nc) => nc.clientCandidate === state.targetComponent);
         const endpointArg = JSON.stringify(matchingNc?.urlPattern || '/api/v1/resource');
-        assertStmt = compileStatusAssertion(state, { apiFix, endpointArg });
+        const receiptVarName = receiptVarsByStep.get(state.afterStepIndex) || '';
+        assertStmt = compileStatusAssertion(state, { apiFix, endpointArg, receiptVarName });
       } else if (
         state.assertionType === 'toBeVisible' ||
         state.assertionType === 'toBeHidden' ||
@@ -1961,11 +1955,7 @@ export { expect };
       } else if (state.assertionType === 'toMatchAriaSnapshot') {
         assertStmt = compileAriaSnapshotAssertion(targetExpr, valExpr);
       } else if (state.assertionType === 'toHaveURL') {
-        const rawUrl = String(state.expectedValueRef || '').trim();
-        const urlArg = valExpr
-          ? `new RegExp(String(${valExpr}).replace(/[.*+?^\${}()|[\\]\\\\]/g, '\\\\$&'))`
-          : `new RegExp(${JSON.stringify(rawUrl.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))})`;
-        assertStmt = `await expect(${targetExpr}.page()).toHaveURL(${urlArg});`;
+        assertStmt = compileUrlAssertion(state, { targetExpr, valExpr, injectedFixtures });
       } else if (state.assertionType === 'toHaveScreenshot') {
         const ratio =
           typeof state.maxDiffPixelRatio === 'number' &&
@@ -2044,7 +2034,7 @@ export { expect };
       }
     }
 
-    const extraNodeImports = [...buildSpaImportLines(spaImportsUsed)];
+    const extraNodeImports = [...buildSpaImportLines(spaImportsUsed), ...oracleExtraImports];
     let resumesFromPreamble = '';
     if (tape.resumesFrom && typeof tape.resumesFrom === 'object') {
       const rf = tape.resumesFrom;

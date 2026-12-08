@@ -199,9 +199,14 @@ export function synthesizeTriLayerExpectedStates(finalized) {
   }
 
   // Layer 3: Structural ARIA Snapshot on multi-step / mutating flows (parameterized in Data Builder)
+  // Avoid synthesizing stale pre-click form controls when the final action navigated to a new route without a post-action snapshot.
+  const navigatedAwayWithoutExcerpt =
+    Boolean(lastStep.waitForUrl) &&
+    lastStep.waitForUrl !== lastStep.pageRoute &&
+    !finalized.ariaSnapshotExcerpt;
   const hasAriaEvidence =
     Boolean(finalized.ariaSnapshotExcerpt) ||
-    (mutatingNc && steps.length >= 3);
+    (mutatingNc && steps.length >= 3 && !navigatedAwayWithoutExcerpt);
   if (hasAriaEvidence) {
     states.push({
       description: `Verify ${lastStep.componentCandidate} structural ARIA snapshot`,
