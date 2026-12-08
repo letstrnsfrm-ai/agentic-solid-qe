@@ -146,11 +146,25 @@ test('auditSpecAssertionQuality flags tautologies, wildcard regexes, non-retryin
     test('visibility only test @smoke', async ({ listPage }) => {
       await expect(listPage.header).toBeVisible();
       await expect(listPage.table).toBeVisible();
+      await expect(listPage.footer).toBeVisible();
     });
 
     test('sole toBeDefined test @smoke', async ({ listPage }) => {
       const id = await listPage.firstId();
       expect(id).toBeDefined();
+    });
+
+    test('dogfooding clean: string token length check and 2-assertion empty-state check @regression', async ({ listPage }) => {
+      const tokens = 'John Doe'.split(/\\s+/);
+      await expect(listPage.firstName).toHaveValue(tokens[0]);
+      if (tokens.length > 1) {
+        await expect(listPage.lastName).toHaveValue(tokens[1]);
+      }
+    });
+
+    test('dogfooding clean: 2-assertion empty state @regression', async ({ listPage }) => {
+      await expect(listPage.header).toBeVisible();
+      await expect(listPage.noRecords).toBeVisible();
     });
   `;
   const advisories = auditSpecAssertionQuality('tests/list.spec.ts', spec);
@@ -158,8 +172,8 @@ test('auditSpecAssertionQuality flags tautologies, wildcard regexes, non-retryin
   assert.ok(advisories.some((a) => a.includes('toBeGreaterThanOrEqual(0)')));
   assert.ok(advisories.some((a) => a.includes('wildcard regex')));
   assert.ok(advisories.some((a) => a.includes('non-retrying')));
-  assert.ok(advisories.some((a) => a.includes('conditional `if (...)`')));
-  assert.ok(advisories.some((a) => a.includes('only check visibility')));
+  assert.equal(advisories.filter((a) => a.includes('conditional `if (...)`')).length, 1);
+  assert.equal(advisories.filter((a) => a.includes('only check visibility')).length, 1);
   assert.ok(advisories.some((a) => a.includes('toBeDefined')));
 });
 
