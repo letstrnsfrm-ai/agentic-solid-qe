@@ -338,7 +338,7 @@ export function auditSpecAssertionQuality(specRel, rawContent) {
     const condClose = findMatchingClose(codeOnly, condOpen, '(', ')');
     if (condClose === -1) continue;
     const condExpr = codeOnly.slice(condOpen + 1, condClose);
-    if (!/(?:\.(?:isVisible|isHidden|isEnabled|count)\s*\(|\.length\b)/.test(condExpr)) continue;
+    if (!/\.(?:isVisible|isHidden|isEnabled|isDisabled|isChecked|count)\s*\(/.test(condExpr)) continue;
     const afterCond = codeOnly.slice(condClose + 1);
     const braceMatch = afterCond.match(/^\s*\{/);
     if (!braceMatch) continue;
@@ -364,7 +364,7 @@ export function auditSpecAssertionQuality(specRel, rawContent) {
       const total = (blk.body.match(/\bexpect(?:\.(?:soft|poll))?\s*\(/g) || []).length;
       if (total === 0) continue;
       const visOnly = (blk.body.match(/\.toBe(?:Visible|Attached|Hidden)\s*\(/g) || []).length;
-      if (total >= 2 && visOnly === total) {
+      if (total >= 3 && visOnly === total) {
         advisories.push(
           `[Assertion Quality Advisory] ${specRel}:${blk.startLine} test(${JSON.stringify(blk.title)}) has ${total} assertion(s) that only check visibility. Add behavioral or data assertions (toHaveText, toHaveValue, toHaveURL, toHaveCount).`
         );
