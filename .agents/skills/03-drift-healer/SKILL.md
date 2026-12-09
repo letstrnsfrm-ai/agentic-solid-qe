@@ -5,20 +5,19 @@ description: Diagnoses failing Playwright .spec.ts tests against live deployed e
 
 # Skill 03: Live Drift Healer & Failure Triage
 
-## 1. Zero-Prompt Auto-Start: Compact Failure Isolation
-When invoked as `/03-drift-healer`:
-1. Run `npm run verify:fast -- --specs <spec>` and `npx cortex context --spec <spec>` (`≤ 400` tok) to inspect the failing spec, SOLID component locators, shard, and tape in 1 call.
-2. Run `npx cortex heal [--spec <spec>]` (compact dry-run triage card) to score snapshot candidates before opening a browser.
+## 1. Zero-Prompt Auto-Start: Clustered Triage (`v0.57`)
+1. Run `npx cortex heal --compact` (auto-ingests `reports/.failure-telemetry.json`, `error-context.md`, `results.json`, `trace.zip`; clusters *N* failures into *K* root causes in `≤ 400` tok).
+2. For single-spec context, run `npx cortex context --spec <spec>` (`≤ 400` tok).
 
-## 2. Live `agent-browser` Differential Inspection (If Needed)
-1. Attach to the failing route (`npm run test:explore -- <spec>`) via `npx agent-browser --session heal --cdp 9222 snapshot -i`, or `npx agent-browser --session heal open <baseUrl>`.
-2. Capture `.agent-browser/page-heal.yml`, `eval "location.href"`, `console`, and `errors`, then compare against `npx cortex tape show <id>`.
+## 2. Live `agent-browser` Inspection (If Needed)
+Attach via `npx agent-browser --session heal --cdp 9222 snapshot -i` (or `open <baseUrl>`), capture `.agent-browser/page-heal.yml`, `location.href`, `console`, `errors`, and compare against `npx cortex tape show <id>`.
 
 ## 3. Root-Cause Classification & Action
-- **App / NFR Regression:** Never weaken `expect()` or loosen `NfrBudgetBuilder` thresholds (`@a11y`/`@perf`/`@security`). Capture `screenshot defects/evidence.png --annotate`, log `defects/DEFECT-<timestamp>.md`, mark `test.fixme()`/`test.fail()`, pause for review.
-- **Expired `.auth/<persona>.json` (`401/403`):** Refresh via `00-env-bootstrap` first.
-- **UI/Race/Data Drift:** Run `npx cortex heal --apply` (`--verify-affected` for shared files) to heal locators, `interaction-race` (`replaceInput`/`waitForTableSettled`), or `data-drift` without weakening `expect()`; re-verify via `verify:fast`.
+- **Expired Auth (`401/403`):** Short-circuits batch heal; refresh via `00-env-bootstrap` / `--project=setup` first.
+- **UI/Race/Data Drift:** Run `npx cortex heal --apply --all --verify-affected` (per-cluster transactional heal + auto-rollback, zero `expect()` weakening).
+- **Tri-Layer Oracle Drift (`api-contract-drift`/`route-drift`/`aria-snapshot-drift`):** Gate-required. Review `GATE_OPTIONS`, then run `--cluster <id> --apply --accept-contract-drift --verify-affected` or `--log-defect`.
+- **App / NFR Regression:** Never weaken `expect()` or `NfrBudgetBuilder`. Logs deduplicated `defects/DEFECT-*.md`; mark `test.fixme()`/`test.fail()`.
 
-## 4. Lazy Reference Index (Read ONLY When Needed)
-- `references/healing-playbook.md` — 8-Way Differential Diagnosis Matrix (Bug vs. Drift vs. Auth/Sandbox).
-- `references/drift-patch-and-verify.md` — Safe healing, shared-module rollback, patch & verify flow.
+## 4. Lazy References (Read ONLY When Needed)
+- `references/healing-playbook.md` — 11-Way Diagnosis Matrix (Cases #1–#11).
+- `references/drift-patch-and-verify.md` — Batch heal, gated oracle updates, rollback & verify.

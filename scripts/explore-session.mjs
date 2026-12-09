@@ -1565,7 +1565,7 @@ async function executeActions(actionTuples, { stepTitle, scope = '', json = fals
     if (interpolatedTarget !== undefined) cliArgs.push(interpolatedTarget);
     if (interpolatedVal !== undefined) cliArgs.push(interpolatedVal);
     runAgentBrowser(session, cliArgs);
-    if (action === 'click' || action === 'press' || action === 'goto') {
+    if (action === 'click' || action === 'press' || action === 'goto' || action === 'type') {
       hadStateTransition = true;
     }
 
@@ -2025,26 +2025,22 @@ async function main() {
     if (!state) throw new Error('No active explore session. Run `cortex explore start ...` first.');
     const session = state.activeSession || state.session;
     const scope = getFlagValue(args, '--scope', '');
+    const full = args.includes('--full');
     const json = args.includes('--json');
+    const snapArgs = scope && (full || !scope.startsWith('-')) ? ['snapshot', '-i', ...(scope && !scope.startsWith('-') ? ['-s', scope] : [])] : ['snapshot', '-i'];
     const [nextSnap, rawNextUrl] = await Promise.all([
-      runAgentBrowserAsync(session, ['snapshot', '-i'], { allowFail: true }),
+      runAgentBrowserAsync(session, snapArgs, { allowFail: true }),
       runAgentBrowserAsync(session, ['eval', 'location.href'], { allowFail: true }),
     ]);
     const nextUrl = (rawNextUrl || state.url).replace(/^"|"$/g, '');
     const rawDelta = computeSnapshotDelta(state.lastSnapshot || '', nextSnap);
-    const pruned = pruneSnapshotLines(rawDelta.deltaLines, { scope });
+    const useFull = full || (Boolean(scope) && rawDelta.deltaLines.length === 0);
+    const sourceLines = useFull ? String(nextSnap || '').split(/\r?\n/).filter((l) => l.trim()) : rawDelta.deltaLines;
+    const pruned = pruneSnapshotLines(sourceLines, { scope });
     state.lastSnapshot = nextSnap;
     state.url = nextUrl;
     writePrivateJson(LIVE_STATE_FILE, state);
-    emitOutput(
-      {
-        status: 'refreshed',
-        url: nextUrl,
-        actor: state.actor,
-        snapshotDelta: { ...rawDelta, deltaLines: pruned.lines, prunedCount: pruned.prunedCount },
-      },
-      { json }
-    );
+    emitOutput({ status: 'refreshed', url: nextUrl, actor: state.actor, full: useFull, snapshotDelta: { ...rawDelta, deltaLines: pruned.lines, prunedCount: pruned.prunedCount } }, { json });
     return;
   }
   if (cmd === 'finish') return cmdFinish(args.slice(1));

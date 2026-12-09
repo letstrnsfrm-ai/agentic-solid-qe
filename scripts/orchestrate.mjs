@@ -2457,7 +2457,7 @@ Usage:
     const didHeal =
       mode === 'apply' &&
       res.status === 0 &&
-      /"status"\s*:\s*"healed"|^HEAL\s+\|\s+healed\b|Cortex Drift-Healer \(healed\)/m.test(res.stdout || '');
+      /"status"\s*:\s*"(?:healed|batch-healed|healed-oracle-drift)"|^HEAL\s+\|\s+(?:mode=batch-apply\s+\|\s+)?status=(?:healed|batch-healed|healed-oracle-drift)\b|Cortex Drift-Healer \((?:healed|batch-healed|healed-oracle-drift)\)/m.test(res.stdout || '');
     if (didHeal) {
       clearResolvedFailureArtifacts(rootDir);
       if (!extraHealArgs.includes('--json')) {

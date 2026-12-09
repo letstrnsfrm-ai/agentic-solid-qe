@@ -80,3 +80,28 @@ npm install --ignore-scripts && npx playwright install chromium
 npm run verify:fast
 npx playwright test --project=chromium --workers=4 --retries=0
 ```
+
+---
+
+## 5. `v0.57.0` Live Day-2 Chaos Drill Addendum (Multi-Failure Batch Heal & Gated Oracle Drift)
+
+Using the live Vikunja `v2.8.0` Docker stack (`retries: 0, workers: 4`), we injected a realistic Day-2 release simultaneously breaking:
+1. **Multi-component UI locator drift:** `src/components/labels-panel.component.ts#newLabelLink` (`'New Tag'`) and `src/components/project-list.component.ts#newProjectLink` (`'New Workspace'`).
+2. **Tri-Layer Oracle route drift:** `tests/projects/projects.spec.ts:35` (`expect(page).toHaveURL(/\/workspaces\/\d+/)` vs. live `/projects/:id/:id`).
+
+### Observed Live Results
+| Stage | Command | Observed Outcome |
+| :--- | :--- | :--- |
+| **1. Automatic Telemetry Capture** | `npx playwright test ... --retries=0` | `SystemMapReporter` wrote `reports/.failure-telemetry.json` automatically (`4` failures across `2` specs, zero trace-zip overhead). |
+| **2. Clustered Batch Triage** | `npx cortex heal --compact` | Collapsed `4` failures into `3` priority-ordered clusters (`locator-drift` ×2 `auto-heal-ready` + `review`) in `< 150` tokens. |
+| **3. Per-Cluster Transactional Batch Heal** | `npx cortex heal --apply --all --verify-affected --compact` | **`[C1]` (`labels-panel.component.ts#newLabelLink`)** auto-healed to `getByRole('link', { name: 'New label', exact: true })`, passed live `verify:fast`, and **committed**. **`[C2]` (`project-list.component.ts#newProjectLink`)** detected the remaining downstream `route-drift` failure during `--verify-affected` and **rolled back independently** (`[ROLLED BACK]`) without reverting `[C1]`. |
+| **4. Gated Tri-Layer Oracle Drift** | `npx cortex heal --spec tests/projects/projects.spec.ts --apply` | Classified as `route-drift` (`GATE_OPTIONS` emitted) and **refused to auto-mutate** (`status=gate-required`, `0` assertions weakened). |
+| **5. Gate-Approved Oracle Update** | `npx cortex heal --spec tests/projects/projects.spec.ts --apply --accept-contract-drift --verify-affected` | Targeted exact `toHaveURL(/\/workspaces\/\d+/)` → `toHaveURL(/\/projects\/\d+\/\d+/)`, passed live `verify:fast` (`status=healed-oracle-drift`), restoring `100%` green on both modules. |
+
+### 5 Core Hardening Fixes Landed Live From the Drill
+1. **`this.page.*` Component Matching (`scripts/heal-drift.mjs`):** `findMatchingComponentProperty` now matches `this.page.*` locator assignments in addition to `this.root.*` and `page.*`.
+2. **Chromium 4xx Boot-Noise Filtering (`scripts/lib/heal-telemetry-ingest.mjs`):** Filters synthetic Chromium `Failed to load resource: the server responded with a status of 4xx` console noise so SPA boot-time auth probes never mask genuine `locator-drift` or `route-drift`.
+3. **`waitForResponse` Event Parsing (`scripts/heal-drift.mjs`):** `extractFailingLocatorFromError` ignores Playwright `waiting for event "response"` lines.
+4. **Stack-Trace Path Filtering (`scripts/lib/heal-oracle-drift.mjs`):** `classifyOracleDrift` strips `.ts`/`.js`/`.mjs` stack frames before matching `/api/...` endpoint patterns.
+5. **Exact `toHaveURL` Targeting (`scripts/lib/heal-oracle-drift.mjs`):** `applyAcceptedOracleDrift` targets the exact failing `toHaveURL(<expected>)` assertion first in multi-assertion specs.
+
