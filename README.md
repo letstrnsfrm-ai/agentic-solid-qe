@@ -6,17 +6,32 @@
 [![Agents](https://img.shields.io/badge/agents-Antigravity%20%7C%20Claude%20Code%20%7C%20Copilot%20%7C%20Cursor%20%7C%20Windsurf-6e5494.svg)](#2-minute-quick-start)
 [![Zero API Keys](https://img.shields.io/badge/zero%20API%20keys-100%25%20local%20%C2%B7%20no%20telemetry-0f766e.svg)](#enterprise-scale--optional-cortex-cloud)
 
-**Turn your AI coding agent into a disciplined Playwright QA engineer.**
+**Turn your IDE's AI coding agent into a disciplined Playwright QA engineer.**
 
-`agentic-solid-qe` (`cortex` / `asqe` CLI) guides AI coding agents to explore live web apps, compile repeatable **SOLID Playwright TypeScript** suites (pages, SRP components, typed data builders, DI fixtures, passive NFR guards), separate real bugs from locator drift, and cut agent token burn by **76–95%** — with **zero LLM API keys** and **zero telemetry by default**.
+Don't manually run CLI commands to hunt for coverage gaps or write boilerplate tests — **let your LLM agent inside your IDE** (Antigravity, Claude Code, Copilot, Cursor, Windsurf) drive `agentic-solid-qe` (`cortex` / `asqe`) for you. You state the QE goal and approve review gates; your agent runs `cortex` under the hood to identify coverage and ontology gaps, explore live web apps, compile repeatable **SOLID Playwright TypeScript** suites (pages, SRP components, typed data builders, DI fixtures, passive NFR guards), separate real bugs from locator drift, and cut agent token burn by **76–95%** — with **zero LLM API keys** and **zero telemetry by default**.
 
-[2-Minute Quick Start](#2-minute-quick-start) · [What It Generates](#what-it-generates) · [100-Test Case Study](#real-world-proof-100-test-orangehrm-showcase) · [How It Works](#how-it-works) · [Core Capabilities](#core-capabilities) · [CLI & Skills](#cli--skill-reference) · [Guardrails](#enforced-quality-token--security-guardrails) · [Enterprise & Cloud](#enterprise-scale--optional-cortex-cloud)
+[You vs. Your IDE Agent](#you-vs-your-ide-agent) · [2-Minute Quick Start](#2-minute-quick-start) · [What It Generates](#what-it-generates) · [100-Test Case Study](#real-world-proof-100-test-orangehrm-showcase) · [How It Works](#how-it-works) · [Core Capabilities](#core-capabilities) · [What to Ask Your Agent](#what-to-ask-your-ide-agent) · [Guardrails](#enforced-quality-token--security-guardrails) · [Enterprise & Cloud](#enterprise-scale--optional-cortex-cloud)
+
+---
+
+## You vs. Your IDE Agent
+
+`cortex` is an **agent-first control plane**, not a CLI you have to memorize or run manually every day. After a one-time install, your IDE's LLM agent drives gap discovery, exploration, compilation, verification, and drift healing automatically:
+
+| What You Do (QE / Engineer) | What Your IDE Agent Does Automatically (`cortex` under the hood) |
+| :--- | :--- |
+| Run a **one-time install** (`init` + `npm install`) in your repo | Bootstraps `baseUrl`, `.auth/<persona>.json`, route shards, and starter ontology |
+| **State a QE goal in IDE chat** (e.g., *"Find our coverage gaps and add the highest-priority test"*) | Analyzes route & semantic ontology gaps (`cortex orchestrate`, `cortex gaps`), pulls a `≤ 400`-tok context pack, and presents ranked `GATE_OPTIONS` |
+| **Approve or pick a gate option** (and complete any interactive MFA/CAPTCHA) | Explores the live app (`cortex explore`), records a Session Tape, compiles SOLID TypeScript (`src/` + `tests/`), and runs `verify:fast` until green |
+| **Review PRs and filed defect reports** (`defects/DEFECT-*.md`) | Triages failures (`cortex triage` / `cortex heal`) — quarantining real regressions in `defects/` vs. healing safe locator drift — and configures sharded CI |
 
 ---
 
 ## 2-Minute Quick Start
 
-### Option A: Add to Your Own Repository (Non-Destructive)
+### Step 1: One-Time Setup in Terminal
+
+**Option A — Add to Your Own Repository (Non-Destructive):**
 
 ```bash
 # Requires Node.js >= 20.12.0
@@ -26,38 +41,34 @@ npx --yes github:letstrnsfrm-ai/agentic-solid-qe#v0.56.0 init . \
 
 npm install
 npx playwright install chromium
-npx cortex orchestrate --bootstrap --discover-shards
 ```
 
 - **Non-destructive:** Merges `package.json` scripts & `bin.cortex`, `tsconfig.json` `@*` path aliases, and `.gitignore` without overwriting existing `src/` or `tests/`.
 - **Legacy-safe:** Backs up pre-existing `AGENTS.md` / `.github/copilot-instructions.md` to `.agents/legacy-backups/`. Inside Java (`pom.xml` / `build.gradle`) or C# (`*.sln` / `*.csproj`) repos, auto-installs side-by-side in `e2e-playwright/`.
 
-### Option B: Try the 60-Second SauceDemo Sandbox (`--demo`)
+**Option B — Try the 60-Second SauceDemo Sandbox (`--demo`):**
 
 ```bash
 mkdir asqe-demo && cd asqe-demo
 npx --yes github:letstrnsfrm-ai/agentic-solid-qe#v0.56.0 init . --demo
 npm install && npx playwright install chromium
-npx cortex orchestrate --compact
 ```
 
-### Hand Off to Your AI Coding Agent
+### Step 2: Open Your IDE Agent & Let It Drive
 
-Pick either **Guided Mode** (pauses at human review gates) or **Autonomous Mode** (runs a goal-locked loop with scheduled check-in digests):
+From here on, **you don't need to run `cortex` commands manually**. Open your IDE's AI coding agent (Antigravity, Claude Code, GitHub Copilot, Cursor, or Windsurf) and pick **Guided Mode** (pauses at your review gates) or **Autonomous Mode** (runs a goal-locked loop with scheduled check-in digests):
 
-- **Guided Mode (1 vertical slice at a time):**
-  > *"Read `AGENTS.md` and invoke `/agentic-solid-qe`. Route all commands and gate questions through `npx cortex orchestrate --loop --compact` to grow our Playwright coverage one vertical slice at a time."*
+- **Guided Mode (identify gaps & grow coverage 1 vertical slice at a time):**
+  > *"Use `/agentic-solid-qe` (see `AGENTS.md`) to bootstrap this repo, identify our highest-priority coverage gaps, and grow Playwright coverage one vertical slice at a time."*
 - **Autonomous Mode (goal-locked loop with check-in intervals):**
-  > *"Read `AGENTS.md` and start autonomous QE mode via `npx cortex orchestrate --autonomous start --goal "Cover core auth and checkout flows" --interval 1h`, quarantining real regressions in `defects/` while progressing."*
+  > *"Use `/agentic-solid-qe` in autonomous mode with a 1h check-in interval to cover our core auth and checkout flows, quarantining any real regressions in `defects/` while progressing."*
 
 ### Day-2 Non-Destructive Upgrades
 
-```bash
-npx cortex upgrade --check           # Check against latest GitHub Release tag
-npx cortex upgrade --diff            # Preview config drift patches (.agents/upgrade-patches/)
-npx cortex upgrade                   # Sync skills, scripts & schemas (100% preserves domain shards, .agents/overrides/, src/ & tests/)
-npx cortex upgrade --apply-patches   # Opt-in config patch apply
-```
+Ask your IDE agent:
+> *"Use `/agentic-solid-qe` to check for framework upgrades, preview any config patches, and apply a non-destructive upgrade."*
+
+*(100% preserves your domain shards, `.agents/overrides/`, `src/`, and `tests/`. Prefer running it in terminal? Run `npx cortex upgrade --check`, `npx cortex upgrade --diff`, and `npx cortex upgrade`.)*
 
 ---
 
@@ -65,7 +76,7 @@ npx cortex upgrade --apply-patches   # Opt-in config patch apply
 
 ### 1. Declarative, SOLID Playwright Specs (Zero Inline Selectors, Zero `waitForTimeout`)
 
-Compiled from a recorded Session Tape into [`tests/e2e-checkout.spec.ts`](tests/e2e-checkout.spec.ts) with fixture DI, typed Data Builders, and business-domain `test.step()`:
+Compiled by your agent from a recorded Session Tape into [`tests/e2e-checkout.spec.ts`](tests/e2e-checkout.spec.ts) with fixture DI, typed Data Builders, and business-domain `test.step()`:
 
 ```ts
 import { test, expect } from '@fixtures/app.fixture';
@@ -102,11 +113,12 @@ test.describe('Swag Labs End-to-End Checkout [@p0 @smoke @checkout]', () => {
 });
 ```
 
-### 2. Token-Compact Agent Output
+### 2. Token-Compact Telemetry Your Agent Consumes Under the Hood
 
-Instead of flooding the agent's context window with raw logs and multi-file reads, `cortex` emits dense, structured status and gate cards:
+Instead of flooding your IDE agent's context window with raw logs and multi-file reads, `cortex` emits dense, structured gap reports and `GATE_OPTIONS` cards that your agent reads and translates into clear choices for you:
 
 ```text
+# Executed automatically by your IDE agent:
 $ npx cortex orchestrate --compact
 CORTEX | Swag Labs (SauceDemo Reference Sandbox) (https://www.saucedemo.com) | Stage 2 — Persona, Boundary & Resilience Expansion
 HEALTH | shards:3 (uncovered:0, stale:0) | tapes:2 (uncompiled:0) | specs:2 | legacy:0r/0t | fails:0 | ci:ok
@@ -200,51 +212,47 @@ flowchart LR
 
 ## 4 Adoption Tracks
 
-1. **Greenfield / Single-App (5-Stage Coverage Ladder):** Advance 1 test at a time via `/agentic-solid-qe`:
-   - **Stage 0 (Foundation):** `init` + `00-env-bootstrap` (`baseUrl`, `.auth/<persona>.json`, route shards, starter `ontology.json`).
-   - **Stage 1 (`@p0` Baseline):** 1 `happy-path-baseline` vertical slice per uncovered shard (`--explore` -> `--compile --apply` -> `verify:fast`).
-   - **Stage 2 (`@smoke`/`@regression`):** Clone/patch existing tapes (`cortex tape clone|patch`) for personas, boundaries, state interruptions, ontology invariants, and NFRs.
-   - **Stage 3 (Complex Enterprise):** Conditional wizards (`WizardStepContract`), typed APIs (`ApiClientContract` + `AuthTokenBridge`), cross-portal handoffs, and composable `StateSeederContract`s.
-   - **Stage 4 (CI & Day-2 Operations):** Sharded CI (`--ci-init`), dual-persona `cortex map`, and continuous `cortex triage` / `cortex heal`.
+For every track, **prompt your IDE agent** and review its gates — the agent drives the underlying `cortex` commands automatically:
+
+1. **Greenfield / Single-App (5-Stage Coverage Ladder):** Ask `/agentic-solid-qe` to advance 1 vertical slice at a time while your agent manages the ladder under the hood:
+   - **Stage 0 (Foundation):** Bootstraps `baseUrl`, `.auth/<persona>.json`, route shards, and starter `ontology.json` (`00-env-bootstrap`).
+   - **Stage 1 (`@p0` Baseline):** Identifies uncovered shards, explores 1 `happy-path-baseline` vertical slice at a time, compiles SOLID TypeScript, and runs `verify:fast`.
+   - **Stage 2 (`@smoke`/`@regression`):** Extends existing Session Tapes (`cortex tape clone|patch`) for personas, boundaries, state interruptions, ontology invariants, and NFRs.
+   - **Stage 3 (Complex Enterprise):** Introduces conditional wizards (`WizardStepContract`), typed APIs (`ApiClientContract` + `AuthTokenBridge`), cross-portal handoffs, and composable `StateSeederContract`s.
+   - **Stage 4 (CI & Day-2 Operations):** Generates sharded CI (`--ci-init`), renders the dual-persona `cortex map`, and runs continuous `cortex triage` / `cortex heal`.
 2. **Existing Team Prompts, Rules & Helper Scripts (`/05-skill-migrator`):**
-   ```bash
-   npm run migrate:skill -- --discover
-   npm run migrate:skill -- ./path/to/legacy-prompt-or-script --name 06-billing-seeder --squad billing --apply
-   npm run verify
-   ```
-   Decomposes oversized `.cursorrules`, `CLAUDE.md`, prompts, and `.sh`/`.js`/`.ts`/`.py` helpers into `< 500`-tok skills, secret-redacted `references/`, Session Tapes, and `.agents/overrides/` policies.
-3. **2,000-Test Enterprise Java & C#/.NET Legacy Migration (`cortex wave`):**
-   ```bash
-   npx cortex wave --scan ../legacy-dotnet-suite [--squad motor-b2c]   # multi-.csproj / Maven discovery + ledger
-   npx cortex wave --scaffold-wave0 --apply                           # scaffold shared Wave-0 StateSeeders & Flows
-   npx cortex wave --run --verify --batch-size 5 --workers 4          # resume-safe micro-batch compile + verify
-   npx cortex wave --dashboard                                        # render reports/migration-dashboard.html
-   ```
-   Handles Selenium `@FindBy`/`[FindsBy]`, God Page Object auto-splitting, `[OneTimeSetUp]`/`BaseTest`, SpecFlow/Reqnroll BDD, RestAssured/RestSharp/HttpClient APIs, and `@DataProvider`/`[TestCase]` builders.
+   > *"Use `/05-skill-migrator` to discover our legacy prompts, rules, and helper scripts, then migrate `./path/to/legacy-prompt-or-script` into a lean skill (`06-billing-seeder`) for the `billing` squad and verify."*
+
+   *(Agent runs `cortex migrate` + `verify` under the hood)* — decomposes oversized `.cursorrules`, `CLAUDE.md`, prompts, and `.sh`/`.js`/`.ts`/`.py` helpers into `< 500`-tok skills, secret-redacted `references/`, Session Tapes, and `.agents/overrides/` policies.
+3. **2,000-Test Enterprise Java & C#/.NET Legacy Migration (`/05-skill-migrator` + `cortex wave`):**
+   > *"Use `/05-skill-migrator` to scan `../legacy-dotnet-suite` for the `motor-b2c` squad, scaffold shared Wave-0 seeders and flows, migrate in verified micro-batches of 5, and render the parity dashboard."*
+
+   *(Agent runs `cortex wave --scan`, `--scaffold-wave0`, `--run --verify`, and `--dashboard` under the hood)* — handles Selenium `@FindBy`/`[FindsBy]`, God Page Object auto-splitting, `[OneTimeSetUp]`/`BaseTest`, SpecFlow/Reqnroll BDD, RestAssured/RestSharp/HttpClient APIs, and `@DataProvider`/`[TestCase]` builders.
 4. **Multi-Squad Federated Brain (100+ Engineers) & Patterns A–D:**
-   ```bash
-   npx cortex sync --squad motor-b2c
-   npx cortex sync --squad agent-portal
-   ```
-   Isolates each squad in `.agents/domain/domains/<squad>/` and `src/domains/<squad>/`, supporting **Pattern A** (Conditional Wizards + `RelativeDateHelper`), **Pattern B** (`ApiClientContract` + `AuthTokenBridge`), **Pattern C** (Cross-Portal Multi-Actor Handoffs), and **Pattern D** (Composable `StateSeederContract` auto-teardown).
+   > *"Use `/agentic-solid-qe` to partition this repo into isolated federated squads for `motor-b2c` and `agent-portal`."*
+
+   *(Agent runs `cortex sync --squad <name>` under the hood)* — isolates each squad in `.agents/domain/domains/<squad>/` and `src/domains/<squad>/`, supporting **Pattern A** (Conditional Wizards + `RelativeDateHelper`), **Pattern B** (`ApiClientContract` + `AuthTokenBridge`), **Pattern C** (Cross-Portal Multi-Actor Handoffs), and **Pattern D** (Composable `StateSeederContract` auto-teardown).
 
 ---
 
-## CLI & Skill Reference
+## What to Ask Your IDE Agent
 
-### Everyday Commands
+Instead of manually running CLI commands to find gaps or expand coverage, give your IDE's LLM agent a plain-English QE goal. Your agent invokes the right `cortex` commands under the hood and pauses only when a human decision or review gate is needed:
 
-| Command | Purpose |
-| :--- | :--- |
-| `npx cortex orchestrate [--loop --compact]` | Unified entry point: Smart Auto-Drain loop, ranked `GATE_OPTIONS`, and sub-workflow routing (`--bootstrap`, `--explore`, `--tape`, `--heal-action`, `--ci-init`, `--context`, `--verify`, `--autonomous`, `--resume-gate`). |
-| `npx cortex context [--route\|--squad\|--tape\|--spec\|--file]` | Builds a single `≤ 400`-tok Context Pack (shards, `src/` signatures, compact tape DSL, and blast-radius `IMPACT`). |
-| `npx cortex explore start\|act\|batch\|checkpoint\|finish` | Live `agent-browser` runner with CDP resume (`--from-spec`, `--checkpoint`, `--from-seed`), proxy/TLS support, pruned `-i` deltas, and `--compile --verify --emit-seeder`. |
-| `npx cortex compile <id> [--squad <sq>] [--apply]` | Deterministic Session-Tape-to-SOLID TypeScript compiler (Components, Pages, Steps, APIs, Seeders, Flows, Builders, Fixtures, Specs). |
-| `npx cortex triage [--scaffold-defect "<title>"]` / `cortex heal` | Separates real App/NFR Bugs (`defects/DEFECT-*.md`) from safe Locator/Auth Drift with transactional shared-module rollback. |
-| `npx cortex verify [--fast] [--affected] [--with-engine]` | Parallel gate (`tsc` + `domain:graph` + `audit:solid` + `validate:tapes` + targeted/affected/smoke tests) with failure-only output. |
+| QE Goal | Example Prompt in Your IDE | What Your Agent Runs Under the Hood |
+| :--- | :--- | :--- |
+| **Identify coverage & ontology gaps** | *"Use `/agentic-solid-qe` to find our highest-priority route and business-rule coverage gaps and recommend what to test next."* | `cortex orchestrate --compact`, `cortex gaps --compact`, `cortex ontology --gaps` |
+| **Grow coverage (1 vertical slice)** | *"Use `/agentic-solid-qe` to explore the next uncovered flow, compile it into SOLID Playwright code, and verify until green."* | `cortex context`, `cortex explore`, `cortex compile --apply`, `cortex verify --fast` |
+| **Add boundary, negative & persona tests** | *"Use `/agentic-solid-qe` to extend our checkout coverage with negative validation and locked-out user variants."* | `cortex tape clone\|patch`, `cortex compile --apply`, `cortex verify --fast` |
+| **Teach domain rules & safety guardrails** | *"Use `/agentic-solid-qe` to ingest our OpenAPI spec / PRD, configure exploration safety rules, and review domain hypotheses with me."* | `cortex learn safety\|ingest\|hypotheses\|watch` |
+| **Triage failures & heal locator drift** | *"Use `/03-drift-healer` to triage our failing checkout tests — file real regressions in `defects/` and heal safe locator drift."* | `cortex triage`, `cortex heal --apply --verify-affected` |
+| **Run autonomous coverage growth** | *"Use `/agentic-solid-qe` in autonomous mode to cover our core auth and billing flows with 1h check-in digests."* | `cortex orchestrate --autonomous start --goal ... --interval 1h` |
+| **Set up sharded CI & coverage map** | *"Use `/04-ci-pipeline` to tag our suite, generate a sharded CI workflow, and render the dual-persona coverage map."* | `cortex orchestrate --ci-init`, `cortex map` |
+
+### Under the Hood: CLI & Skill Reference (Agent, CI & Power-User Use)
 
 <details>
-<summary><strong>Full <code>cortex</code> CLI Reference (All 24 Subcommands)</strong></summary>
+<summary><strong>Full <code>cortex</code> CLI Reference (All 24 Subcommands — Invoked by Your Agent or CI)</strong></summary>
 
 | Command | Purpose |
 | :--- | :--- |
