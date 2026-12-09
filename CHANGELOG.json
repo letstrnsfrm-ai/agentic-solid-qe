@@ -1,7 +1,21 @@
 {
   "schemaVersion": "1.0.0",
-  "latestVersion": "0.55.0",
+  "latestVersion": "0.56.0",
   "releases": [
+    {
+      "version": "0.56.0",
+      "date": "2026-12-08",
+      "highlights": [
+        "feat(oracles,tokens): First-Time-Right Tri-Layer Oracles (UI + API receipt + ARIA), semantic invariant cloning (--negative/--boundary/--rbac), Edit-Ready <= 400-tok context packs & passive CLI token telemetry (#126)",
+        "feat(spa,explore,heal,verify): closed-loop enterprise SPA authoring, live-data resilience, race/data healing & flake telemetry (#123)",
+        "feat(audit): first-time assertion quality gates, isolation advisories & diff-based anti-weakening guard (#124, #125)",
+        "fix(v0.56): field-hardened Tri-Layer Oracles, SPA auth setup, --pick allowlist & audit hygiene from Vikunja v2.8.0 proof (#127)",
+        "docs(case-study): Vikunja v2.8.0 field proof overlay — 53 tests, 3x consecutive 100% zero-retry pass, 100/100 depth & cold-start blind subagent proof (#128)"
+      ],
+      "nextActions": [
+        "Run `npx cortex upgrade` to sync v0.56.0."
+      ]
+    },
     {
       "version": "0.55.0",
       "date": "2026-12-06",
