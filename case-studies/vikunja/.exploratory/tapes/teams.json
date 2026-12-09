@@ -1,0 +1,322 @@
+{
+  "schemaVersion": "1.0.0",
+  "scenarioId": "teams",
+  "title": "Teams lifecycle exploration",
+  "charter": "happy-path-baseline",
+  "baseUrl": "http://localhost:3456",
+  "recordedAt": "2026-12-08T23:36:40.130Z",
+  "tags": [
+    "@regression"
+  ],
+  "persona": {
+    "role": "primary",
+    "dataBuilderRef": "TeamsDataBuilder.standard()",
+    "storageStatePath": ".auth/standard.json"
+  },
+  "preconditions": [
+    "Seeded prerequisite state ready via cortex explore"
+  ],
+  "semanticSteps": [
+    {
+      "stepIndex": 1,
+      "intent": "Navigate to /teams",
+      "businessStep": "Open create team form",
+      "pageRoute": "/teams",
+      "componentCandidate": "TeamsSectionComponent",
+      "action": "goto",
+      "locatorContract": {
+        "strategy": "url",
+        "value": "/teams"
+      },
+      "actor": "primary"
+    },
+    {
+      "stepIndex": 2,
+      "intent": "click CREATE A TEAM",
+      "businessStep": "Open create team form",
+      "pageRoute": "/teams",
+      "componentCandidate": "TeamsSectionComponent",
+      "action": "click",
+      "locatorContract": {
+        "strategy": "getByRole",
+        "role": "link",
+        "value": "CREATE A TEAM"
+      },
+      "actor": "primary"
+    },
+    {
+      "stepIndex": 3,
+      "intent": "fill Team Name",
+      "businessStep": "Create new team",
+      "pageRoute": "/teams/new",
+      "componentCandidate": "NewSectionComponent",
+      "action": "fill",
+      "locatorContract": {
+        "strategy": "getByRole",
+        "role": "textbox",
+        "value": "Team Name"
+      },
+      "inputDataRef": "TeamsDataBuilder.standard().teamName",
+      "actor": "primary"
+    },
+    {
+      "stepIndex": 4,
+      "intent": "click CREATE",
+      "businessStep": "Create new team",
+      "pageRoute": "/teams/new",
+      "componentCandidate": "NewSectionComponent",
+      "action": "click",
+      "locatorContract": {
+        "strategy": "getByRole",
+        "role": "button",
+        "value": "CREATE"
+      },
+      "actor": "primary"
+    },
+    {
+      "stepIndex": 5,
+      "intent": "fill Type to search a user…",
+      "businessStep": "Search user qacolleague",
+      "pageRoute": "/teams/1/edit",
+      "componentCandidate": "EditSectionComponent",
+      "action": "fill",
+      "locatorContract": {
+        "strategy": "getByRole",
+        "role": "combobox",
+        "value": "Type to search a user…"
+      },
+      "inputDataRef": "TeamsDataBuilder.standard().username",
+      "actor": "primary"
+    },
+    {
+      "stepIndex": 6,
+      "intent": "fill Type to search a user…",
+      "businessStep": "Add qacolleague to team",
+      "pageRoute": "/teams/1/edit",
+      "componentCandidate": "EditSectionComponent",
+      "action": "fill",
+      "locatorContract": {
+        "strategy": "getByRole",
+        "role": "combobox",
+        "value": "Type to search a user…"
+      },
+      "inputDataRef": "TeamsDataBuilder.standard().username",
+      "actor": "primary"
+    },
+    {
+      "stepIndex": 7,
+      "intent": "click ADD TO TEAM",
+      "businessStep": "Add qacolleague to team",
+      "pageRoute": "/teams/1/edit",
+      "componentCandidate": "EditSectionComponent",
+      "action": "click",
+      "locatorContract": {
+        "strategy": "getByRole",
+        "role": "button",
+        "value": "ADD TO TEAM"
+      },
+      "actor": "primary"
+    },
+    {
+      "stepIndex": 8,
+      "intent": "goto http://localhost:3456/teams/1/edit",
+      "businessStep": "Reload team detail page",
+      "pageRoute": "/teams/1/edit",
+      "componentCandidate": "EditSectionComponent",
+      "action": "goto",
+      "locatorContract": {
+        "strategy": "url",
+        "value": "http://localhost:3456/teams/1/edit"
+      },
+      "actor": "primary"
+    },
+    {
+      "stepIndex": 9,
+      "intent": "goto http://localhost:3456/teams",
+      "businessStep": "Navigate back to /teams list",
+      "pageRoute": "/teams/1/edit",
+      "componentCandidate": "EditSectionComponent",
+      "action": "goto",
+      "locatorContract": {
+        "strategy": "url",
+        "value": "http://localhost:3456/teams"
+      },
+      "actor": "primary"
+    },
+    {
+      "stepIndex": 10,
+      "intent": "click QE Explore Team",
+      "businessStep": "Open team detail from list",
+      "pageRoute": "/teams",
+      "componentCandidate": "TeamsSectionComponent",
+      "action": "click",
+      "locatorContract": {
+        "strategy": "getByRole",
+        "role": "link",
+        "value": "QE Explore Team"
+      },
+      "actor": "primary"
+    },
+    {
+      "stepIndex": 11,
+      "intent": "click Delete the team",
+      "businessStep": "Open delete team confirmation",
+      "pageRoute": "/teams/1/edit",
+      "componentCandidate": "EditSectionComponent",
+      "action": "click",
+      "locatorContract": {
+        "strategy": "getByRole",
+        "role": "button",
+        "value": "Delete the team"
+      },
+      "actor": "primary"
+    },
+    {
+      "stepIndex": 12,
+      "intent": "click DO IT!",
+      "businessStep": "Confirm delete team",
+      "pageRoute": "/teams/1/edit",
+      "componentCandidate": "EditSectionComponent",
+      "action": "click",
+      "locatorContract": {
+        "strategy": "getByRole",
+        "role": "button",
+        "value": "DO IT!"
+      },
+      "actor": "primary",
+      "waitForUrl": "/teams"
+    }
+  ],
+  "networkContracts": [
+    {
+      "method": "GET",
+      "urlPattern": "/",
+      "expectedStatus": 200
+    },
+    {
+      "method": "GET",
+      "urlPattern": "/api/v2/info",
+      "expectedStatus": 200
+    },
+    {
+      "method": "GET",
+      "urlPattern": "/teams",
+      "expectedStatus": 200
+    },
+    {
+      "method": "GET",
+      "urlPattern": "/api/v2/user",
+      "expectedStatus": 200
+    },
+    {
+      "method": "GET",
+      "urlPattern": "/api/v2/avatar/qaadmin",
+      "expectedStatus": 200
+    },
+    {
+      "method": "GET",
+      "urlPattern": "/api/v2/projects",
+      "expectedStatus": 200
+    },
+    {
+      "method": "GET",
+      "urlPattern": "/api/v2/labels",
+      "expectedStatus": 200
+    },
+    {
+      "method": "GET",
+      "urlPattern": "/api/v2/teams",
+      "expectedStatus": 200
+    },
+    {
+      "method": "GET",
+      "urlPattern": "/api/v2/notifications",
+      "expectedStatus": 200
+    },
+    {
+      "method": "POST",
+      "urlPattern": "/api/v2/user/token/refresh",
+      "expectedStatus": 401
+    },
+    {
+      "method": "POST",
+      "urlPattern": "/api/v2/teams",
+      "expectedStatus": 201
+    },
+    {
+      "method": "GET",
+      "urlPattern": "/api/v2/teams/1",
+      "expectedStatus": 200
+    },
+    {
+      "method": "GET",
+      "urlPattern": "/api/v2/users",
+      "expectedStatus": 200
+    },
+    {
+      "method": "GET",
+      "urlPattern": "/teams/1/edit",
+      "expectedStatus": 200
+    },
+    {
+      "method": "GET",
+      "urlPattern": "/api/v2/avatar/qacolleague",
+      "expectedStatus": 200
+    },
+    {
+      "method": "DELETE",
+      "urlPattern": "/api/v2/teams/1",
+      "expectedStatus": 204
+    }
+  ],
+  "expectedStates": [
+    {
+      "description": "Verify route navigates to /teams",
+      "businessStep": "Confirm delete team",
+      "targetComponent": "page",
+      "targetProperty": "url",
+      "assertionType": "toHaveURL",
+      "expectedValueRef": "TeamsDataBuilder.expectedRoute()",
+      "afterStepIndex": 12,
+      "actor": "primary"
+    },
+    {
+      "description": "Verify DELETE /api/v2/teams/1 returns correlated HTTP 204 mutation receipt",
+      "businessStep": "Open delete team confirmation",
+      "targetComponent": "EditSectionComponent",
+      "targetProperty": "mutationReceipt",
+      "assertionType": "toHaveStatus",
+      "expectedValueRef": "TeamsDataBuilder.expectedStatus204()",
+      "afterStepIndex": 11,
+      "actor": "primary"
+    }
+  ],
+  "ontology": {
+    "entities": [
+      "Info",
+      "Team",
+      "User",
+      "Qaadmin",
+      "Project",
+      "Label",
+      "Notification",
+      "Refresh",
+      "Edit",
+      "Qacolleague"
+    ],
+    "actions": [
+      "viewInfo",
+      "viewTeam",
+      "viewUser",
+      "viewQaadmin",
+      "viewProject",
+      "viewLabel",
+      "viewNotification",
+      "createRefresh",
+      "createTeam",
+      "viewEdit",
+      "viewQacolleague",
+      "deleteTeam"
+    ]
+  }
+}

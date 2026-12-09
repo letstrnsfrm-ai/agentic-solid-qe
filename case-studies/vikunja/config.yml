@@ -1,0 +1,13 @@
+service:
+  publicurl: http://localhost:3456
+  secret: vikunja-qe-field-proof-secret-2026
+  enableregistration: true
+  jwtttl: 86400
+database:
+  type: sqlite
+  path: /app/vikunja/files/vikunja.db
+ratelimit:
+  enabled: false
+  limit: 10000
+  period: 1
+  noauthlimit: 10000

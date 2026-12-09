@@ -1,0 +1,15 @@
+services:
+  vikunja:
+    image: vikunja/vikunja:latest
+    container_name: vikunja-sut
+    ports:
+      - "3456:3456"
+    environment:
+      VIKUNJA_DATABASE_PATH: /app/vikunja/files/vikunja.db
+    volumes:
+      - vikunja-files:/app/vikunja/files
+      - ./config.yml:/etc/vikunja/config.yml:ro
+    restart: unless-stopped
+
+volumes:
+  vikunja-files:
