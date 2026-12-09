@@ -1,7 +1,21 @@
 {
   "schemaVersion": "1.0.0",
-  "latestVersion": "0.56.0",
+  "latestVersion": "0.57.0",
   "releases": [
+    {
+      "version": "0.57.0",
+      "date": "2026-12-09",
+      "highlights": [
+        "feat(heal,telemetry): Day-2 Failure Telemetry Ingestion — SystemMapReporter writes lightweight reports/.failure-telemetry.json (working on retries: 0 local runs) with zero-dependency fallback parsing of error-context.md, Playwright JSON reports, and trace.zip HTTP/console events",
+        "feat(heal,oracles): Gate-Required Tri-Layer Oracle Drift (Cases #9-#11: api-contract-drift, route-drift, aria-snapshot-drift) with compact GATE_OPTIONS and explicit --accept-contract-drift / --log-defect boundary preserving anti-weakening guarantees",
+        "feat(heal,batch): Multi-Failure Root-Cause Clustering & Per-Cluster Transactional Batch Heal (npx cortex heal --apply --all --verify-affected) with auth-drift short-circuit, per-cluster rollback, and deduplicated defect logging",
+        "feat(explore): Vikunja cold-agent ergonomics — cortex explore refresh --scope <sel> --full (auto-full fallback on empty scoped delta) and debounced networkidle wait on explore act type",
+        "test(e2e,case-study): Tier 8 Day-2 Batch Heal & Oracle Drift CLI E2E proof + Vikunja v2.8.0 Live Day-2 Chaos Drill addendum"
+      ],
+      "nextActions": [
+        "Run `npx cortex upgrade` to sync v0.57.0."
+      ]
+    },
     {
       "version": "0.56.0",
       "date": "2026-12-08",

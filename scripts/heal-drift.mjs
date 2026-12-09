@@ -1,16 +1,5 @@
 #!/usr/bin/env node
-/**
- * Deterministic Drift-Healer CLI (`npx cortex heal`).
- *
- * Capabilities:
- *   1. Parses Playwright failure artifacts (`test-results/<run>/error-context.md`, `playwright-report/results.json`)
- *      or explicit `--spec` / `--error` inputs alongside `.agent-browser/page-*.yml` (or legacy `.playwright-cli/`) snapshots.
- *   2. Classifies failures into Auth Drift, Genuine App Regression (never weakening `expect()`),
- *      or UI/Locator Drift.
- *   3. Scores YAML snapshot candidates against the broken locator & Component property.
- *   4. With `--apply`, writes `defects/DEFECT-*.md` for regressions or safely patches high-confidence
- *      (or `--to`-specified) Component locators & Session Tapes.
- */
+/** Deterministic Drift-Healer CLI (`npx cortex heal`) — single & batch triage, Tri-Layer Oracle drift gates, and transactional heal. */
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -20,6 +9,9 @@ import { getFileImpact } from './impact-graph.mjs';
 import { resolveHealOntologyContext, formatHealDefectOntologyLines, formatHealCompactOntologyLine } from './lib/ontology.mjs';
 import { classifyNfrOrDataDrift, isDefectLoggableCategory } from './lib/triage-classifiers.mjs';
 import { handleRaceOrDataDrift } from './lib/heal-race-and-data.mjs';
+import { collectFailureRecords } from './lib/heal-telemetry-ingest.mjs';
+import { classifyOracleDrift, isOracleDriftCategory, buildOracleDriftGateOptions, applyAcceptedOracleDrift } from './lib/heal-oracle-drift.mjs';
+import { runBatchDriftHeal, formatCompactBatchHealResult } from './lib/heal-batch-cluster.mjs';
 import { runFastVerify } from './verify-fast.mjs';
 
 const MAX_FILE_BYTES = 1024 * 1024;
@@ -472,7 +464,7 @@ export function extractFailingLocatorFromError(errorText) {
     }
     const singleLoc = chain.match(/^locator\(['"`]([^'"`]+)['"`]\)/i);
     if (singleLoc) return singleLoc[1].trim();
-    return chain;
+    if (!/^event\s+['"]/i.test(chain)) return chain;
   }
   const locLine = text.match(/Locator:\s*([^\n]+)/i);
   if (locLine) {
@@ -524,6 +516,7 @@ export function classifyFailureRootCause(arg = {}) {
     errorText = '',
     consoleErrors = [],
     httpStatuses = [],
+    networkEvents = [],
     snapshotUrl = '',
     specPath = '',
   } = typeof arg === 'string' ? { errorText: arg } : (arg || {});
@@ -557,6 +550,8 @@ export function classifyFailureRootCause(arg = {}) {
     has5xx,
   });
   if (specialized) return specialized;
+  const oracleDrift = classifyOracleDrift({ errorText: err, consoleErrors: consoleErrs, httpStatuses: statuses, networkEvents, snapshotUrl, specPath, has5xx });
+  if (oracleDrift) return oracleDrift;
   const isMissingLocatorExpect =
     (/Received:\s*(?:<element\(s\) not found>|hidden)/i.test(err) ||
       (/\bexpect\(locator\)\.(?:toBeVisible|toBeAttached)\b/i.test(err) &&
@@ -692,7 +687,7 @@ function findMatchingComponentProperty(projectRoot, failingLocator, specPath) {
     if (!content) continue;
     const lines = content.split('\n');
     for (let i = 0; i < lines.length; i++) {
-      const m = lines[i].match(/^\s*this\.([a-zA-Z0-9_]+)\s*=\s*(this\.root\.|page\.)(.+);\s*$/);
+      const m = lines[i].match(/^\s*this\.([a-zA-Z0-9_]+)\s*=\s*(this\.root\.|this\.page\.|page\.)(.+);\s*$/);
       if (!m) continue;
       const propName = m[1];
       const basePrefix = m[2];
@@ -841,40 +836,42 @@ export function analyzeAndHealDrift(projectRoot, options = {}) {
   if (options.to !== undefined && options.to !== null) {
     assertSafePlaywrightLocatorExpr(options.to);
   }
-  const artifacts = parseErrorContextArtifacts(projectRoot);
+  const telemetryRecords = !options.error ? collectFailureRecords(projectRoot, { spec: options.spec, reportPath: options.reportPath }) : [];
+  const primaryRec = telemetryRecords[0] || {};
+  const artifacts = !primaryRec.errorText ? parseErrorContextArtifacts(projectRoot) : [];
   let activeArtifact = artifacts[0] || {};
-  if (options.spec) {
+  if (options.spec && !primaryRec.errorText) {
     const normSpec = String(options.spec).replace(/\\/g, '/').toLowerCase();
     const specBase = path.basename(normSpec, '.spec.ts');
     activeArtifact =
       artifacts.find((a) => {
         const aSpec = String(a.specPath || '').replace(/\\/g, '/').toLowerCase();
         const aFile = String(a.file || '').replace(/\\/g, '/').toLowerCase();
-        return (
-          (aSpec && (aSpec.includes(normSpec) || normSpec.includes(aSpec))) ||
-          aFile.includes(specBase)
-        );
+        return (aSpec && (aSpec.includes(normSpec) || normSpec.includes(aSpec))) || aFile.includes(specBase);
       }) || {};
   }
-  const errorText = options.error || activeArtifact.errorText || '';
-  const specPath = options.spec || activeArtifact.specPath || '';
+  const errorText = options.error || primaryRec.errorText || activeArtifact.errorText || '';
+  const specPath = options.spec || primaryRec.specPath || activeArtifact.specPath || '';
   const failingLocator = options.locator || extractFailingLocatorFromError(errorText) || activeArtifact.failingLocator || '';
 
   const snapshotFile = findLatestSnapshot(projectRoot, options.snapshot);
-  let snapshotText = snapshotFile ? readTextSafe(snapshotFile) : '';
+  let snapshotText = options.snapshotText || primaryRec.snapshotText || (snapshotFile ? readTextSafe(snapshotFile) : '');
   if (!snapshotText && errorText) {
     const embeddedYaml = errorText.match(/# Page snapshot[\s\S]*?```yaml\r?\n([\s\S]*?)```/i);
-    if (embeddedYaml) {
-      snapshotText = embeddedYaml[1];
-    }
+    if (embeddedYaml) snapshotText = embeddedYaml[1];
   }
   const snapshotNodes = parsePlaywrightSnapshotYaml(snapshotText);
+  const effectiveConsoleErrors = options.consoleErrors?.length ? options.consoleErrors : primaryRec.consoleErrors || [];
+  const effectiveHttpStatuses = options.httpStatuses?.length ? options.httpStatuses : primaryRec.httpStatuses || [];
+  const effectiveNetworkEvents = options.networkEvents?.length ? options.networkEvents : primaryRec.networkEvents || [];
+  const effectiveSnapshotUrl = options.snapshotUrl || primaryRec.snapshotUrl || '';
 
   const rootCause = classifyFailureRootCause({
     errorText,
-    consoleErrors: options.consoleErrors || [],
-    httpStatuses: options.httpStatuses || [],
-    snapshotUrl: options.snapshotUrl || '',
+    consoleErrors: effectiveConsoleErrors,
+    httpStatuses: effectiveHttpStatuses,
+    networkEvents: effectiveNetworkEvents,
+    snapshotUrl: effectiveSnapshotUrl,
     specPath,
   });
 
@@ -886,9 +883,11 @@ export function analyzeAndHealDrift(projectRoot, options = {}) {
   const topCandidate = candidates[0] || null;
   const secondCandidate = candidates[1] || null;
   const hasClearWinner = topCandidate && topCandidate.confidence >= HIGH_CONFIDENCE_THRESHOLD && (!secondCandidate || topCandidate.confidence - secondCandidate.confidence >= 0.1);
+  const isOracleDrift = isOracleDriftCategory(rootCause.category);
+  const gateOptions = isOracleDrift ? buildOracleDriftGateOptions({ rootCause, specPath }) : [];
 
   const result = {
-    status: 'diagnosed',
+    status: isOracleDrift ? 'gate-required' : 'diagnosed',
     rootCause,
     specPath: specPath || null,
     failingLocator: failingLocator || null,
@@ -896,9 +895,10 @@ export function analyzeAndHealDrift(projectRoot, options = {}) {
     componentMatch: componentMatch ? { file: componentMatch.relPath, property: componentMatch.propertyName, currentExpr: componentMatch.currentExpr } : null,
     blastRadius,
     ...(ontologyContext ? { ontologyContext } : {}),
+    ...(isOracleDrift ? { gateRequired: true, oracleDiff: rootCause.oracleDiff, gateOptions } : {}),
     tapeMatch: tapeMatch ? { file: tapeMatch.relPath, scenarioId: tapeMatch.tape.scenarioId } : null,
     candidates: candidates.slice(0, 3).map((c) => ({ role: c.node.role, name: c.node.name, confidence: c.confidence, suggestedExpr: c.suggestedExpr })),
-    autoHealReady: Boolean(options.to || (rootCause.category === 'locator-drift' && hasClearWinner)),
+    autoHealReady: Boolean(!isOracleDrift && (options.to || (rootCause.category === 'locator-drift' && hasClearWinner))),
     appliedChanges: [],
     defectFile: null,
   };
@@ -908,10 +908,22 @@ export function analyzeAndHealDrift(projectRoot, options = {}) {
     result.nextCommand = 'npx playwright test --project=setup';
     return result;
   }
+  if (isOracleDrift) {
+    if (options.acceptContractDrift) {
+      const patched = applyAcceptedOracleDrift({ projectRoot, rootCause, specPath, result });
+      if (!patched) result.status = 'needs-human-review';
+      return result;
+    }
+    if (!options.logDefect) {
+      result.status = 'gate-required';
+      result.nextCommands = gateOptions.map((o) => o.command);
+      return result;
+    }
+  }
   if (handleRaceOrDataDrift({ projectRoot, rootCause, specPath, componentPath: options.component, apply: Boolean(options.apply), result })) {
     return result;
   }
-  if (isDefectLoggableCategory(rootCause.category)) {
+  if (options.logDefect || isDefectLoggableCategory(rootCause.category)) {
     const ts = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
     const slug = slugifyKebab(specPath ? path.basename(specPath, '.spec.ts') : rootCause.category);
     const defectRel = `defects/DEFECT-${ts}-${slug}.md`;
@@ -1011,41 +1023,32 @@ export function analyzeAndHealDrift(projectRoot, options = {}) {
   return result;
 }
 
-/**
- * Transactional drift healer with automatic rollback on knock-on regression.
- * When `apply && verifyAffected` is set, snapshots touched files before patching,
- * runs all affected specs (including @regression), and restores exact original
- * file contents if any affected spec fails.
- */
+/** Transactional drift healer with automatic rollback on knock-on regression. */
 export async function healDriftWithGuardrail(projectRoot, options = {}) {
-  if (!options.apply || !options.verifyAffected) {
-    return analyzeAndHealDrift(projectRoot, options);
-  }
+  if (!options.apply || !options.verifyAffected) return analyzeAndHealDrift(projectRoot, options);
 
   const dryRun = analyzeAndHealDrift(projectRoot, { ...options, apply: false });
   const backupFiles = new Map();
   const snapshotIfExists = (relPath) => {
     if (!relPath) return;
     const abs = assertNoSymlinkEscape(projectRoot, path.resolve(projectRoot, relPath), 'rollback snapshot');
-    if (fs.existsSync(abs) && fs.lstatSync(abs).isFile()) {
-      backupFiles.set(abs, fs.readFileSync(abs, 'utf8'));
-    }
+    if (fs.existsSync(abs) && fs.lstatSync(abs).isFile()) backupFiles.set(abs, fs.readFileSync(abs, 'utf8'));
   };
 
   if (dryRun.componentMatch?.file) snapshotIfExists(dryRun.componentMatch.file);
   if (dryRun.tapeMatch?.file) snapshotIfExists(dryRun.tapeMatch.file);
-
-  const applied = analyzeAndHealDrift(projectRoot, {
-    ...options,
-    apply: true,
-    forceShared: true,
-  });
-
-  if (applied.status !== 'healed' || applied.appliedChanges.length === 0) {
-    return applied;
+  if (options.acceptContractDrift) {
+    if (dryRun.specPath) snapshotIfExists(dryRun.specPath);
+    for (const f of walkFiles(path.join(projectRoot, 'src', 'data'), (_, n) => n.endsWith('.builder.ts'))) {
+      snapshotIfExists(path.relative(projectRoot, f));
+    }
   }
 
-  const affectedSpecs = new Set(applied.blastRadius?.affectedSpecs || []);
+  const applied = analyzeAndHealDrift(projectRoot, { ...options, apply: true, forceShared: true });
+  const isHealed = applied.status === 'healed' || applied.status === 'healed-oracle-drift';
+  if (!isHealed || applied.appliedChanges.length === 0) return applied;
+
+  const affectedSpecs = new Set([...(applied.blastRadius?.affectedSpecs || []), ...(options.extraAffectedSpecs || [])]);
   if (applied.specPath && applied.specPath.endsWith('.spec.ts')) {
     affectedSpecs.add(applied.specPath.replace(/\\/g, '/').replace(/^\.\//, ''));
   }
@@ -1056,14 +1059,7 @@ export async function healDriftWithGuardrail(projectRoot, options = {}) {
     verifyRes =
       typeof options.verifyFn === 'function'
         ? await options.verifyFn({ rootDir: projectRoot, specs: targetSpecs, applied })
-        : await runFastVerify({
-            rootDir: projectRoot,
-            fast: true,
-            specs: targetSpecs,
-            noAffected: true,
-            quiet: true,
-            compact: true,
-          });
+        : await runFastVerify({ rootDir: projectRoot, fast: true, specs: targetSpecs, noAffected: true, quiet: true, compact: true });
   } catch (err) {
     verifyRes = { ok: false, error: String(err?.message || err) };
   }
@@ -1083,109 +1079,84 @@ export async function healDriftWithGuardrail(projectRoot, options = {}) {
       verification: verifyRes,
     };
   }
-
-  return {
-    ...applied,
-    rolledBack: false,
-    verifiedAffectedSpecs: targetSpecs,
-    verification: verifyRes,
-  };
+  return { ...applied, rolledBack: false, verifiedAffectedSpecs: targetSpecs, verification: verifyRes };
 }
 
+export async function runBatchHeal(projectRoot, options = {}) {
+  return runBatchDriftHeal(projectRoot, options, { analyzeAndHealDrift, healDriftWithGuardrail });
+}
+
+export { formatCompactBatchHealResult };
+
 export function formatCompactHealResult(res) {
+  if (res && typeof res.mode === 'string' && res.mode.startsWith('batch-')) return formatCompactBatchHealResult(res);
   const cls = res.rootCause?.category || res.classification || 'unknown';
   const spec = res.specPath || res.spec || '';
-  const lines = [
-    `HEAL   | status=${res.status} | class=${cls}${spec ? ` | spec=${spec}` : ''}`,
-  ];
+  const lines = [`HEAL   | status=${res.status} | class=${cls}${spec ? ` | spec=${spec}` : ''}`];
   if (res.failingLocator) lines.push(`BROKEN | ${res.failingLocator}`);
+  if (res.oracleDiff) lines.push(`ORACLE | ${res.oracleDiff.expected} -> ${res.oracleDiff.observed}`);
   const compFile = res.componentMatch?.file || res.componentMatch?.relPath;
-  if (compFile) {
-    const prop = res.componentMatch.property || res.componentMatch.propertyName || '?';
-    lines.push(`COMP   | ${compFile} (${prop})`);
-  }
+  if (compFile) lines.push(`COMP   | ${compFile} (${res.componentMatch.property || res.componentMatch.propertyName || '?'})`);
   if (res.blastRadius) {
     const br = res.blastRadius;
-    lines.push(
-      `BLAST  | fanIn=${br.fanIn} | risk=${br.riskTier}${br.isShared ? ' [SHARED]' : ''} | specs=${br.affectedSpecs.slice(0, 4).join(', ') || 'none'}${br.affectedSpecs.length > 4 ? ` (+${br.affectedSpecs.length - 4} more)` : ''}`
-    );
+    lines.push(`BLAST  | fanIn=${br.fanIn} | risk=${br.riskTier}${br.isShared ? ' [SHARED]' : ''} | specs=${br.affectedSpecs.slice(0, 4).join(', ') || 'none'}${br.affectedSpecs.length > 4 ? ` (+${br.affectedSpecs.length - 4} more)` : ''}`);
   }
   const ontLine = formatHealCompactOntologyLine(res.ontologyContext);
   if (ontLine) lines.push(ontLine);
   const top = res.topCandidate || res.candidates?.[0];
-  if (top) {
-    lines.push(
-      `TOP    | score=${top.confidence ?? top.score ?? '?'} | ${top.suggestedExpr || '?'}`
-    );
-  }
-  if (Array.isArray(res.appliedChanges) && res.appliedChanges.length > 0) {
-    lines.push(`PATCH  | ${res.appliedChanges.join(', ')}`);
-  }
-  if (res.rolledBack) {
-    lines.push(`ROLLBK | Restored ${(res.rolledBackFiles || []).join(', ')} after regression in affected specs`);
-  }
-  if (Array.isArray(res.nextCommands) && res.nextCommands.length > 0) {
+  if (top) lines.push(`TOP    | score=${top.confidence ?? top.score ?? '?'} | ${top.suggestedExpr || '?'}`);
+  if (Array.isArray(res.appliedChanges) && res.appliedChanges.length > 0) lines.push(`PATCH  | ${res.appliedChanges.join(', ')}`);
+  if (res.rolledBack) lines.push(`ROLLBK | Restored ${(res.rolledBackFiles || []).join(', ')} after regression in affected specs`);
+  if (Array.isArray(res.gateOptions) && res.gateOptions.length > 0) {
+    lines.push(`GATE_OPTIONS | ${cls}:`);
+    for (const opt of res.gateOptions.slice(0, 3)) lines.push(`  [${opt.index}] ${opt.label} -> ${opt.command}`);
+  } else if (Array.isArray(res.nextCommands) && res.nextCommands.length > 0) {
     lines.push(`NEXT   | ${res.nextCommands.join(' OR ')}`);
   }
   if (res.defectFile) lines.push(`DEFECT | ${res.defectFile}`);
   return lines.join('\n');
 }
 
-// CLI execution
-const isMain =
-  Boolean(process.argv[1]) &&
-  (() => {
-    try {
-      return fs.realpathSync(path.resolve(process.argv[1])) === fs.realpathSync(fileURLToPath(import.meta.url));
-    } catch {
-      return import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href;
-    }
-  })();
+const isMain = Boolean(process.argv[1]) && (() => {
+  try { return fs.realpathSync(path.resolve(process.argv[1])) === fs.realpathSync(fileURLToPath(import.meta.url)); }
+  catch { return import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href; }
+})();
 if (isMain) {
   const args = process.argv.slice(2);
   if (args.includes('--help') || args.includes('-h')) {
-    console.log(`
-🩹 Cortex Drift-Healer CLI (npx cortex heal)
-
-Usage:
-  npx cortex heal [--spec <path>] [--error <msg>] [--snapshot <yml>] [--to <locator>] [--apply] [--verify-affected] [--force-shared] [--compact|--verbose|--json]
-`);
+    console.log(`\n🩹 Cortex Drift-Healer CLI (npx cortex heal)\n\nUsage:\n  npx cortex heal [--spec <path>] [--error <msg>] [--snapshot <yml>] [--report <json>] [--to <locator>] [--all|--batch] [--cluster <id>] [--apply] [--accept-contract-drift] [--log-defect] [--verify-affected] [--force-shared] [--compact|--verbose|--json]\n`);
     process.exit(0);
   }
-
   const getArg = (flag) => {
-    const eqPrefix = `${flag}=`;
-    const eqArg = args.find((a) => a.startsWith(eqPrefix));
-    if (eqArg !== undefined) return eqArg.slice(eqPrefix.length) || undefined;
+    const eqArg = args.find((a) => a.startsWith(`${flag}=`));
+    if (eqArg !== undefined) return eqArg.slice(flag.length + 1) || undefined;
     const idx = args.indexOf(flag);
     return idx >= 0 && args[idx + 1] && !args[idx + 1].startsWith('--') ? args[idx + 1] : undefined;
   };
-
-  healDriftWithGuardrail(process.cwd(), {
+  const opts = {
     spec: getArg('--spec'),
     error: getArg('--error'),
     snapshot: getArg('--snapshot'),
+    reportPath: getArg('--report'),
     to: getArg('--to'),
+    cluster: getArg('--cluster'),
     apply: args.includes('--apply'),
+    all: args.includes('--all'),
+    batch: args.includes('--batch'),
+    acceptContractDrift: args.includes('--accept-contract-drift'),
+    logDefect: args.includes('--log-defect'),
+    ignoreAuthShortCircuit: args.includes('--ignore-auth-short-circuit'),
     verifyAffected: args.includes('--verify-affected'),
     forceShared: args.includes('--force-shared'),
     recordContradiction: args.includes('--record-contradiction'),
-  })
+  };
+  const useBatch = opts.all || opts.batch || Boolean(opts.cluster) || (!opts.spec && !opts.error && collectFailureRecords(process.cwd(), { reportPath: opts.reportPath }).length > 1);
+  (useBatch ? runBatchHeal(process.cwd(), opts) : healDriftWithGuardrail(process.cwd(), opts))
     .then((res) => {
-      if (args.includes('--json')) {
-        console.log(JSON.stringify(res, null, 2));
-      } else if (isCompactMode(args)) {
-        console.log(formatCompactHealResult(res));
-      } else {
-        console.log(`\n🩹 Cortex Drift-Healer (${res.status}):\n`);
-        console.log(JSON.stringify(res, null, 2));
-      }
-      if (res.status === 'blocked-shared-blast-radius' || res.status === 'rolled-back-regression') {
-        process.exit(1);
-      }
+      if (args.includes('--json')) console.log(JSON.stringify(res, null, 2));
+      else if (isCompactMode(args)) console.log(formatCompactHealResult(res));
+      else console.log(`\n🩹 Cortex Drift-Healer (${res.status}):\n\n${JSON.stringify(res, null, 2)}`);
+      if (res.status === 'blocked-shared-blast-radius' || res.status === 'rolled-back-regression') process.exit(1);
     })
-    .catch((err) => {
-      console.error(`❌ heal error: ${err.message}`);
-      process.exit(1);
-    });
+    .catch((err) => { console.error(`❌ heal error: ${err.message}`); process.exit(1); });
 }

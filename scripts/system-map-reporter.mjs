@@ -10,6 +10,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { buildSystemMap, recordPlaywrightRunState } from './build-system-map.mjs';
 import { normalizeNfrAnnotations, normalizeRuntimeAnomalies } from './lib/nfr-map-panel.mjs';
+import { writeFailureTelemetry } from './lib/heal-telemetry-ingest.mjs';
 
 const MAX_ATTACHMENT_BYTES = 1024 * 1024;
 const NFR_ANNOTATION_TYPE_RE = /a11y|accessibility|perf|performance|security|visual|layout|responsive|resilience|chaos|nfr/i;
@@ -103,6 +104,7 @@ export default class SystemMapReporter {
     this.explicitRootDir = Boolean(options.rootDir);
     this.rootDir = options.rootDir ? path.resolve(options.rootDir) : process.cwd();
     this.resultsByKey = new Map();
+    this.failuresByKey = new Map();
     this.startedAt = Date.now();
   }
 
@@ -150,6 +152,59 @@ export default class SystemMapReporter {
         runtimeAnomalies,
         nfrAnnotations,
       });
+
+      if (status === 'failed') {
+        const rawErrors =
+          Array.isArray(result.errors) && result.errors.length > 0
+            ? result.errors
+            : result.error
+              ? [result.error]
+              : [];
+        const errorText = rawErrors
+          .map((e) => e?.stack || e?.message || '')
+          .filter(Boolean)
+          .join('\n');
+        const attachments = Array.isArray(result.attachments) ? result.attachments : [];
+        const ecAtt = attachments.find(
+          (a) => a && (a.name === 'error-context' || String(a.path || '').endsWith('error-context.md'))
+        );
+        const traceAtt = attachments.find(
+          (a) => a && (a.name === 'trace' || String(a.path || '').endsWith('.zip'))
+        );
+        const consoleErrors = [];
+        const httpStatuses = [];
+        const networkEvents = [];
+        for (const anom of runtimeAnomalies) {
+          const kind = String(anom?.kind || anom?.type || '').toLowerCase();
+          if (kind.includes('console') || kind.includes('pageerror') || kind.includes('js')) {
+            if (anom.message || anom.detail) consoleErrors.push(String(anom.message || anom.detail));
+          }
+          const st = Number(anom?.status || anom?.statusCode);
+          if (Number.isFinite(st) && st >= 100 && st < 600) {
+            httpStatuses.push(st);
+            networkEvents.push({
+              method: String(anom.method || 'GET').toUpperCase(),
+              url: String(anom.url || anom.endpoint || ''),
+              status: st,
+            });
+          }
+        }
+        this.failuresByKey.set(key, {
+          specPath: relFile,
+          testTitle: test.title,
+          status: result.status || 'failed',
+          retry: Number(result.retry || 0),
+          durationMs: Number(result.duration || 0),
+          errorText,
+          consoleErrors,
+          httpStatuses,
+          networkEvents,
+          errorContextPath: ecAtt?.path || null,
+          tracePath: traceAtt?.path || null,
+        });
+      } else {
+        this.failuresByKey.delete(key);
+      }
     } catch {
       /* never fail test suite due to reporting */
     }
@@ -167,6 +222,10 @@ export default class SystemMapReporter {
           durationMs: Number(result?.duration || Date.now() - this.startedAt),
           completedAt: new Date().toISOString(),
           testResults,
+        });
+        writeFailureTelemetry(this.rootDir, {
+          runStatus: result?.status || (this.failuresByKey.size > 0 ? 'failed' : 'passed'),
+          failures: [...this.failuresByKey.values()],
         });
       }
       buildSystemMap({ rootDir: this.rootDir, quiet: true });
