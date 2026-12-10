@@ -182,7 +182,10 @@ export function resolvePageDefaultRoute(tape, domainGraph) {
       /* ignore */
     }
   }
-  if (rawRoute.startsWith('/') && rawRoute !== '/') {
+  const usesExpectedRoute = (tape?.expectedStates || []).some((s) =>
+    String(s?.expectedValueRef || '').includes('.expectedRoute()')
+  );
+  if (usesExpectedRoute && rawRoute.startsWith('/') && rawRoute !== '/') {
     return rawRoute;
   }
   return '/';

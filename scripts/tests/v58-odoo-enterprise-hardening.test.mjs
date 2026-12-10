@@ -70,6 +70,9 @@ test('Odoo P2: resolvePageDefaultRoute and resolveGotoOpenArg prevent DIP Magic 
     semanticSteps: [
       { stepIndex: 1, action: 'goto', pageRoute: '/odoo/crm', locatorContract: { strategy: 'url', value: '/odoo/crm' } },
     ],
+    expectedStates: [
+      { assertionType: 'toHaveURL', expectedValueRef: 'CrmDataBuilder.expectedRoute()' },
+    ],
   };
   const defaultRoute = resolvePageDefaultRoute(tape, { targetApp: { baseUrl: 'http://localhost:8069' } });
   assert.equal(defaultRoute, '/odoo/crm');
