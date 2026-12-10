@@ -282,7 +282,14 @@ export function inferStarterOntology(rootDir = process.cwd()) {
     });
 
     const apiEndpoints = (Array.isArray(tape.networkContracts) ? tape.networkContracts : [])
-      .filter((nc) => nc && VALID_HTTP_METHODS.has(nc.method) && typeof nc.urlPattern === 'string' && nc.urlPattern.trim())
+      .filter(
+        (nc) =>
+          nc &&
+          VALID_HTTP_METHODS.has(nc.method) &&
+          typeof nc.urlPattern === 'string' &&
+          nc.urlPattern.trim() &&
+          !/^\/(?:web\/(?:webclient\/|image(?:\/|$))|bus\/websocket)/i.test(nc.urlPattern.trim())
+      )
       .map((nc) => ({ method: nc.method, pathPattern: nc.urlPattern.trim() }));
 
     const personaRole = typeof tape.persona?.role === 'string' && STATE_REGEX.test(tape.persona.role)

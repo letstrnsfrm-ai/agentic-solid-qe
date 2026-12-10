@@ -133,3 +133,66 @@ test('Odoo P4: discoverAndSeedLiveShards sends .auth cookies and skips auth/util
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 });
+
+test('Odoo P5: heal-drift resolves and heals broken locators inside src/pages/*.page.ts', async () => {
+  const { analyzeAndHealDrift } = await import('../heal-drift.mjs');
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'asqe-odoo-heal-page-'));
+  try {
+    fs.mkdirSync(path.join(tmpDir, 'src', 'pages'), { recursive: true });
+    fs.mkdirSync(path.join(tmpDir, 'tests'), { recursive: true });
+    fs.mkdirSync(path.join(tmpDir, 'test-results', 'crm-won-fail'), { recursive: true });
+
+    const pageFile = path.join(tmpDir, 'src', 'pages', 'crm-pipeline.page.ts');
+    fs.writeFileSync(
+      pageFile,
+      [
+        "import { Locator, Page } from '@playwright/test';",
+        'export class CrmPipelinePage {',
+        '  readonly wonButton: Locator;',
+        '  constructor(private readonly page: Page) {',
+        "    this.wonButton = page.getByRole('button', { name: 'Won_DRIFTED', exact: true });",
+        '  }',
+        '}',
+      ].join('\n')
+    );
+    fs.writeFileSync(
+      path.join(tmpDir, 'tests', 'crm.spec.ts'),
+      "import { CrmPipelinePage } from '../src/pages/crm-pipeline.page';\nvoid CrmPipelinePage;\n"
+    );
+    fs.writeFileSync(
+      path.join(tmpDir, 'test-results', 'crm-won-fail', 'error-context.md'),
+      [
+        '# Test info',
+        '- Name: crm.spec.ts >> Mark opportunity Won',
+        '# Error details',
+        "TimeoutError: locator.waitFor: Timeout 10000ms exceeded.",
+        "  - waiting for getByRole('button', { name: 'Won_DRIFTED', exact: true }) to be visible",
+        '# Page snapshot',
+        '```yaml',
+        '- main:',
+        '  - button "Won"',
+        '  - button "Lost"',
+        '```',
+      ].join('\n')
+    );
+
+    const res = analyzeAndHealDrift(tmpDir, { apply: true });
+    assert.equal(res.status, 'healed');
+    assert.equal(res.componentMatch?.file, 'src/pages/crm-pipeline.page.ts');
+    assert.equal(res.componentMatch?.property, 'wonButton');
+    const updated = fs.readFileSync(pageFile, 'utf8');
+    assert.match(updated, /getByRole\('button', \{ name: 'Won', exact: true \}\)/);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('Odoo P6: sync-skills registers coverage alias for analyze-coverage.mjs and ontology/infer filters webclient noise', async () => {
+  const syncSrc = fs.readFileSync(path.join(process.cwd(), 'scripts', 'sync-skills.mjs'), 'utf8');
+  assert.match(syncSrc, /coverage:\s*'analyze-coverage\.mjs'/);
+
+  const inferSrc = fs.readFileSync(path.join(process.cwd(), 'scripts', 'lib', 'ontology', 'infer.mjs'), 'utf8');
+  assert.match(inferSrc, /webclient/);
+  assert.match(inferSrc, /bus\\\/websocket/);
+});
+

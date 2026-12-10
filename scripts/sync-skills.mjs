@@ -67,6 +67,7 @@ const subcommandDelegateMap = {
   graph: 'build-domain-graph.mjs',
   map: 'build-system-map.mjs',
   gaps: 'analyze-coverage.mjs',
+  coverage: 'analyze-coverage.mjs',
   audit: 'audit-solid.mjs',
   runner: 'runner-daemon.mjs',
   auth: 'auth-vault.mjs',
