@@ -10,6 +10,8 @@
 export interface MutationReceipt<T = Record<string, unknown>> {
   readonly status: number;
   readonly ok: boolean;
+  readonly protocolOk?: boolean;
+  readonly rpcError?: string | null;
   readonly method: string;
   readonly url: string;
   readonly body: T | null;

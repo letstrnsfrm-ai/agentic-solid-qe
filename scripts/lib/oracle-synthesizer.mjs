@@ -15,6 +15,37 @@
 
 const MUTATING_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
 
+const READ_ONLY_RPC_PATTERNS = [
+  /\/web\/action\/load(?:[/?]|$)/i,
+  /\/web\/session\/get_session_info(?:[/?]|$)/i,
+  /\/mail\/data(?:[/?]|$)/i,
+  /\/call_kw\/[^/]+\/(?:get_views|load_views|web_read|web_read_group|web_search_read|search_read|search_count|read_progress_bar|name_search|has_group|onchange|fields_get|check_access_rights|default_get|read)(?:[/?]|$)/i,
+  /\/web\/webclient\/(?:load_menus|translations)(?:[/?]|$)/i,
+  /\/bus\/websocket_worker_bundle(?:[/?]|$)/i,
+  /\/web\/image(?:[/?]|$)/i,
+];
+
+/**
+ * Returns true when an HTTP endpoint is a read-only JSON-RPC/framework query
+ * (which uses HTTP POST by protocol convention, e.g. Odoo `call_kw/<model>/web_read`).
+ */
+export function isReadOnlyRpcEndpoint(urlPattern = '') {
+  const url = String(urlPattern || '').trim();
+  if (!url) return false;
+  return READ_ONLY_RPC_PATTERNS.some((re) => re.test(url));
+}
+
+/**
+ * Returns true when a recorded network contract represents an actual state mutation
+ * rather than a read-only JSON-RPC POST query.
+ */
+export function isMutatingNetworkContract(nc) {
+  const method = String(nc?.method || '').toUpperCase();
+  if (!MUTATING_METHODS.has(method)) return false;
+  if (method === 'POST' && isReadOnlyRpcEndpoint(nc?.urlPattern)) return false;
+  return true;
+}
+
 function toPascalStem(raw, fallback = 'Scenario') {
   const stem = String(raw || fallback)
     .split(/[^a-zA-Z0-9]+/)
@@ -177,9 +208,7 @@ export function synthesizeTriLayerExpectedStates(finalized) {
 
   // Layer 2: Correlated In-Flight Mutation Receipt Contract (when mutating API contract observed)
   const networkContracts = Array.isArray(finalized.networkContracts) ? finalized.networkContracts : [];
-  const mutatingNc = [...networkContracts]
-    .reverse()
-    .find((nc) => MUTATING_METHODS.has(String(nc?.method || '').toUpperCase()));
+  const mutatingNc = [...networkContracts].reverse().find((nc) => isMutatingNetworkContract(nc));
 
   if (mutatingNc) {
     const triggerStep = findMutatingTriggerStep(steps) || lastStep;

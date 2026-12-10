@@ -21,6 +21,7 @@ import { getExploreStartReuseHint } from './lib/spec-reuse-index.mjs';
 import { assertExploreActionSafe, assertExploreStartSafe } from './lib/domain-learning/safety-policy.mjs';
 import { SPA_EXPLORE_ACTIONS, SPA_VALUE_ACTIONS, autoDistillExploreOntology, coalesceCompositeSpaSteps, normalizeExploreAction, remapStepIndices, synthesizeMeaningfulExpectedStates } from './lib/explore-spa-coalesce.mjs';
 import { resolveEntityBuilder } from './lib/builder-resolver.mjs';
+import { isReadOnlyRpcEndpoint } from './lib/oracle-synthesizer.mjs';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const ROOT = process.cwd();
@@ -865,9 +866,12 @@ export function appendRecordedAssertion(
 }
 
 export function detectMutatingApiContracts(networkContracts = []) {
-  return (Array.isArray(networkContracts) ? networkContracts : []).filter((c) =>
-    ['POST', 'PUT', 'PATCH'].includes(String(c?.method || '').toUpperCase())
-  );
+  return (Array.isArray(networkContracts) ? networkContracts : []).filter((c) => {
+    const method = String(c?.method || '').toUpperCase();
+    if (!['POST', 'PUT', 'PATCH'].includes(method)) return false;
+    if (method === 'POST' && isReadOnlyRpcEndpoint(c?.urlPattern)) return false;
+    return true;
+  });
 }
 
 export function buildSeederCodeFromTape(tape, mutatingContracts = []) {
@@ -1156,7 +1160,7 @@ async function cmdStart(args) {
   const fromSeed = getFlagValue(args, '--from-seed');
   const checkpointName = getFlagValue(args, '--checkpoint');
   const rawUrl = getFlagValue(args, '--url', process.env.BASE_URL || '');
-  const authPath = getFlagValue(args, '--auth');
+  const authPath = getFlagValue(args, '--auth') || getFlagValue(args, '--state');
   const scope = getFlagValue(args, '--scope', '');
   const safetyMode = getFlagValue(args, '--safety-mode', '');
   const headed = args.includes('--headed');
@@ -1336,10 +1340,11 @@ async function cmdStart(args) {
       ? Promise.resolve(currentUrl)
       : runAgentBrowserAsync(session, ['eval', 'location.href'], { allowFail: true }),
   ]);
-  // Auto-settle once for client-side SPAs (Vue/React/Angular) that mount asynchronously after load
-  if (parseSnapshotRefs(snap).size === 0) {
-    await runAgentBrowserAsync(session, ['wait', '2000'], { allowFail: true });
-    snap = await runAgentBrowserAsync(session, ['snapshot', '-i'], { allowFail: true });
+  // Auto-settle once for client-side SPAs where 0 refs or only a shell navbar (<= 12 refs) mounted.
+  if (parseSnapshotRefs(snap).size <= 12) {
+    await runAgentBrowserAsync(session, ['wait', '1500'], { allowFail: true });
+    const settledSnap = await runAgentBrowserAsync(session, ['snapshot', '-i'], { allowFail: true });
+    if (parseSnapshotRefs(settledSnap).size > parseSnapshotRefs(snap).size) snap = settledSnap;
     if (!fromSpec) {
       const settledUrl = await runAgentBrowserAsync(session, ['eval', 'location.href'], { allowFail: true });
       if (settledUrl) rawLiveUrl = settledUrl;
@@ -1645,7 +1650,7 @@ async function executeActions(actionTuples, { stepTitle, scope = '', json = fals
 async function cmdActor(args) {
   const actorId = validateSafeId(args[0], 'actorId');
   const urlFlag = getFlagValue(args, '--url');
-  const authPath = getFlagValue(args, '--auth');
+  const authPath = getFlagValue(args, '--auth') || getFlagValue(args, '--state');
   const role = getFlagValue(args, '--role', actorId);
   const jsonOut = args.includes('--json');
   const state = readJsonOrNull(LIVE_STATE_FILE);
