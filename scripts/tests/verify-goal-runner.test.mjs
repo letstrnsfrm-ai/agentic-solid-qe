@@ -127,3 +127,60 @@ test('Follow-up: createRealVerifyGoalRunner withholds oraclesVerified and quaran
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 });
+
+test('Follow-up nits: rejects traversal spec paths, attributes @oracle:<id> tags selectively, and surfaces shadow ledger warnings', async () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'asqe-real-verifier-nits-'));
+  try {
+    // 1. Path traversal in payload.specs fails closed at boundary
+    const traversalVerifier = createRealVerifyGoalRunner({
+      runVerifyImpl: async () => {
+        throw new Error('Should never invoke runVerifyImpl on unsafe spec path');
+      },
+    });
+    const badRes = await traversalVerifier({
+      rootDir: tmpDir,
+      workOrder: { payload: { specs: ['../outside.spec.ts'] } },
+      policy: defaultPolicyForMode('dim'),
+    });
+    assert.equal(badRes.solidPassed, false);
+    assert.match(badRes.summary, /Rejected unsafe spec path/);
+
+    // 2. @oracle:<id> annotation attributes only covered oracle (not all payload oracles) + surfaces ledger warning
+    fs.mkdirSync(path.join(tmpDir, 'tests'), { recursive: true });
+    const specRel = 'tests/annotated-goal.spec.ts';
+    fs.writeFileSync(
+      path.join(tmpDir, specRel),
+      tagSpecAsShadow("test.describe('Annotated [@p0 @oracle:tax-exact]', () => { test('ok', async () => {}); });\n"),
+      'utf8'
+    );
+
+    const selectiveVerifier = createRealVerifyGoalRunner({
+      runVerifyImpl: async () => ({
+        ok: true,
+        stages: { typecheck: { status: 0 }, auditSolid: { status: 0 }, playwrightTests: { status: 0 } },
+        repeatSummary: { totalRuns: 3, passedRuns: 3, failedRuns: 0, flakyCount: 0 },
+      }),
+      recordShadowImpl: () => {
+        throw new Error('disk read-only');
+      },
+    });
+
+    const selRes = await selectiveVerifier({
+      rootDir: tmpDir,
+      workOrder: {
+        payload: {
+          oracles: [{ id: 'tax-exact' }, { id: 'uncovered-oracle' }],
+        },
+      },
+      reuse: { matchedSpecs: [specRel] },
+      policy: defaultPolicyForMode('dim'),
+    });
+
+    assert.deepEqual(selRes.oraclesVerified, ['tax-exact']);
+    assert.equal(selRes.shadowWarnings?.length, 1);
+    assert.match(selRes.shadowWarnings[0], /disk read-only/);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
