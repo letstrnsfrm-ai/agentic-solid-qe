@@ -184,3 +184,57 @@ test('Follow-up nits: rejects traversal spec paths, attributes @oracle:<id> tags
   }
 });
 
+test('Live drill regression: unwraps { rel } reuse.matchedSpecs, discovers specs by @oracle:<id>, and forwards deployedUrl as BASE_URL', async () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'asqe-verify-goal-live-'));
+  try {
+    fs.mkdirSync(path.join(tmpDir, 'tests'), { recursive: true });
+    const specRel = 'tests/home-smoke.spec.ts';
+    fs.writeFileSync(
+      path.join(tmpDir, specRel),
+      "test('home @p0 @oracle:home-rollup-visible', async () => {});\n",
+      'utf8'
+    );
+
+    const calls = [];
+    const verifier = createRealVerifyGoalRunner({
+      runVerifyImpl: async (opts) => {
+        calls.push(opts);
+        return {
+          ok: true,
+          stages: { typecheck: { status: 0 }, auditSolid: { status: 0 }, playwrightTests: { status: 0 } },
+          repeatSummary: { totalRuns: 3, passedRuns: 3, failedRuns: 0, flakyCount: 0 },
+        };
+      },
+    });
+
+    // 1. Discovers spec via @oracle:<id> even when reuse.matchedSpecs is empty (root route '/') and forwards BASE_URL
+    const res1 = await verifier({
+      rootDir: tmpDir,
+      workOrder: {
+        payload: {
+          deployedUrl: 'http://127.0.0.1:3000',
+          oracles: [{ id: 'home-rollup-visible' }],
+        },
+      },
+      reuse: { matchedSpecs: [] },
+      policy: defaultPolicyForMode('dark'),
+    });
+    assert.deepEqual(res1.oraclesVerified, ['home-rollup-visible']);
+    assert.deepEqual(calls[0].specs, [specRel]);
+    assert.deepEqual(calls[0].extraEnv, { BASE_URL: 'http://127.0.0.1:3000' });
+
+    // 2. Unwraps object-shaped reuse.matchedSpecs ({ rel: 'tests/...' }) returned by real runReuseAdvisor
+    const res2 = await verifier({
+      rootDir: tmpDir,
+      workOrder: { payload: { oracles: [] } },
+      reuse: { matchedSpecs: [{ rel: specRel, testCount: 1 }] },
+      policy: defaultPolicyForMode('dim'),
+    });
+    assert.equal(res2.solidPassed, true);
+    assert.deepEqual(calls[1].specs, [specRel]);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+
