@@ -1,0 +1,129 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { createRealVerifyGoalRunner } from '../lib/dark-factory/verify-goal-runner.mjs';
+import { loadSoakLedger, tagSpecAsShadow } from '../lib/dark-factory/shadow-promote.mjs';
+import { defaultPolicyForMode } from '../lib/dark-factory/autonomy-governor.mjs';
+
+test('Follow-up: createRealVerifyGoalRunner fails closed when 0 compiled specs match the goal', async () => {
+  let called = false;
+  const verifier = createRealVerifyGoalRunner({
+    runVerifyImpl: async () => {
+      called = true;
+      return { ok: true };
+    },
+  });
+
+  const res = await verifier({
+    rootDir: process.cwd(),
+    workOrder: { payload: { oracles: [{ id: 'ora-1' }] } },
+    reuse: { matchedSpecs: [] },
+    policy: defaultPolicyForMode('dim'),
+  });
+
+  assert.equal(called, false);
+  assert.equal(res.solidPassed, false);
+  assert.equal(res.typecheckPassed, false);
+  assert.deepEqual(res.oraclesVerified, []);
+  assert.equal(res.repeatSummary.totalRuns, 0);
+  assert.match(res.summary, /No compiled Playwright specs matched/);
+});
+
+test('Follow-up: createRealVerifyGoalRunner invokes runFastVerify with soakRuns, verifies oracles, and auto-records @shadow ledger', async () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'asqe-real-verifier-'));
+  try {
+    fs.mkdirSync(path.join(tmpDir, 'tests'), { recursive: true });
+    const specRel = 'tests/checkout-goal.spec.ts';
+    fs.writeFileSync(
+      path.join(tmpDir, specRel),
+      tagSpecAsShadow("test.describe('Checkout [@p0]', () => { test('ok', async () => {}); });\n"),
+      'utf8'
+    );
+
+    const capturedArgs = [];
+    const verifier = createRealVerifyGoalRunner({
+      runVerifyImpl: async (opts) => {
+        capturedArgs.push(opts);
+        return {
+          ok: true,
+          stages: {
+            typecheck: { status: 0 },
+            auditSolid: { status: 0 },
+            playwrightTests: { status: 0 },
+          },
+          repeatSummary: { totalRuns: 3, passedRuns: 3, failedRuns: 0, flakyCount: 0 },
+          stability: { retryMaskedFlakyCount: 0 },
+        };
+      },
+    });
+
+    const res = await verifier({
+      rootDir: tmpDir,
+      workOrder: {
+        payload: {
+          riskTier: 'p0',
+          oracles: [{ id: 'tax-exact' }, { id: 'order-confirmed' }],
+        },
+      },
+      reuse: { matchedSpecs: [specRel] },
+      policy: defaultPolicyForMode('dim'),
+    });
+
+    assert.equal(capturedArgs.length, 1);
+    assert.equal(capturedArgs[0].repeat, 3);
+    assert.deepEqual(capturedArgs[0].specs, [specRel]);
+    assert.equal(res.solidPassed, true);
+    assert.equal(res.typecheckPassed, true);
+    assert.deepEqual(res.oraclesVerified, ['tax-exact', 'order-confirmed']);
+
+    // Verify @shadow spec soak run was automatically recorded in soak-ledger.json
+    const ledger = loadSoakLedger(tmpDir);
+    assert.equal(ledger.specs[specRel].consecutivePasses, 1);
+    assert.equal(ledger.specs[specRel].status, 'shadow');
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('Follow-up: createRealVerifyGoalRunner withholds oraclesVerified and quarantines @shadow spec on flake or tsc failure', async () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'asqe-real-verifier-fail-'));
+  try {
+    fs.mkdirSync(path.join(tmpDir, 'tests'), { recursive: true });
+    const specRel = 'tests/flaky-goal.spec.ts';
+    fs.writeFileSync(
+      path.join(tmpDir, specRel),
+      tagSpecAsShadow("test.describe('Flaky [@p1]', () => { test('flaky', async () => {}); });\n"),
+      'utf8'
+    );
+
+    const verifier = createRealVerifyGoalRunner({
+      runVerifyImpl: async () => ({
+        ok: false,
+        stages: {
+          typecheck: { status: 0 },
+          auditSolid: { status: 0 },
+          playwrightTests: { status: 1 },
+        },
+        repeatSummary: { totalRuns: 3, passedRuns: 2, failedRuns: 1, flakyCount: 1 },
+        stability: { retryMaskedFlakyCount: 1 },
+      }),
+    });
+
+    const res = await verifier({
+      rootDir: tmpDir,
+      workOrder: { payload: { riskTier: 'p1', oracles: [{ id: 'ora-flaky' }] } },
+      reuse: { matchedSpecs: [specRel] },
+      policy: defaultPolicyForMode('dim'),
+    });
+
+    assert.deepEqual(res.oraclesVerified, []);
+    assert.equal(res.repeatSummary.failedRuns, 1);
+    const ledger = loadSoakLedger(tmpDir);
+    assert.equal(ledger.specs[specRel].status, 'quarantined');
+    assert.equal(ledger.specs[specRel].failures, 1);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});

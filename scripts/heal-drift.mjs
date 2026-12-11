@@ -12,6 +12,7 @@ import { handleRaceOrDataDrift } from './lib/heal-race-and-data.mjs';
 import { collectFailureRecords } from './lib/heal-telemetry-ingest.mjs';
 import { classifyOracleDrift, isOracleDriftCategory, buildOracleDriftGateOptions, applyAcceptedOracleDrift } from './lib/heal-oracle-drift.mjs';
 import { runBatchDriftHeal, formatCompactBatchHealResult } from './lib/heal-batch-cluster.mjs';
+import { evaluateAssertionPreservation } from './lib/dark-factory/autonomy-governor.mjs';
 import { runFastVerify } from './verify-fast.mjs';
 
 const MAX_FILE_BYTES = 1024 * 1024;
@@ -976,13 +977,21 @@ export function analyzeAndHealDrift(projectRoot, options = {}) {
 
   if (componentMatch) {
     assertNoSymlinkEscape(projectRoot, componentMatch.filePath, 'component file');
-    const compLines = fs.readFileSync(componentMatch.filePath, 'utf8').split('\n');
+    const beforeContent = fs.readFileSync(componentMatch.filePath, 'utf8');
+    const compLines = beforeContent.split('\n');
     const effectivePrefix =
       cleanExpr.startsWith('frameLocator(') && componentMatch.basePrefix
         ? componentMatch.basePrefix
         : componentMatch.prefix;
     compLines[componentMatch.lineIndex] = `    this.${componentMatch.propertyName} = ${effectivePrefix}${cleanExpr};`;
-    fs.writeFileSync(componentMatch.filePath, compLines.join('\n'), 'utf8');
+    const nextContent = compLines.join('\n');
+    const guard = evaluateAssertionPreservation(beforeContent, nextContent);
+    if (!guard.ok) {
+      result.status = 'blocked-assertion-weakening';
+      result.assertionViolations = guard.violations;
+      return result;
+    }
+    fs.writeFileSync(componentMatch.filePath, nextContent, 'utf8');
     result.appliedChanges.push(componentMatch.relPath);
   }
 

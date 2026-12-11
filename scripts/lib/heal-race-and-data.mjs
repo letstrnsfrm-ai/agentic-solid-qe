@@ -14,6 +14,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
+import { evaluateAssertionPreservation } from './dark-factory/autonomy-governor.mjs';
 
 function isWithinDir(targetPath, baseDir) {
   const rel = path.relative(baseDir, targetPath);
@@ -170,6 +171,14 @@ export function handleRaceOrDataDrift({
     if (targetFile && patchedContent) {
       const relTarget = path.relative(projectRoot, targetFile).replace(/\\/g, '/');
       if (apply) {
+        const beforeContent = fs.readFileSync(targetFile, 'utf8');
+        const guard = evaluateAssertionPreservation(beforeContent, patchedContent);
+        if (!guard.ok) {
+          result.status = 'blocked-assertion-weakening';
+          result.assertionViolations = guard.violations;
+          result.remediation = `Blocked auto-heal on ${relTarget}: ${guard.violations.join(' ')}`;
+          return true;
+        }
         fs.writeFileSync(targetFile, patchedContent, 'utf8');
         result.status = 'healed-interaction-race';
         result.patchedFiles = [...(result.patchedFiles || []), relTarget];
