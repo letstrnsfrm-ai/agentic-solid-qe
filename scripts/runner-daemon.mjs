@@ -11,6 +11,7 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { pullAuthState } from './auth-vault.mjs';
 import { runRunnerGoalExecution } from './lib/dark-factory/goal-executor.mjs';
+import { defaultVerifyGoalRunner } from './lib/dark-factory/verify-goal-runner.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -186,7 +187,7 @@ export async function executeWorkOrder({
   rebaseBaseBranch = '',
   runOrchestrate = defaultRunCortexOrchestrate,
   runAgentSeat = null,
-  verifyGoalRunner = null,
+  verifyGoalRunner = defaultVerifyGoalRunner,
   policyOverride = null,
 }) {
   const payload = workOrder.payload || {};
