@@ -74,6 +74,8 @@ const subcommandDelegateMap = {
   ontology: 'lib/ontology.mjs',
   learn: 'lib/learn-cli.mjs',
   reuse: 'lib/reuse-cli.mjs',
+  goal: 'lib/dark-factory/goal-cli.mjs',
+  promote: 'lib/dark-factory/promote-cli.mjs',
   'ci-summary': 'lib/ci-summary.mjs',
 };
 
@@ -113,6 +115,8 @@ Usage:
   cortex map [--serve|--out]   Generate or live-serve Executive Business Coverage & System Map (reports/system-map.html)
   cortex context [options]     Build single-call <=400-token Context Pack (--route/--squad/--tape/--spec/--file)
   cortex reuse [options]       Spec-First Reuse Advisor (SPEC_REUSE vs RESUME_EXPLORE vs FRESH_EXPLORE)
+  cortex goal <cmd>            Declarative Dark Factory Goal Spec CLI (init | validate | list | plan | sync-ontology)
+  cortex promote [options]     Shadow Suite Soak Tracker & Auto-Promotion CLI (@shadow -> @regression/@smoke)
   cortex impact [options]      Fixture-aware blast-radius & affected-spec analyzer (--file/--base/--specs-only)
   cortex tape <cmd> [args]     Compact Session Tape CLI (list | show | clone | patch) with v1 validation
   cortex gaps                  Run Coverage, Staleness & Traceability Analyzer

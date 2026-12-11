@@ -302,6 +302,17 @@ export function parseVerifyArgs(args = []) {
         throw new Error(`Invalid --repeat value '': must be a positive integer (>= 1).`);
       }
       repeat = parseRepeatCount(val);
+    } else if (a === '--soak') {
+      const next = list[i + 1];
+      if (next !== undefined && next !== null && typeof next === 'string' && !next.startsWith('--') && /^\d+$/.test(next)) {
+        repeat = parseRepeatCount(next);
+        i++;
+      } else {
+        repeat = 3;
+      }
+    } else if (a.startsWith('--soak=')) {
+      const val = a.slice('--soak='.length);
+      repeat = parseRepeatCount(val || '3');
     } else if (!a.startsWith('-') && /\.(spec|test)\.[mc]?[jt]s$/i.test(a)) {
       specs.push(a);
     }
