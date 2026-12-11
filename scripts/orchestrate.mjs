@@ -844,6 +844,7 @@ export async function discoverAndSeedLiveShards(
   { baseUrl = '', maxShards = 6, filterPattern = '' } = {}
 ) {
   const { assertSafeTargetHttpUrl, assertSafeResolvedCloudTarget, safePinnedHttpRequest } = await import('./report-cloud.mjs');
+  const { isAuthUtilityRoute, loadDiscoveryCookieHeader } = await import('./lib/discovery-auth-helpers.mjs');
   const graph = buildDomainGraph({ rootDir, writeToDisk: false });
   const rawTargetUrl = String(baseUrl || graph.targetApp?.baseUrl || '').trim();
   if (!rawTargetUrl || rawTargetUrl.includes('localhost:3000') || rawTargetUrl.includes('your-app-url')) {
@@ -857,6 +858,7 @@ export async function discoverAndSeedLiveShards(
   const discoveredLinks = [];
   const seenRoutes = new Set();
   const skipRoutes = new Set(['/', '/#', '/about', '/contact', '/privacy', '/terms', '/cdn-cgi']);
+  const discoveryCookieHeader = loadDiscoveryCookieHeader(rootDir, parsedBase.hostname);
 
   const addCandidate = (rawHref, rawText, baseHref) => {
     try {
@@ -864,7 +866,7 @@ export async function discoverAndSeedLiveShards(
       const resolved = new URL(rawHref, activeBase);
       if (resolved.origin !== activeBase.origin) return;
       const routePath = sanitizeMarkdownInline(resolved.pathname.replace(/\/+$/, '') || '/', 160);
-      if (!routePath.startsWith('/') || routePath === '/' || skipRoutes.has(routePath)) return;
+      if (!routePath.startsWith('/') || routePath === '/' || skipRoutes.has(routePath) || isAuthUtilityRoute(routePath)) return;
       if (/\.(js|css|png|jpg|jpeg|svg|ico|pdf|zip|xml|json)$/i.test(routePath)) return;
       if (seenRoutes.has(routePath)) return;
       const cleanLabel = sanitizeMarkdownInline(
@@ -904,6 +906,7 @@ export async function discoverAndSeedLiveShards(
     for (let hop = 0; hop < 3; hop++) {
       const res = await safePinnedHttpRequest(fetchUrl, {
         method: 'GET',
+        headers: discoveryCookieHeader ? { Cookie: discoveryCookieHeader } : {},
         timeoutMs: 10_000,
         pinnedTarget,
         maxBytes: MAX_DISCOVERY_HTML_BYTES,

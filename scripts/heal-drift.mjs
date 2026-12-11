@@ -676,9 +676,10 @@ export function scoreSnapshotCandidates(failingLocator, propertyName, snapshotNo
 function findMatchingComponentProperty(projectRoot, failingLocator, specPath) {
   const componentFiles = [
     ...walkFiles(path.join(projectRoot, 'src/components'), (n) => n.endsWith('.component.ts') || n.endsWith('.step.ts')),
+    ...walkFiles(path.join(projectRoot, 'src/pages'), (n) => n.endsWith('.page.ts')),
     ...walkFiles(path.join(projectRoot, 'src/steps'), (n) => n.endsWith('.step.ts')),
     ...walkFiles(path.join(projectRoot, 'src/shared/components'), (n) => n.endsWith('.component.ts') || n.endsWith('.ts')),
-    ...walkFiles(path.join(projectRoot, 'src/domains'), (n) => n.endsWith('.component.ts') || n.endsWith('.step.ts')),
+    ...walkFiles(path.join(projectRoot, 'src/domains'), (n) => n.endsWith('.component.ts') || n.endsWith('.step.ts') || n.endsWith('.page.ts')),
   ];
 
   const locTokens = tokenize(failingLocator);

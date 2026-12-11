@@ -332,9 +332,9 @@ async function mintPersonaState(
   await page.goto(loginPath, { waitUntil: 'domcontentloaded' });
 
   const userInput = page
-    .getByLabel(/username|email/i)
-    .or(page.getByPlaceholder(/username|email/i))
-    .or(page.locator('input[name="username"], input[type="email"]'))
+    .getByLabel(/username|email|login/i)
+    .or(page.getByPlaceholder(/username|email|login/i))
+    .or(page.locator('input[name="username"], input[name="login"], input[name="user"], input[type="email"]'))
     .first();
   const passInput = page
     .getByLabel(/password/i)

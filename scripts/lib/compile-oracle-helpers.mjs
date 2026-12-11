@@ -9,7 +9,7 @@
  *
  * Pure Node.js ESM, zero runtime dependencies, <= 500 lines.
  */
-import { buildAriaSnapshotTemplate } from './oracle-synthesizer.mjs';
+import { buildAriaSnapshotTemplate, isMutatingNetworkContract } from './oracle-synthesizer.mjs';
 
 /**
  * Compiles a `toMatchAriaSnapshot` expectedState into a clean Playwright web-first
@@ -50,9 +50,7 @@ export function findCorrelatedMutationContract(tape, stepIndex) {
   );
   if (!receiptState) return null;
   const contracts = Array.isArray(tape?.networkContracts) ? tape.networkContracts : [];
-  const mutating = [...contracts]
-    .reverse()
-    .find((nc) => ['POST', 'PUT', 'PATCH', 'DELETE'].includes(String(nc?.method || '').toUpperCase()));
+  const mutating = [...contracts].reverse().find((nc) => isMutatingNetworkContract(nc));
   if (!mutating) return null;
   return {
     receiptState,
@@ -184,14 +182,20 @@ export function resolvePageDefaultRoute(tape, domainGraph) {
       /* ignore */
     }
   }
+  const usesExpectedRoute = (tape?.expectedStates || []).some((s) =>
+    String(s?.expectedValueRef || '').includes('.expectedRoute()')
+  );
+  if (usesExpectedRoute && rawRoute.startsWith('/') && rawRoute !== '/') {
+    return rawRoute;
+  }
   return '/';
 }
 
 /**
  * Resolves the route argument for `primaryPageFixture.open(...)` on a `goto` step:
  *  - Cross-origin first goto -> `''` (uses Page's full-URL default)
- *  - Same-origin absolute URL matching Page's default route -> `''` (avoids DIP magic string clash)
- *  - Relative path (e.g. `/auth/login`) -> preserves explicit path argument
+ *  - Same-origin absolute URL or relative path matching Page's default route -> `''` (avoids DIP magic string clash)
+ *  - Distinct relative path -> preserves explicit path argument
  */
 export function resolveGotoOpenArg(rawTarget, tapeBaseUrl, defaultRoute = '/', { domainGraph = null, firstGotoRoute = '/' } = {}) {
   const val = String(rawTarget || '/').trim() || '/';
@@ -217,7 +221,7 @@ export function resolveGotoOpenArg(rawTarget, tapeBaseUrl, defaultRoute = '/', {
       /* ignore */
     }
   }
-  return val === '/' ? '' : val;
+  return val === '/' || val === defaultRoute ? '' : val;
 }
 
 /**
