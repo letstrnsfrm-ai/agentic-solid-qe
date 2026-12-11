@@ -1,17 +1,8 @@
 #!/usr/bin/env node
 /**
  * Zero-LLM-API-Key VPC Runner Daemon (`npx cortex runner start`).
- *
- * Outbound pull-only worker that connects a customer VPC to Cortex Cloud:
- *   1. Registers runner capabilities (`executorMode: agent-seat | deterministic | vpc-iam-gateway`)
- *   2. Sends heartbeats (renewing active shard leases)
- *   3. Claims Coverage Expansion Work Orders atomically
- *   4. Executes deterministically (`cortex orchestrate --loop --json` + `verify:fast`)
- *      or delegates open-ended exploration to a zero-API-key enterprise coding-agent seat
- *   5. Parks cleanly on `GATE_OPTIONS` into Cortex Cloud's Async Gate Inbox
- *   6. Reports completion/PR links back to Cortex Cloud
- *
- * Zero LLM SDKs. Zero static LLM API keys.
+ * Outbound pull-only worker: registers, heartbeats, claims work orders
+ * (`coverage_expansion` & `goal_execution`), parks gates, and reports verdicts/PRs.
  */
 import fs from 'node:fs';
 import os from 'node:os';
@@ -19,6 +10,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { pullAuthState } from './auth-vault.mjs';
+import { runRunnerGoalExecution } from './lib/dark-factory/goal-executor.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -66,6 +58,8 @@ export function createCloudClient({ cloudUrl, token, fetchImpl = fetch }) {
       requestJson('POST', `/api/v1/work-orders/${encodeURIComponent(String(workOrderId))}/events`, payload),
     postGate: (workOrderId, payload) =>
       requestJson('POST', `/api/v1/work-orders/${encodeURIComponent(String(workOrderId))}/gates`, payload),
+    postVerdict: (goalRunId, payload) =>
+      requestJson('POST', `/api/v1/goal-runs/${encodeURIComponent(String(goalRunId))}/verdict`, payload),
   };
 }
 
@@ -192,6 +186,8 @@ export async function executeWorkOrder({
   rebaseBaseBranch = '',
   runOrchestrate = defaultRunCortexOrchestrate,
   runAgentSeat = null,
+  verifyGoalRunner = null,
+  policyOverride = null,
 }) {
   const payload = workOrder.payload || {};
 
@@ -244,6 +240,9 @@ export async function executeWorkOrder({
   }
 
   try {
+    if (workOrder.type === 'goal_execution') {
+      return await runRunnerGoalExecution({ workOrder, runnerId, cwd, cloudClient, verifyRunner: verifyGoalRunner, policyOverride });
+    }
     // Delegate reasoning to zero-API-key enterprise agent seat or VPC Workload-IAM gateway when configured.
     const usesExternalExecutor = executorMode === 'agent-seat' || executorMode === 'vpc-iam-gateway';
     if (usesExternalExecutor && (runAgentSeat || agentCmd)) {

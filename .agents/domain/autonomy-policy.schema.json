@@ -1,0 +1,53 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/letstrnsfrm-ai/agentic-solid-qe/schemas/autonomy-policy.schema.json",
+  "title": "Agentic-SOLID-QE Dark Factory Autonomy Policy",
+  "description": "Per-repository autonomy controls governing gate resolution, assertion preservation, flake soak burn-in, merge policy, and token budgets.",
+  "type": "object",
+  "required": ["schemaVersion", "mode"],
+  "additionalProperties": false,
+  "properties": {
+    "schemaVersion": {
+      "type": "string",
+      "const": "1.0.0"
+    },
+    "mode": {
+      "type": "string",
+      "enum": ["guided", "dim", "dark"]
+    },
+    "gatePolicy": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "autoApproveRoutine": { "type": "boolean" },
+        "minHealConfidence": { "type": "number", "minimum": 0, "maximum": 1 },
+        "maxConsecutiveFailures": { "type": "integer", "minimum": 1, "maximum": 10 }
+      }
+    },
+    "soakRuns": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 10
+    },
+    "mergePolicy": {
+      "type": "string",
+      "enum": ["pr_review", "shadow_promote", "auto_merge"]
+    },
+    "assertionGuard": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "strict": { "type": "boolean" },
+        "blockWeakening": { "type": "boolean" }
+      }
+    },
+    "budgetCaps": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "maxTokensPerGoal": { "type": "integer", "minimum": 1000, "maximum": 500000 },
+        "maxWallClockMinutes": { "type": "integer", "minimum": 1, "maximum": 240 }
+      }
+    }
+  }
+}
