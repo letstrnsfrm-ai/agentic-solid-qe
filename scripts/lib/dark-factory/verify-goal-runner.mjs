@@ -35,6 +35,49 @@ function extractOracleTagsFromSpecs(rootDir, specs = []) {
   return found;
 }
 
+function discoverSpecsByOracleTags(rootDir, oracles = []) {
+  const wanted = new Set(
+    (Array.isArray(oracles) ? oracles : [])
+      .map((o) => String(typeof o === 'string' ? o : o?.id || '').trim().toLowerCase())
+      .filter(Boolean)
+  );
+  if (wanted.size === 0) return [];
+  const testsDir = path.resolve(rootDir, 'tests');
+  if (!fs.existsSync(testsDir)) return [];
+  const matched = [];
+  const walk = (dir) => {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      if (entry.isSymbolicLink()) continue;
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) {
+        walk(full);
+      } else if (entry.isFile() && entry.name.endsWith('.spec.ts')) {
+        const rel = path.relative(path.resolve(rootDir), full).replace(/\\/g, '/');
+        const tags = extractOracleTagsFromSpecs(rootDir, [rel]);
+        for (const id of wanted) {
+          if (tags.has(id)) {
+            matched.push(rel);
+            break;
+          }
+        }
+      }
+    }
+  };
+  walk(testsDir);
+  return matched;
+}
+
+function extractReuseSpecPaths(reuse) {
+  const fromMatched = Array.isArray(reuse?.matchedSpecs)
+    ? reuse.matchedSpecs
+        .map((entry) => (typeof entry === 'string' ? entry : entry?.rel))
+        .filter((v) => typeof v === 'string' && v.trim().length > 0)
+    : [];
+  if (fromMatched.length > 0) return fromMatched;
+  const best = typeof reuse?.bestSpec === 'string' ? reuse.bestSpec : reuse?.bestSpec?.rel;
+  return typeof best === 'string' && best.trim().length > 0 ? [best] : [];
+}
+
 export function createRealVerifyGoalRunner({
   runVerifyImpl = runFastVerify,
   recordShadowImpl = recordShadowRun,
@@ -42,11 +85,12 @@ export function createRealVerifyGoalRunner({
   return async function verifyGoalRunner({ rootDir = process.cwd(), workOrder, reuse, policy } = {}) {
     const payload = workOrder?.payload || {};
     const explicitSpecs = Array.isArray(payload.specs) ? payload.specs.filter(Boolean) : [];
+    const oracleMatchedSpecs = explicitSpecs.length === 0 ? discoverSpecsByOracleTags(rootDir, payload.oracles) : [];
     const rawMatchedSpecs = explicitSpecs.length > 0
       ? explicitSpecs
-      : Array.isArray(reuse?.matchedSpecs)
-        ? reuse.matchedSpecs.filter(Boolean)
-        : [];
+      : oracleMatchedSpecs.length > 0
+        ? oracleMatchedSpecs
+        : extractReuseSpecPaths(reuse);
 
     const requiredRuns = Math.max(1, Number(policy?.soakRuns || 3));
 
@@ -77,6 +121,9 @@ export function createRealVerifyGoalRunner({
       };
     }
 
+    const deployedUrl = typeof payload.deployedUrl === 'string' && /^https?:\/\//i.test(payload.deployedUrl.trim())
+      ? payload.deployedUrl.trim()
+      : '';
     const verifyRes = await runVerifyImpl({
       rootDir,
       fast: true,
@@ -86,6 +133,7 @@ export function createRealVerifyGoalRunner({
       skipMap: true,
       quiet: true,
       compact: true,
+      ...(deployedUrl ? { extraEnv: { BASE_URL: deployedUrl } } : {}),
     });
 
     const typecheckPassed = verifyRes?.stages?.typecheck?.status === 0;

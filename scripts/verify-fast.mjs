@@ -63,8 +63,10 @@ export async function runFastVerify({
   workers = null,
   quiet = false,
   compact = false,
+  extraEnv = null,
 } = {}) {
   const tStart = performance.now();
+  const pwEnv = extraEnv && typeof extraEnv === 'object' ? { ...process.env, ...extraEnv } : process.env;
   const repeatCount = parseRepeatCount(repeat);
   const safeSpecs = sanitizeSpecList(specs, rootDir);
   const explicitWorkers = resolveExplicitWorkers(workers);
@@ -245,6 +247,7 @@ export async function runFastVerify({
       });
       const pwRes = await spawnAsync(pwBin.command, pwArgs, {
         cwd: rootDir,
+        env: pwEnv,
         inherit: !captureTests,
       });
       const pwSummary = captureTests ? summarizePlaywrightRun(pwRes.stdout, pwRes.stderr) : null;
