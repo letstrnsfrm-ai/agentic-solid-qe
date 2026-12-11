@@ -39,11 +39,11 @@
   "scripts": {
     "cortex": "node scripts/sync-skills.mjs",
     "asqe": "node scripts/sync-skills.mjs",
-    "test": "playwright test --project=chromium --pass-with-no-tests",
+    "test": "playwright test --project=chromium --grep-invert \"@shadow\" --pass-with-no-tests",
     "test:p0": "playwright test --project=chromium --grep \"@p0\" --grep-invert \"@shadow\" --pass-with-no-tests",
     "test:smoke": "playwright test --project=chromium --grep \"@smoke|@p0\" --grep-invert \"@shadow\" --pass-with-no-tests",
     "test:shadow": "playwright test --project=chromium --grep \"@shadow\" --pass-with-no-tests",
-    "test:regression": "playwright test --project=chromium --pass-with-no-tests",
+    "test:regression": "playwright test --project=chromium --grep-invert \"@shadow\" --pass-with-no-tests",
     "test:api": "playwright test --project=chromium --grep \"@api-contract\" --pass-with-no-tests",
     "test:a11y": "playwright test --project=chromium --grep \"@a11y\" --pass-with-no-tests",
     "test:perf": "playwright test --project=chromium --grep \"@perf\" --pass-with-no-tests",

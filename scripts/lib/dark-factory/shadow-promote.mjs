@@ -49,6 +49,8 @@ export function promoteSpecTags(specContent, { targetTag = '@regression' } = {})
       out = out.replace(/test\.describe\(\s*(['"`])([^'"`\n]*?\[[^\]]*?)\]\1/, `test.describe($1$2 ${targetTag}]$1`);
     } else if (/test\.describe\(\s*(['"`])([^'"`\n]+)\1/.test(out)) {
       out = out.replace(/test\.describe\(\s*(['"`])([^'"`\n]+)\1/, `test.describe($1$2 [${targetTag}]$1`);
+    } else if (/test\(\s*(['"`])([^'"`\n]+)\1/.test(out)) {
+      out = out.replace(/test\(\s*(['"`])([^'"`\n]+)\1/, `test($1$2 ${targetTag}$1`);
     }
   }
   return out;

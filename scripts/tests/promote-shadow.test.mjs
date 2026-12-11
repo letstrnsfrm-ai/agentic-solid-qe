@@ -92,10 +92,14 @@ test('Phase 3: Shadow suite tags new specs @shadow, promotes after 3 consecutive
     assert.ok(!updated.includes('@shadow'), 'Expected @shadow to be removed after promotion');
     assert.ok(updated.includes('@smoke'), 'Expected @smoke to be added for P0 goal');
 
-    // Also verify P1 promotes to @regression
+    // Also verify P1 promotes to @regression (both describe and bare test)
     const p1Promoted = promoteSpecTags("test.describe('Profile [@p1 @shadow]', () => {});", { targetTag: '@regression' });
     assert.ok(!p1Promoted.includes('@shadow'));
     assert.ok(p1Promoted.includes('@regression'));
+
+    const barePromoted = promoteSpecTags("test('bare spec @shadow', async () => {});", { targetTag: '@regression' });
+    assert.ok(!barePromoted.includes('@shadow'));
+    assert.ok(barePromoted.includes('@regression'));
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }

@@ -61,11 +61,24 @@ test('Phase 1: validateGoals rejects embedded secrets and duplicate IDs', () => 
   assert.ok(res.errors.some((e) => /Security Error/i.test(e)));
 });
 
-test('Phase 1: compileGoalsToOntologyInvariants deterministically compiles and deduplicates invariants', () => {
+test('Phase 1: compileGoalsToOntologyInvariants skips unchanged invariants and upserts edited oracles', () => {
   const ontology = {
     entities: [{ id: 'Order' }],
     actions: [{ id: 'completeOrder' }],
-    invariants: [{ id: 'inv-goal-checkout-tax-check' }],
+    invariants: [
+      {
+        id: 'inv-goal-checkout-tax-check',
+        description: 'Already present oracle',
+        severity: 'p0',
+        enforcedBy: { routes: ['/checkout-step-two.html'] },
+      },
+      {
+        id: 'inv-goal-checkout-edited-ora',
+        description: 'Old description',
+        severity: 'p0',
+        enforcedBy: { routes: ['/checkout-step-two.html'] },
+      },
+    ],
   };
   const goals = [
     {
@@ -78,25 +91,27 @@ test('Phase 1: compileGoalsToOntologyInvariants deterministically compiles and d
       riskTier: 'p0',
       oracles: [
         { id: 'tax-check', description: 'Already present oracle', type: 'ui' },
+        { id: 'edited-ora', description: 'Updated description', type: 'ui' },
         { id: 'confirm-banner', description: 'Confirmation banner shown', type: 'ui', expected: 'Thank you for your order!' },
       ],
     },
   ];
   const compiled = compileGoalsToOntologyInvariants(goals, ontology);
-  assert.equal(compiled.length, 1);
-  assert.equal(compiled[0].id, 'inv-goal-checkout-confirm-banner');
-  assert.equal(compiled[0].entity, 'Order');
-  assert.equal(compiled[0].action, 'completeOrder');
-  assert.match(compiled[0].description, /Expected: Thank you for your order!/);
+  assert.equal(compiled.length, 2);
+  assert.equal(compiled[0].id, 'inv-goal-checkout-edited-ora');
+  assert.equal(compiled[0].description, 'Updated description');
+  assert.equal(compiled[1].id, 'inv-goal-checkout-confirm-banner');
+  assert.match(compiled[1].description, /Expected: Thank you for your order!/);
 });
 
-test('Phase 1: initGoalsFile + planGoals against SauceDemo sandbox resolves SPEC_REUSE and stays <= 400 tokens', () => {
+test('Phase 1: initGoalsFile + planGoals against SauceDemo sandbox resolves observe-only defaults and <= 400 tokens', () => {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'asqe-goals-test-'));
   try {
     const tmpGoalFile = path.join(tmpDir, 'goals.json');
     const init = initGoalsFile(REPO_ROOT, { dryRun: true, force: true });
     assert.equal(init.ok, true);
     assert.ok(init.data.goals.length >= 2);
+    assert.equal(init.data.goals[0].safetyMode, 'observe-only');
     assert.equal(validateGoals(init.data).valid, true);
 
     // Write starter goals into repo-local temp path? Test via dry-run + in-repo custom goal file in tmp

@@ -43,7 +43,16 @@ test('Phase 2: Assertion-Preservation Guard blocks assertion deletion, soft-down
   assert.equal(rSoft.ok, false);
   assert.ok(rSoft.violations.some((v) => /Assertion downgrade blocked/.test(v)));
 
-  // 4. Clean locator-only refactor preserving all assertions
+  // 4. Empty-string matcher weakening (toHaveText('$32.39') -> toHaveText(''))
+  const emptyVal = `
+    await expect(checkoutPage.summary.subtotalLabel).toContainText('$29.99');
+    await expect(checkoutPage.summary.totalLabel).toHaveText('');
+  `;
+  const rEmpty = evaluateAssertionPreservation(before, emptyVal);
+  assert.equal(rEmpty.ok, false);
+  assert.ok(rEmpty.violations.some((v) => /empty-string expectation/.test(v)));
+
+  // 5. Clean locator-only refactor preserving all assertions
   const safeRefactor = `
     await expect(checkoutPage.summary.subtotalValue).toContainText('$29.99');
     await expect(checkoutPage.summary.orderTotalValue).toHaveText('Total: $32.39');
@@ -94,8 +103,10 @@ test('Phase 2: Soak burn-in gate (--soak 3) parses cleanly and quarantines 1-in-
   assert.equal(flaky.action, 'quarantine_flake');
 });
 
-test('Phase 2: Auto-Merge Governor enforces all 5 hard invariants only under auto_merge policy', () => {
-  const dark = defaultPolicyForMode('dark');
+test('Phase 2: Auto-Merge Governor enforces all 5 hard invariants and requires explicit auto_merge opt-in', () => {
+  const darkDefault = defaultPolicyForMode('dark');
+  assert.equal(darkDefault.mergePolicy, 'shadow_promote');
+  const darkAutoMerge = { ...darkDefault, mergePolicy: 'auto_merge' };
   const dim = defaultPolicyForMode('dim');
   const allGreen = {
     solidPassed: true,
@@ -104,8 +115,9 @@ test('Phase 2: Auto-Merge Governor enforces all 5 hard invariants only under aut
     assertionGuardPassed: true,
     budgetExceeded: false,
   };
-  assert.equal(evaluateAutoMergeEligibility(allGreen, dark).eligible, true);
+  assert.equal(evaluateAutoMergeEligibility(allGreen, darkDefault).eligible, false);
+  assert.equal(evaluateAutoMergeEligibility(allGreen, darkAutoMerge).eligible, true);
   assert.equal(evaluateAutoMergeEligibility(allGreen, dim).eligible, false);
-  assert.equal(evaluateAutoMergeEligibility({ ...allGreen, assertionGuardPassed: false }, dark).eligible, false);
-  assert.equal(evaluateAutoMergeEligibility({ ...allGreen, soakPassed: false }, dark).eligible, false);
+  assert.equal(evaluateAutoMergeEligibility({ ...allGreen, assertionGuardPassed: false }, darkAutoMerge).eligible, false);
+  assert.equal(evaluateAutoMergeEligibility({ ...allGreen, soakPassed: false }, darkAutoMerge).eligible, false);
 });

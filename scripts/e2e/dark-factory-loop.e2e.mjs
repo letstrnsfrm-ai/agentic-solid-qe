@@ -7,7 +7,7 @@ import { defaultPolicyForMode } from '../lib/dark-factory/autonomy-governor.mjs'
 
 const REPO_ROOT = path.resolve(import.meta.dirname, '..', '..');
 
-test('Phase 4 E2E: HTTP Goal submission -> Runner claim -> Headless Goal Executor -> Verdict posted back to Cloud', async () => {
+test('Phase 4 E2E: HTTP Goal submission -> Runner claim -> Verified Goal Executor -> Verdict posted to Cloud (and fail-closed without verifyRunner)', async () => {
   const workQueue = [];
   const recordedVerdicts = [];
 
@@ -77,12 +77,30 @@ test('Phase 4 E2E: HTTP Goal submission -> Runner claim -> Headless Goal Executo
     const { workOrder } = await claimRes.json();
     assert.equal(workOrder.id, 'wo-goal-001');
 
-    // 3. Headless Goal Executor runs under Dark policy & posts Verdict back to Cloud
+    // 3A. Without a verifyRunner, executor MUST fail closed (never fabricate pass)
+    const unverified = await executeGoalWorkOrder({
+      rootDir: REPO_ROOT,
+      workOrder,
+      policyOverride: { ...defaultPolicyForMode('dark'), mergePolicy: 'auto_merge' },
+      dryRun: true,
+    });
+    assert.equal(unverified.ok, false);
+    assert.equal(unverified.verdict.status, 'quarantined');
+    assert.deepEqual(unverified.verdict.oraclesVerified, []);
+
+    // 3B. With an explicit verifyRunner, posts verified Verdict back to Cloud
     const result = await executeGoalWorkOrder({
       rootDir: REPO_ROOT,
       workOrder,
-      policyOverride: defaultPolicyForMode('dark'),
+      policyOverride: { ...defaultPolicyForMode('dark'), mergePolicy: 'auto_merge' },
       dryRun: true,
+      verifyRunner: async () => ({
+        solidPassed: true,
+        typecheckPassed: true,
+        repeatSummary: { totalRuns: 3, passedRuns: 3, failedRuns: 0, flakyCount: 0 },
+        oraclesVerified: ['tax-total-exact'],
+        tokenUsed: 1400,
+      }),
       cloudClient: {
         postVerdict: async (runId, payload) => {
           const r = await fetch(`${baseUrl}/api/v1/goal-runs/${runId}/verdict`, {

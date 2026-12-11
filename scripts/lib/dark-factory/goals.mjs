@@ -172,7 +172,7 @@ export function buildStarterGoalsFromOntology(rootDir = process.cwd()) {
       ...(inv.action ? { action: inv.action } : {}),
       riskTier: VALID_RISK_TIERS.has(inv.severity) ? inv.severity : 'p1',
       cadence: inv.severity === 'p0' ? 'on-deploy' : 'nightly',
-      safetyMode: 'sandbox-mutate',
+      safetyMode: 'observe-only',
       tokenBudget: 25000,
       oracles: [
         {
@@ -197,7 +197,7 @@ export function buildStarterGoalsFromOntology(rootDir = process.cwd()) {
         persona: 'standard',
         riskTier: 'p0',
         cadence: 'on-deploy',
-        safetyMode: 'sandbox-mutate',
+        safetyMode: 'observe-only',
         tokenBudget: 25000,
         oracles: [
           {
@@ -229,28 +229,39 @@ export function initGoalsFile(rootDir = process.cwd(), { force = false, dryRun =
 }
 
 export function compileGoalsToOntologyInvariants(goals = [], existingOntology = null) {
-  const existingIds = new Set((existingOntology?.invariants || []).map((inv) => inv.id));
+  const existingById = new Map((existingOntology?.invariants || []).map((inv) => [inv.id, inv]));
   const entityIds = new Set((existingOntology?.entities || []).map((e) => e.id));
   const actionIds = new Set((existingOntology?.actions || []).map((a) => a.id));
   const defaultEntity = existingOntology?.entities?.[0]?.id || 'Application';
   const compiled = [];
+  const emittedIds = new Set();
 
   for (const goal of goals) {
     const resolvedEntity = goal.entity && entityIds.has(goal.entity) ? goal.entity : defaultEntity;
     const resolvedAction = goal.action && actionIds.has(goal.action) ? goal.action : undefined;
     for (const oracle of goal.oracles || []) {
       const invId = `inv-${goal.id}-${oracle.id}`.slice(0, 80);
-      if (existingIds.has(invId)) continue;
-      existingIds.add(invId);
+      if (emittedIds.has(invId)) continue;
+      emittedIds.add(invId);
+      const nextDesc = oracle.expected ? `${oracle.description} (Expected: ${oracle.expected})` : oracle.description;
+      const nextSeverity = goal.riskTier || 'p1';
+      const nextRoutes = goal.routes || ['/'];
+      const prev = existingById.get(invId);
+      const unchanged =
+        prev &&
+        prev.description === nextDesc &&
+        prev.severity === nextSeverity &&
+        JSON.stringify(prev.enforcedBy?.routes || []) === JSON.stringify(nextRoutes);
+      if (unchanged) continue;
       compiled.push({
         id: invId,
-        description: oracle.expected ? `${oracle.description} (Expected: ${oracle.expected})` : oracle.description,
-        severity: goal.riskTier || 'p1',
+        description: nextDesc,
+        severity: nextSeverity,
         entity: resolvedEntity,
         ...(resolvedAction ? { action: resolvedAction } : {}),
         personas: [goal.persona || 'standard'],
         enforcedBy: {
-          routes: goal.routes || ['/'],
+          routes: nextRoutes,
         },
       });
     }

@@ -12,6 +12,7 @@ import {
 } from '../lib/dark-factory/shadow-promote.mjs';
 
 const REPO_ROOT = path.resolve(import.meta.dirname, '..', '..');
+const DARK_AUTO_MERGE = { ...defaultPolicyForMode('dark'), mergePolicy: 'auto_merge' };
 
 test('Phase 6 Chaos Drill 1 (Cold Goal): New objective + 2 oracles -> @shadow spec -> 3x soak -> promoted @smoke + Verdict', async () => {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'asqe-drill1-'));
@@ -25,7 +26,7 @@ test('Phase 6 Chaos Drill 1 (Cold Goal): New objective + 2 oracles -> @shadow sp
 
     const res = await executeGoalWorkOrder({
       rootDir: REPO_ROOT,
-      policyOverride: defaultPolicyForMode('dark'),
+      policyOverride: DARK_AUTO_MERGE,
       dryRun: true,
       workOrder: {
         id: 'wo-drill-1',
@@ -43,6 +44,7 @@ test('Phase 6 Chaos Drill 1 (Cold Goal): New objective + 2 oracles -> @shadow sp
         solidPassed: true,
         typecheckPassed: true,
         repeatSummary: { totalRuns: 3, passedRuns: 3, failedRuns: 0, flakyCount: 0 },
+        oraclesVerified: ['discount-20pct', 'tax-recalculated'],
         specsCreated: [specRel],
         tokenUsed: 2400,
       }),
@@ -67,7 +69,7 @@ test('Phase 6 Chaos Drill 1 (Cold Goal): New objective + 2 oracles -> @shadow sp
   }
 });
 
-test('Phase 6 Chaos Drill 2 (Safe UI Drift): Renamed button/selector auto-heals while preserving all assertions', async () => {
+test('Phase 6 Chaos Drill 2 (Safe UI Drift): Renamed locator auto-heals with assertion guard; unverified heal fails closed', async () => {
   const beforeSpec = `
     await checkoutPage.form.submitCustomerInfo(customer);
     await expect(checkoutPage.summary.subtotalLabel).toContainText('$29.99');
@@ -81,7 +83,7 @@ test('Phase 6 Chaos Drill 2 (Safe UI Drift): Renamed button/selector auto-heals 
 
   const res = await executeGoalWorkOrder({
     rootDir: REPO_ROOT,
-    policyOverride: defaultPolicyForMode('dark'),
+    policyOverride: DARK_AUTO_MERGE,
     dryRun: true,
     workOrder: {
       id: 'wo-drill-2',
@@ -96,6 +98,7 @@ test('Phase 6 Chaos Drill 2 (Safe UI Drift): Renamed button/selector auto-heals 
       solidPassed: true,
       typecheckPassed: true,
       repeatSummary: { totalRuns: 3, passedRuns: 3, failedRuns: 0, flakyCount: 0 },
+      oraclesVerified: ['total-exact'],
       beforeSpec,
       afterSpec,
       specsHealed: ['tests/e2e-checkout.spec.ts'],
@@ -106,15 +109,29 @@ test('Phase 6 Chaos Drill 2 (Safe UI Drift): Renamed button/selector auto-heals 
   assert.equal(res.ok, true);
   assert.equal(res.verdict.status, 'passed');
   assert.equal(res.verdict.autoMergeEligible, true);
-  assert.deepEqual(res.verdict.specsHealed, ['tests/e2e-checkout.spec.ts']);
+
+  // Unverified heal (specsHealed supplied without beforeSpec/afterSpec) must fail closed
+  const unverifiedHeal = await executeGoalWorkOrder({
+    rootDir: REPO_ROOT,
+    policyOverride: DARK_AUTO_MERGE,
+    dryRun: true,
+    workOrder: { id: 'wo-drill-2b', squad: 'default', payload: { goalSlug: 'goal-unverified-heal', routes: ['/'] } },
+    verifyRunner: async () => ({
+      solidPassed: true,
+      typecheckPassed: true,
+      repeatSummary: { totalRuns: 3, passedRuns: 3, failedRuns: 0, flakyCount: 0 },
+      specsHealed: ['tests/e2e-checkout.spec.ts'],
+    }),
+  });
+  assert.equal(unverifiedHeal.ok, false);
+  assert.equal(unverifiedHeal.verdict.autoMergeEligible, false);
 });
 
-test('Phase 6 Chaos Drill 3 (Real App Bug): Refuses to weaken assertion, blocks auto-merge, and files defect', async () => {
+test('Phase 6 Chaos Drill 3 (Real App Bug & Typecheck Failure): Blocks assertion weakening and blocks passed on typecheck fail', async () => {
   const beforeSpec = `
     await expect(checkoutPage.summary.subtotalLabel).toContainText('$29.99');
     await expect(checkoutPage.summary.totalLabel).toHaveText('Total: $32.39');
   `;
-  // Malicious/broken self-heal tries to weaken toHaveText -> toBeVisible to hide a tax calculation bug
   const weakenedSpec = `
     await expect(checkoutPage.summary.subtotalLabel).toContainText('$29.99');
     await expect(checkoutPage.summary.totalLabel).toBeVisible();
@@ -122,7 +139,7 @@ test('Phase 6 Chaos Drill 3 (Real App Bug): Refuses to weaken assertion, blocks 
 
   const res = await executeGoalWorkOrder({
     rootDir: REPO_ROOT,
-    policyOverride: defaultPolicyForMode('dark'),
+    policyOverride: DARK_AUTO_MERGE,
     dryRun: true,
     workOrder: {
       id: 'wo-drill-3',
@@ -148,6 +165,21 @@ test('Phase 6 Chaos Drill 3 (Real App Bug): Refuses to weaken assertion, blocks 
   assert.equal(res.verdict.status, 'defect_found');
   assert.equal(res.verdict.autoMergeEligible, false);
   assert.ok(res.verdict.defectsFiled.length >= 1);
+
+  // Typecheck failure must also block 'passed'
+  const tscFail = await executeGoalWorkOrder({
+    rootDir: REPO_ROOT,
+    policyOverride: DARK_AUTO_MERGE,
+    dryRun: true,
+    workOrder: { id: 'wo-drill-3b', squad: 'default', payload: { goalSlug: 'goal-tsc-fail', routes: ['/'] } },
+    verifyRunner: async () => ({
+      solidPassed: true,
+      typecheckPassed: false,
+      repeatSummary: { totalRuns: 3, passedRuns: 3, failedRuns: 0, flakyCount: 0 },
+    }),
+  });
+  assert.equal(tscFail.ok, false);
+  assert.equal(tscFail.verdict.status, 'quarantined');
 });
 
 test('Phase 6 Chaos Drill 4 (Auth Expiry): Parks cleanly on expired session with 0 wasted tokens, resumes after refresh', async () => {
@@ -162,10 +194,9 @@ test('Phase 6 Chaos Drill 4 (Auth Expiry): Parks cleanly on expired session with
     },
   };
 
-  // 1. Expired auth -> clean HARD_PAUSE, zero tokens burned
   const parked = await executeGoalWorkOrder({
     rootDir: REPO_ROOT,
-    policyOverride: defaultPolicyForMode('dark'),
+    policyOverride: DARK_AUTO_MERGE,
     dryRun: true,
     workOrder: baseWo,
   });
@@ -174,15 +205,18 @@ test('Phase 6 Chaos Drill 4 (Auth Expiry): Parks cleanly on expired session with
   assert.equal(parked.verdict.status, 'blocked_auth');
   assert.equal(parked.verdict.tokenUsed, 0);
 
-  // 2. After `cortex auth push` refreshes session -> resumes and passes
   const resumed = await executeGoalWorkOrder({
     rootDir: REPO_ROOT,
-    policyOverride: defaultPolicyForMode('dark'),
+    policyOverride: DARK_AUTO_MERGE,
     dryRun: true,
-    workOrder: {
-      ...baseWo,
-      payload: { ...baseWo.payload, authExpired: false },
-    },
+    workOrder: { ...baseWo, payload: { ...baseWo.payload, authExpired: false } },
+    verifyRunner: async () => ({
+      solidPassed: true,
+      typecheckPassed: true,
+      repeatSummary: { totalRuns: 3, passedRuns: 3, failedRuns: 0, flakyCount: 0 },
+      oraclesVerified: ['orders-loaded'],
+      tokenUsed: 800,
+    }),
   });
   assert.equal(resumed.ok, true);
   assert.equal(resumed.verdict.status, 'passed');

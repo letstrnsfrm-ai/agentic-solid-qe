@@ -186,6 +186,8 @@ export async function executeWorkOrder({
   rebaseBaseBranch = '',
   runOrchestrate = defaultRunCortexOrchestrate,
   runAgentSeat = null,
+  verifyGoalRunner = null,
+  policyOverride = null,
 }) {
   const payload = workOrder.payload || {};
 
@@ -239,7 +241,7 @@ export async function executeWorkOrder({
 
   try {
     if (workOrder.type === 'goal_execution') {
-      return await runRunnerGoalExecution({ workOrder, runnerId, cwd, cloudClient });
+      return await runRunnerGoalExecution({ workOrder, runnerId, cwd, cloudClient, verifyRunner: verifyGoalRunner, policyOverride });
     }
     // Delegate reasoning to zero-API-key enterprise agent seat or VPC Workload-IAM gateway when configured.
     const usesExternalExecutor = executorMode === 'agent-seat' || executorMode === 'vpc-iam-gateway';

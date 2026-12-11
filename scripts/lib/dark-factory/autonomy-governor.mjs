@@ -44,7 +44,7 @@ export function defaultPolicyForMode(mode = 'dim') {
       maxConsecutiveFailures: 3,
     },
     soakRuns: safeMode === 'guided' ? 1 : 3,
-    mergePolicy: safeMode === 'dark' ? 'auto_merge' : safeMode === 'dim' ? 'shadow_promote' : 'pr_review',
+    mergePolicy: safeMode === 'guided' ? 'pr_review' : 'shadow_promote',
     assertionGuard: {
       strict: true,
       blockWeakening: true,
@@ -131,20 +131,25 @@ function countAssertionSignals(source) {
     code.match(/\.(?:toHaveText|toContainText|toHaveValue|toHaveURL|toHaveCount|toEqual|toStrictEqual|toBe|toMatchAriaSnapshot|toHaveAttribute)\s*\(/g) ||
     []
   ).length;
+  const emptyValueMatchers = (
+    code.match(/\.(?:toHaveText|toContainText|toHaveValue|toEqual|toStrictEqual|toBe)\s*\(\s*(?:''|""|``)\s*\)/g) ||
+    []
+  ).length;
   const skips = (code.match(/\btest\.(?:skip|fixme)\s*\(/g) || []).length;
   return {
     hardExpects,
     softExpects,
     totalExpects: hardExpects + softExpects,
     strongMatchers,
+    emptyValueMatchers,
     skips,
   };
 }
 
 /**
- * Assertion-Preservation Guard:
- * Ensures automated self-healing never deletes, comments out, skips, or weakens
- * existing business assertions to force a red test green.
+ * Assertion-Preservation Guard (static heuristic):
+ * Ensures automated self-healing does not delete, comment out, skip, downgrade,
+ * or weaken existing business assertions (including replacing values with '').
  */
 export function evaluateAssertionPreservation(beforeSource, afterSource, { blockWeakening = true } = {}) {
   const before = countAssertionSignals(beforeSource);
@@ -169,6 +174,11 @@ export function evaluateAssertionPreservation(beforeSource, afterSource, { block
   if (blockWeakening && after.strongMatchers < before.strongMatchers) {
     violations.push(
       `Assertion weakening blocked: strong business matchers dropped from ${before.strongMatchers} to ${after.strongMatchers}.`
+    );
+  }
+  if (blockWeakening && after.emptyValueMatchers > before.emptyValueMatchers) {
+    violations.push(
+      `Assertion weakening blocked: empty-string expectation introduced (${before.emptyValueMatchers} -> ${after.emptyValueMatchers}).`
     );
   }
 
