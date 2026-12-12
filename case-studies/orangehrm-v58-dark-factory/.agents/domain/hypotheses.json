@@ -1,0 +1,82 @@
+{
+  "schemaVersion": "1.0.0",
+  "updatedAt": "2026-12-12",
+  "hypotheses": [
+    {
+      "id": "vacancy-filter-narrows",
+      "kind": "invariant",
+      "status": "deferred",
+      "priority": "p1",
+      "claim": "Recruitment vacancy filter returns only candidates of the selected vacancy",
+      "question": "Does filtering by a vacancy with live candidates return exactly those candidates across runs?",
+      "source": "probe",
+      "entity": "Candidate",
+      "route": "/web/index.php/recruitment/viewCandidates",
+      "evidence": [
+        "12 Dec probe: Payroll Administrator -> (7) Records; candidate-less vacancy -> No Records (correct)"
+      ],
+      "createdAt": "2026-12-12",
+      "resolution": "defer",
+      "resolvedAt": "2026-12-12",
+      "resolvedBy": "phase3-study",
+      "resolutionNote": "Deferred: vacancy-filter oracle test guard-skipped in all 3 full runs (no candidate-with-vacancy sample or vacancy not offered), so series gives no confirm/reject evidence; 12 Dec probe evidence stands. Seeder sampling gap to fix before retest."
+    },
+    {
+      "id": "quick-launch-state-churn",
+      "kind": "invariant",
+      "status": "confirmed",
+      "priority": "p2",
+      "claim": "Dashboard Quick Launch state churns with shared-demo data (0 items in v2/v3, 6 on 12 Dec 2026)",
+      "question": "Does Quick Launch stay populated across the 3-run series, or flip back to empty?",
+      "source": "probe",
+      "entity": "Dashboard",
+      "route": "/web/index.php/dashboard/index",
+      "evidence": [
+        "Phase-1 probe 12 Dec: 6 items; v2/v3 probes: 0 items"
+      ],
+      "createdAt": "2026-12-12",
+      "resolution": "confirm",
+      "resolvedAt": "2026-12-12",
+      "resolvedBy": "phase3-study",
+      "resolutionNote": "Churn claim confirmed historically (0 items v2/v3, 6 on 12 Dec probe); Quick Launch test passed 3/3 full runs but asserts only known-item subset, not count, so no flip observed or excluded during series."
+    },
+    {
+      "id": "buzz-post-button-defect",
+      "kind": "invariant",
+      "status": "confirmed",
+      "priority": "p2",
+      "claim": "Buzz Post button is enabled with an empty composer (known P3 defect)",
+      "question": "Does the defect persist across all 3 runs?",
+      "source": "probe",
+      "entity": "Buzz",
+      "route": "/web/index.php/buzz/viewBuzz",
+      "evidence": [
+        "Reconfirmed 12 Dec probes; defects/DEFECT-buzz-post-button-enabled-empty-composer.md"
+      ],
+      "createdAt": "2026-12-12",
+      "resolution": "defect",
+      "resolvedAt": "2026-12-12",
+      "resolvedBy": "phase3-study",
+      "resolutionNote": "Defect persisted: buzz oracle test asserting Post enabled with empty composer passed 3/3 full runs and in repeated claim-buzz goal soaks 12 Dec 2026. Existing defects/DEFECT-buzz-post-button-enabled-empty-composer.md stands."
+    },
+    {
+      "id": "add-user-validation-invariant",
+      "kind": "invariant",
+      "status": "confirmed",
+      "priority": "p1",
+      "claim": "Add User empty submit always shows 5 Required plus 1 Passwords do not match",
+      "question": "Does the validation invariant hold across the 3-run series?",
+      "source": "probe",
+      "entity": "SystemUser",
+      "route": "/web/index.php/admin/saveSystemUser",
+      "evidence": [
+        "12 Dec probe + v2/v3 studies: 5 Required + 1 mismatch"
+      ],
+      "createdAt": "2026-12-12",
+      "resolution": "confirm",
+      "resolvedAt": "2026-12-12",
+      "resolvedBy": "phase3-study",
+      "resolutionNote": "Passed 3/3 full runs 12 Dec 2026 (stable-pass set); 5 Required + 1 Passwords do not match held every run. Runs: scratch/run-log/run1-3.json"
+    }
+  ]
+}

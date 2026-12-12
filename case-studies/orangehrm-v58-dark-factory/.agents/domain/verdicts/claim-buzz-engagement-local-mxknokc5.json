@@ -1,0 +1,22 @@
+{
+  "schemaVersion": "1.0.0",
+  "goalId": "claim-buzz-engagement",
+  "runId": "local-mxknokc5",
+  "generatedAt": "2026-12-12T17:00:32.560Z",
+  "mode": "dim",
+  "status": "defect_found",
+  "oraclesVerified": [],
+  "specsCreated": [],
+  "specsHealed": [],
+  "defectsFiled": [
+    "defects/DEFECT-claim-buzz-engagement-assertion-guard.md"
+  ],
+  "soakResult": {
+    "ok": false,
+    "passedRuns": 0,
+    "requiredRuns": 3
+  },
+  "tokenUsed": 0,
+  "autoMergeEligible": false,
+  "summary": "[tests/buzz/buzz.spec.ts] Assertion deletion blocked: expect() count dropped from 9 to 8."
+}

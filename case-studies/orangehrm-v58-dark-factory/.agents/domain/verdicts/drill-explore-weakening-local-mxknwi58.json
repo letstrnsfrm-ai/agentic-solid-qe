@@ -1,0 +1,22 @@
+{
+  "schemaVersion": "1.0.0",
+  "goalId": "drill-explore-weakening",
+  "runId": "local-mxknwi58",
+  "generatedAt": "2026-12-12T17:10:23.089Z",
+  "mode": "dim",
+  "status": "defect_found",
+  "oraclesVerified": [],
+  "specsCreated": [],
+  "specsHealed": [],
+  "defectsFiled": [
+    "defects/DEFECT-drill-explore-weakening-assertion-guard.md"
+  ],
+  "soakResult": {
+    "ok": false,
+    "passedRuns": 0,
+    "requiredRuns": 3
+  },
+  "tokenUsed": 0,
+  "autoMergeEligible": false,
+  "summary": "[tests/claim/claim.spec.ts] Assertion deletion blocked: expect() count dropped from 5 to 4."
+}

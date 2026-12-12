@@ -34,8 +34,8 @@ are automated. Latest full-suite results are in the hands-on report.
 - npm
 - A Chromium browser for Playwright (installed below)
 - Internet access to `opensource-demo.orangehrmlive.com`
-- The demo login is the public `Admin` / `admin123` account — no real
-  credentials anywhere. `.env` holds them for local runs only and is
+- The demo login is the public Admin account whose credentials are
+  printed on the demo login page — no real credentials anywhere. `.env` holds them for local runs only and is
   git-ignored; never commit `.env` or `.auth/`.
 
 ## Setup
@@ -51,7 +51,7 @@ cp .env.example .env   # then fill in BASE_URL, TEST_USERNAME, TEST_PASSWORD
 | Variable | Purpose |
 |---|---|
 | `BASE_URL` | Demo URL, `https://opensource-demo.orangehrmlive.com` |
-| `TEST_USERNAME` / `TEST_PASSWORD` | Public demo login (`Admin` / `admin123`) |
+| `TEST_USERNAME` / `TEST_PASSWORD` | Public demo login (printed on the demo login page) |
 | `PLAYWRIGHT_PROXY` | Optional HTTP proxy for the browser (sandbox use) |
 | `IGNORE_HTTPS_ERRORS` | `1` when the network MITMs TLS (sandbox use) |
 
@@ -174,3 +174,19 @@ results are in the hands-on report
 ## Follow-up: v0.53.0 repeat (5 Dec 2026)
 
 The case study was repeated from scratch on v0.53.0 — 101 fresh tests, three runs at 97 / 94 / 91 (92.1% average), with `audit:solid` and `verify:fast` passing for the first time. See [orangehrm-hands-on-report-v2.md](orangehrm-hands-on-report-v2.md), [what-changed-v2-vs-v1.md](what-changed-v2-vs-v1.md) and [friction-points-v2.md](friction-points-v2.md). The fresh test suite is in [../orangehrm-v53-repeat](../orangehrm-v53-repeat/).
+
+## Follow-up: v0.58.0 Dark Factory repeat (12 Dec 2026)
+
+The case study was repeated from scratch on v0.58.0 to measure the new
+Dark Factory surface — goal specs with oracles, an autonomy governor,
+`@shadow` soak and promotion, closed-loop healing under an
+assertion-preservation guard, and an opt-in PR publisher. 101 fresh
+tests, three runs at 86 / 85 / 83 (83.8% average, stable-pass 79/101),
+gates green. Verdict: goals, governor and shadow promotion work
+end-to-end and fail closed; closed-loop heal is broken and the
+assertion guard protects specs only. See
+[orangehrm-hands-on-report-v4.md](orangehrm-hands-on-report-v4.md),
+[what-changed-v4-vs-v3.md](what-changed-v4-vs-v3.md) and
+[friction-points-v4.md](friction-points-v4.md). The fresh test suite,
+goal specs, soak ledger and verdicts are in
+[../orangehrm-v58-dark-factory](../orangehrm-v58-dark-factory/).

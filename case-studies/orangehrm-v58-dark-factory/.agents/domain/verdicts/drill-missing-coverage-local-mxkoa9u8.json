@@ -1,0 +1,20 @@
+{
+  "schemaVersion": "1.0.0",
+  "goalId": "drill-missing-coverage",
+  "runId": "local-mxkoa9u8",
+  "generatedAt": "2026-12-12T17:12:20.845Z",
+  "mode": "dim",
+  "status": "quarantined",
+  "oraclesVerified": [],
+  "specsCreated": [],
+  "specsHealed": [],
+  "defectsFiled": [],
+  "soakResult": {
+    "ok": false,
+    "passedRuns": 0,
+    "requiredRuns": 3
+  },
+  "tokenUsed": 0,
+  "autoMergeEligible": false,
+  "summary": "No compiled Playwright specs matched this goal; run exploration/compile first."
+}

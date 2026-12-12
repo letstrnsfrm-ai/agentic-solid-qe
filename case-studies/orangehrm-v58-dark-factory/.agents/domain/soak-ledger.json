@@ -1,0 +1,29 @@
+{
+  "schemaVersion": "1.0.0",
+  "specs": {
+    "tests/buzz/buzz.spec.ts": {
+      "specPath": "tests/buzz/buzz.spec.ts",
+      "riskTier": "p0",
+      "requiredPasses": 3,
+      "consecutivePasses": 3,
+      "totalRuns": 7,
+      "failures": 2,
+      "status": "promoted",
+      "lastRunAt": "2026-12-12T16:48:13.695Z",
+      "promotedTag": "@smoke",
+      "promotedAt": "2026-12-12T16:48:13.698Z"
+    },
+    "tests/claim/claim.spec.ts": {
+      "specPath": "tests/claim/claim.spec.ts",
+      "riskTier": "p0",
+      "requiredPasses": 3,
+      "consecutivePasses": 3,
+      "totalRuns": 7,
+      "failures": 2,
+      "status": "promoted",
+      "lastRunAt": "2026-12-12T16:48:13.696Z",
+      "promotedTag": "@smoke",
+      "promotedAt": "2026-12-12T16:48:13.731Z"
+    }
+  }
+}

@@ -1,0 +1,20 @@
+{
+  "schemaVersion": "1.0.0",
+  "goalId": "recruitment-myinfo",
+  "runId": "local-mxkl89mu",
+  "generatedAt": "2026-12-12T15:58:05.176Z",
+  "mode": "dim",
+  "status": "quarantined",
+  "oraclesVerified": [],
+  "specsCreated": [],
+  "specsHealed": [],
+  "defectsFiled": [],
+  "soakResult": {
+    "ok": false,
+    "passedRuns": 0,
+    "requiredRuns": 3
+  },
+  "tokenUsed": 0,
+  "autoMergeEligible": false,
+  "summary": "1) [chromium] › tests/recruitment/recruitment.spec.ts:5:3 › Recruitment › candidates list loads with a record count @p0 @oracle:recruitment-candidate-list › candidates are listed with a count\n   Error: expect(received).toBeGreaterThan(expected)\n   Expected: > 0\n   Received:   -1\n   > 12 |       expe"
+}

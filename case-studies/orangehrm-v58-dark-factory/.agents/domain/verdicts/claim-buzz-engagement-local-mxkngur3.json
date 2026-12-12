@@ -1,0 +1,20 @@
+{
+  "schemaVersion": "1.0.0",
+  "goalId": "claim-buzz-engagement",
+  "runId": "local-mxkngur3",
+  "generatedAt": "2026-12-12T16:54:23.545Z",
+  "mode": "dim",
+  "status": "quarantined",
+  "oraclesVerified": [],
+  "specsCreated": [],
+  "specsHealed": [],
+  "defectsFiled": [],
+  "soakResult": {
+    "ok": false,
+    "passedRuns": 0,
+    "requiredRuns": 3
+  },
+  "tokenUsed": 0,
+  "autoMergeEligible": false,
+  "summary": "1) [chromium] › tests/buzz/buzz.spec.ts:5:3 › Buzz › buzz feed renders with composer and sort options @p0 @oracle:buzz-feed-renders › known defect: posting stays available with an empty composer\n   Error: expect(locator).toBeEnabled() failed\n   Locator: getByRole('button', { name: 'Postt', exact: tr"
+}

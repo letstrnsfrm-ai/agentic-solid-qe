@@ -1,0 +1,316 @@
+{
+  "schemaVersion": "1.0.0",
+  "domain": "orangehrm-agentic-coverage-v0-58-0",
+  "description": "Auto-inferred Operational QE Ontology for OrangeHRM Agentic Coverage v0.58.0 (review and refine states, links, and invariants).",
+  "lastVerified": "2026-12-12",
+  "entities": [
+    {
+      "id": "Candidate",
+      "name": "Candidate",
+      "description": "Inferred domain entity for Candidate (review & refine states/properties).",
+      "ownerSquad": "@org/qe-squad",
+      "states": [
+        "initial",
+        "active"
+      ],
+      "transitions": [],
+      "properties": [],
+      "routes": [
+        "/"
+      ],
+      "components": [],
+      "dataBuilders": [
+        "CandidateBuilder"
+      ]
+    },
+    {
+      "id": "Employee",
+      "name": "Employee",
+      "description": "Inferred domain entity for Employee (review & refine states/properties).",
+      "ownerSquad": "@org/qe-squad",
+      "states": [
+        "initial",
+        "active"
+      ],
+      "transitions": [],
+      "properties": [],
+      "routes": [
+        "/"
+      ],
+      "components": [],
+      "dataBuilders": [
+        "EmployeeBuilder"
+      ]
+    },
+    {
+      "id": "Search",
+      "name": "Search",
+      "description": "Inferred domain entity for Search (review & refine states/properties).",
+      "ownerSquad": "@org/qe-squad",
+      "states": [
+        "initial",
+        "active"
+      ],
+      "transitions": [],
+      "properties": [],
+      "routes": [
+        "/"
+      ],
+      "components": [],
+      "dataBuilders": [
+        "SearchBuilder"
+      ]
+    },
+    {
+      "id": "User",
+      "name": "User",
+      "description": "Inferred domain entity for User (review & refine states/properties).",
+      "ownerSquad": "@org/qe-squad",
+      "states": [
+        "initial",
+        "active"
+      ],
+      "transitions": [],
+      "properties": [],
+      "routes": [
+        "/"
+      ],
+      "components": [],
+      "dataBuilders": [
+        "UserBuilder"
+      ]
+    }
+  ],
+  "links": [],
+  "actions": [],
+  "invariants": [
+    {
+      "id": "inv-auth-dashboard-entry-auth-login-success",
+      "description": "Valid demo admin login lands on the Dashboard",
+      "severity": "p0",
+      "entity": "Candidate",
+      "personas": [
+        "standard"
+      ],
+      "enforcedBy": {
+        "routes": [
+          "/web/index.php/auth/login",
+          "/web/index.php/dashboard/index"
+        ]
+      }
+    },
+    {
+      "id": "inv-auth-dashboard-entry-auth-invalid-login-rejected",
+      "description": "Wrong password is rejected with Invalid credentials",
+      "severity": "p0",
+      "entity": "Candidate",
+      "personas": [
+        "standard"
+      ],
+      "enforcedBy": {
+        "routes": [
+          "/web/index.php/auth/login",
+          "/web/index.php/dashboard/index"
+        ]
+      }
+    },
+    {
+      "id": "inv-auth-dashboard-entry-dashboard-widgets-render",
+      "description": "Dashboard widgets render for the admin persona",
+      "severity": "p0",
+      "entity": "Candidate",
+      "personas": [
+        "standard"
+      ],
+      "enforcedBy": {
+        "routes": [
+          "/web/index.php/auth/login",
+          "/web/index.php/dashboard/index"
+        ]
+      }
+    },
+    {
+      "id": "inv-admin-pim-people-admin-user-search",
+      "description": "Search by username returns the matching system user",
+      "severity": "p1",
+      "entity": "Employee",
+      "personas": [
+        "standard"
+      ],
+      "enforcedBy": {
+        "routes": [
+          "/web/index.php/admin/viewSystemUsers",
+          "/web/index.php/pim/viewEmployeeList",
+          "/web/index.php/pim/addEmployee"
+        ]
+      }
+    },
+    {
+      "id": "inv-admin-pim-people-pim-employee-search",
+      "description": "Search by employee name returns the matching employee",
+      "severity": "p1",
+      "entity": "Employee",
+      "personas": [
+        "standard"
+      ],
+      "enforcedBy": {
+        "routes": [
+          "/web/index.php/admin/viewSystemUsers",
+          "/web/index.php/pim/viewEmployeeList",
+          "/web/index.php/pim/addEmployee"
+        ]
+      }
+    },
+    {
+      "id": "inv-admin-pim-people-pim-add-employee",
+      "description": "Create employee opens the new record and lists it",
+      "severity": "p1",
+      "entity": "Employee",
+      "personas": [
+        "standard"
+      ],
+      "enforcedBy": {
+        "routes": [
+          "/web/index.php/admin/viewSystemUsers",
+          "/web/index.php/pim/viewEmployeeList",
+          "/web/index.php/pim/addEmployee"
+        ]
+      }
+    },
+    {
+      "id": "inv-leave-time-records-leave-apply-state",
+      "description": "Apply Leave reaches a definitive form or no-balance state",
+      "severity": "p1",
+      "entity": "Candidate",
+      "personas": [
+        "standard"
+      ],
+      "enforcedBy": {
+        "routes": [
+          "/web/index.php/leave/applyLeave",
+          "/web/index.php/time/viewEmployeeTimesheet"
+        ]
+      }
+    },
+    {
+      "id": "inv-leave-time-records-time-timesheet-list",
+      "description": "Timesheets list loads with records",
+      "severity": "p1",
+      "entity": "Candidate",
+      "personas": [
+        "standard"
+      ],
+      "enforcedBy": {
+        "routes": [
+          "/web/index.php/leave/applyLeave",
+          "/web/index.php/time/viewEmployeeTimesheet"
+        ]
+      }
+    },
+    {
+      "id": "inv-recruitment-myinfo-recruitment-candidate-list",
+      "description": "Candidates list loads with a record count",
+      "severity": "p1",
+      "entity": "Candidate",
+      "personas": [
+        "standard"
+      ],
+      "enforcedBy": {
+        "routes": [
+          "/web/index.php/recruitment/viewCandidates",
+          "/web/index.php/pim/viewMyDetails"
+        ]
+      }
+    },
+    {
+      "id": "inv-recruitment-myinfo-recruitment-vacancy-filter",
+      "description": "Filter by vacancy narrows to that vacancy",
+      "severity": "p1",
+      "entity": "Candidate",
+      "personas": [
+        "standard"
+      ],
+      "enforcedBy": {
+        "routes": [
+          "/web/index.php/recruitment/viewCandidates",
+          "/web/index.php/pim/viewMyDetails"
+        ]
+      }
+    },
+    {
+      "id": "inv-recruitment-myinfo-myinfo-personal-details",
+      "description": "Personal details load for the admin persona",
+      "severity": "p1",
+      "entity": "Candidate",
+      "personas": [
+        "standard"
+      ],
+      "enforcedBy": {
+        "routes": [
+          "/web/index.php/recruitment/viewCandidates",
+          "/web/index.php/pim/viewMyDetails"
+        ]
+      }
+    },
+    {
+      "id": "inv-performance-directory-performance-reviews-state",
+      "description": "Manage Reviews reaches a definitive state",
+      "severity": "p1",
+      "entity": "Candidate",
+      "personas": [
+        "standard"
+      ],
+      "enforcedBy": {
+        "routes": [
+          "/web/index.php/performance/searchEvaluatePerformanceReview",
+          "/web/index.php/directory/viewDirectory"
+        ]
+      }
+    },
+    {
+      "id": "inv-performance-directory-directory-employee-cards",
+      "description": "Directory employee cards render",
+      "severity": "p1",
+      "entity": "Candidate",
+      "personas": [
+        "standard"
+      ],
+      "enforcedBy": {
+        "routes": [
+          "/web/index.php/performance/searchEvaluatePerformanceReview",
+          "/web/index.php/directory/viewDirectory"
+        ]
+      }
+    },
+    {
+      "id": "inv-claim-buzz-engagement-claim-landing-records",
+      "description": "Claim landing lists records with claim sections offered",
+      "severity": "p0",
+      "entity": "Candidate",
+      "personas": [
+        "standard"
+      ],
+      "enforcedBy": {
+        "routes": [
+          "/web/index.php/claim/viewAssignClaim",
+          "/web/index.php/buzz/viewBuzz"
+        ]
+      }
+    },
+    {
+      "id": "inv-claim-buzz-engagement-buzz-feed-renders",
+      "description": "Buzz feed renders with composer and sort options",
+      "severity": "p0",
+      "entity": "Candidate",
+      "personas": [
+        "standard"
+      ],
+      "enforcedBy": {
+        "routes": [
+          "/web/index.php/claim/viewAssignClaim",
+          "/web/index.php/buzz/viewBuzz"
+        ]
+      }
+    }
+  ]
+}

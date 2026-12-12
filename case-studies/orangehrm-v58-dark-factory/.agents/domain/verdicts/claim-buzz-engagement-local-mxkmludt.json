@@ -1,0 +1,20 @@
+{
+  "schemaVersion": "1.0.0",
+  "goalId": "claim-buzz-engagement",
+  "runId": "local-mxkmludt",
+  "generatedAt": "2026-12-12T16:30:10.505Z",
+  "mode": "dim",
+  "status": "quarantined",
+  "oraclesVerified": [],
+  "specsCreated": [],
+  "specsHealed": [],
+  "defectsFiled": [],
+  "soakResult": {
+    "ok": false,
+    "passedRuns": 2,
+    "requiredRuns": 3
+  },
+  "tokenUsed": 0,
+  "autoMergeEligible": false,
+  "summary": "1) [chromium] › tests/buzz/buzz.spec.ts:45:3 › Buzz › composer draft can be discarded without posting @regression › draft a post, then discard it\n   Error: expect(received).toBeGreaterThan(expected)\n   Expected: > 0\n   Received:   0\n   > 49 |       expect((await buzzPage.composerValue()).length).toB"
+}
