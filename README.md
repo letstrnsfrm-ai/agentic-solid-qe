@@ -35,7 +35,7 @@ Don't manually run CLI commands to hunt for coverage gaps or write boilerplate t
 
 ```bash
 # Requires Node.js >= 20.12.0
-npx --yes github:letstrnsfrm-ai/agentic-solid-qe#v0.57.0 init . \
+npx --yes github:letstrnsfrm-ai/agentic-solid-qe#v0.58.0 init . \
   --url https://your-app-url.com \
   --name "Your App"
 
@@ -50,7 +50,7 @@ npx playwright install chromium
 
 ```bash
 mkdir asqe-demo && cd asqe-demo
-npx --yes github:letstrnsfrm-ai/agentic-solid-qe#v0.57.0 init . --demo
+npx --yes github:letstrnsfrm-ai/agentic-solid-qe#v0.58.0 init . --demo
 npm install && npx playwright install chromium
 ```
 
@@ -158,7 +158,7 @@ Measured deterministically with [`scripts/audit-solid.mjs`](scripts/audit-solid.
 <details>
 <summary><strong>Full Measured Token-Efficiency Table (10 Surfaces)</strong></summary>
 
-| Surface | Before | Current (`v0.57.0`) | Reduction |
+| Surface | Before | Current (`v0.58.0`) | Reduction |
 | :--- | ---: | ---: | ---: |
 | `AGENTS.md` *(injected on every turn)* | 2,477 tok | **579 tok** | **-76.6%** |
 | `.github/copilot-instructions.md` *(zero eager reference preloads)* | 922 tok | **497 tok** | **-46.1%** |

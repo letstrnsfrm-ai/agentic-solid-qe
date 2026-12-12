@@ -1,7 +1,23 @@
 {
   "schemaVersion": "1.0.0",
-  "latestVersion": "0.57.0",
+  "latestVersion": "0.58.0",
   "releases": [
+    {
+      "version": "0.58.0",
+      "date": "2026-12-12",
+      "highlights": [
+        "feat(dark-factory): Declarative Goal Specs (goals.json), Autonomy Governor (guided/dim/dark), Shadow Suite Soak & Auto-Promotion (@shadow -> @smoke/@regression), and Goal Run Verdicts (#133)",
+        "feat(dark-factory): Real verify-fast Goal Runner with @oracle:<id> discovery, BASE_URL forwarding, automatic shadow ledger tracking, and fail-closed heal-drift Assertion-Preservation Guard (#134, #135)",
+        "feat(dark-factory): Full Closed-Loop Goal Execution — missing-coverage delegation to agent-seat/agentCmd, 2-pass assertion-guarded self-healing (deterministic heal-drift -> bounded 1-pass agent-seat fallback with automatic revert on weakening), and automatic @shadow promotion",
+        "feat(dark-factory): Opt-in Git branch & GitHub PR publisher (--publish-pr / CORTEX_PUBLISH_PR=1) with Verdict Markdown and conditional auto-merge gated by autoMergeEligible && mergePolicy === 'auto_merge'",
+        "feat(cli,skills): Local `npx cortex goal run` driver, orchestrate.mjs Dark Factory status bridge, and lazy `references/dark-factory.md` skill documentation within strict SOLID token budgets",
+        "feat(odoo-hardening): JSON-RPC/GraphQL receipts, Page Object drift heal, auth shard discovery & Odoo 18.0 ERP field proof (108 tests) (#132)"
+      ],
+      "nextActions": [
+        "Run `npx cortex upgrade` to sync v0.58.0.",
+        "Run `npx cortex goal init && npx cortex goal plan --compact` to adopt Declarative Dark Factory Goals."
+      ]
+    },
     {
       "version": "0.57.0",
       "date": "2026-12-09",

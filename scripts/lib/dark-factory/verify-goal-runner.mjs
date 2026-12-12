@@ -78,30 +78,35 @@ function extractReuseSpecPaths(reuse) {
   return typeof best === 'string' && best.trim().length > 0 ? [best] : [];
 }
 
+export function discoverGoalSpecs(rootDir, payload = {}, reuse = {}) {
+  const explicitSpecs = Array.isArray(payload.specs) ? payload.specs.filter(Boolean) : [];
+  const oracleMatchedSpecs = explicitSpecs.length === 0 ? discoverSpecsByOracleTags(rootDir, payload.oracles) : [];
+  const rawMatchedSpecs = explicitSpecs.length > 0
+    ? explicitSpecs
+    : oracleMatchedSpecs.length > 0
+      ? oracleMatchedSpecs
+      : extractReuseSpecPaths(reuse);
+  return sanitizeSpecList(rawMatchedSpecs, rootDir);
+}
+
 export function createRealVerifyGoalRunner({
   runVerifyImpl = runFastVerify,
   recordShadowImpl = recordShadowRun,
 } = {}) {
   return async function verifyGoalRunner({ rootDir = process.cwd(), workOrder, reuse, policy } = {}) {
     const payload = workOrder?.payload || {};
-    const explicitSpecs = Array.isArray(payload.specs) ? payload.specs.filter(Boolean) : [];
-    const oracleMatchedSpecs = explicitSpecs.length === 0 ? discoverSpecsByOracleTags(rootDir, payload.oracles) : [];
-    const rawMatchedSpecs = explicitSpecs.length > 0
-      ? explicitSpecs
-      : oracleMatchedSpecs.length > 0
-        ? oracleMatchedSpecs
-        : extractReuseSpecPaths(reuse);
-
     const requiredRuns = Math.max(1, Number(policy?.soakRuns || 3));
 
     // Validate spec paths at the boundary (blocks traversal, symlinks, non-spec paths)
     let matchedSpecs;
     try {
-      matchedSpecs = sanitizeSpecList(rawMatchedSpecs, rootDir);
+      matchedSpecs = discoverGoalSpecs(rootDir, payload, reuse);
     } catch (err) {
       return {
         solidPassed: false,
         typecheckPassed: false,
+        matchedSpecs: [],
+        needsCoverage: false,
         oraclesVerified: [],
         repeatSummary: { totalRuns: 0, passedRuns: 0, failedRuns: 0, flakyCount: 0 },
         summary: `Rejected unsafe spec path in goal work order: ${err.message}`,
@@ -114,6 +119,8 @@ export function createRealVerifyGoalRunner({
       return {
         solidPassed: false,
         typecheckPassed: false,
+        matchedSpecs: [],
+        needsCoverage: true,
         oraclesVerified: [],
         repeatSummary: { totalRuns: 0, passedRuns: 0, failedRuns: 0, flakyCount: 0 },
         summary: 'No compiled Playwright specs matched this goal; run exploration/compile first.',
@@ -201,6 +208,8 @@ export function createRealVerifyGoalRunner({
     return {
       solidPassed,
       typecheckPassed,
+      matchedSpecs,
+      needsCoverage: false,
       oraclesVerified,
       repeatSummary,
       shadowRecorded,

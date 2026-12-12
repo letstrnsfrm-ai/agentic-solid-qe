@@ -36,6 +36,7 @@ export function buildGoalVerdict({
   oraclesVerified = [],
   specsCreated = [],
   specsHealed = [],
+  specsPromoted = [],
   defectsFiled = [],
   soakResult = null,
   tokenUsed = 0,
@@ -50,6 +51,7 @@ export function buildGoalVerdict({
   if (!VALID_VERDICT_STATUSES.has(status)) {
     throw new Error(`Invalid verdict status '${status}'.`);
   }
+  const promotedList = Array.isArray(specsPromoted) ? specsPromoted : [];
   const verdict = {
     schemaVersion: '1.0.0',
     goalId: safeSlug(goalId, 'goal'),
@@ -60,6 +62,7 @@ export function buildGoalVerdict({
     oraclesVerified: Array.isArray(oraclesVerified) ? oraclesVerified : [],
     specsCreated: Array.isArray(specsCreated) ? specsCreated : [],
     specsHealed: Array.isArray(specsHealed) ? specsHealed : [],
+    ...(promotedList.length > 0 ? { specsPromoted: promotedList } : {}),
     defectsFiled: Array.isArray(defectsFiled) ? defectsFiled : [],
     soakResult: soakResult || { ok: status === 'passed', passedRuns: 0, requiredRuns: 0 },
     tokenUsed: Number.isFinite(Number(tokenUsed)) ? Math.max(0, Math.floor(Number(tokenUsed))) : 0,
@@ -97,11 +100,14 @@ export function formatVerdictMarkdown(verdict) {
           ? '🔐 BLOCKED (AUTH)'
           : '⚠️ QUARANTINED';
 
+  const promotedSuffix = Array.isArray(verdict.specsPromoted) && verdict.specsPromoted.length > 0
+    ? `, promoted=${verdict.specsPromoted.length}`
+    : '';
   const lines = [
     `### Dark Factory Goal Verdict — \`${verdict.goalId}\` (${badge})`,
     `- **Run:** \`${verdict.runId}\` · **Mode:** \`${verdict.mode}\` · **Tokens:** \`${verdict.tokenUsed}\``,
     `- **Oracles Verified:** ${verdict.oraclesVerified.length} · **Soak:** ${verdict.soakResult?.ok ? 'PASS' : 'FAIL'}`,
-    `- **Byproduct Specs:** created=${verdict.specsCreated.length}, healed=${verdict.specsHealed.length}, defects=${verdict.defectsFiled.length}`,
+    `- **Byproduct Specs:** created=${verdict.specsCreated.length}, healed=${verdict.specsHealed.length}${promotedSuffix}, defects=${verdict.defectsFiled.length}`,
     `- **Auto-Merge Eligible:** ${verdict.autoMergeEligible ? 'yes' : 'no'}`,
   ];
   if (verdict.defectsFiled.length > 0) {

@@ -20,6 +20,7 @@ import { performance } from 'node:perf_hooks';
 import { fileURLToPath } from 'node:url';
 import { analyzeCoverage } from './analyze-coverage.mjs';
 import { appendOntologyGateOptions } from './lib/ontology.mjs';
+import { summarizeDarkFactoryStatus } from './lib/dark-factory/orchestrate-bridge.mjs';
 import { prepareSmartExploreArgs } from './lib/spec-reuse-index.mjs';
 import { buildDomainGraph } from './build-domain-graph.mjs';
 import { compileSessionTape, finalizeBatchDomainRefresh } from './compile-tape.mjs';
@@ -651,6 +652,7 @@ export function buildOrchestrationBlueprint(rootDir = process.cwd(), options = {
       failingArtifacts: failingArtifacts.slice(0, 5),
       handoffRecommendations: (coverage.topHandoffRecommendations || coverage.handoffRecommendations || []).slice(0, 5),
     },
+    darkFactory: summarizeDarkFactoryStatus(rootDir),
     nextAction,
   };
 }
@@ -673,6 +675,7 @@ export function formatCompactBlueprint(bp, { allOptions = false, rootDir = '' } 
   const lines = [
     `CORTEX | ${bp.targetApp.appName} (${bp.targetApp.baseUrl || 'unconfigured'}) | ${bp.maturityStage}`,
     `HEALTH | shards:${h.domainShards} (uncovered:${h.uncoveredShards}, stale:${h.staleShards}) | tapes:${h.recordedTapes} (uncompiled:${h.uncompiledTapes}) | specs:${h.automatedSpecs} | ${formatCompactNfrHealth(h)} | legacy:${h.legacySkillsAndPrompts}r/${h.legacyCodeTestsPending}t | fails:${h.failingTestArtifacts} | ci:${h.ciConfigured ? 'ok' : 'missing'}`,
+    ...(bp.darkFactory?.active ? [`DARK   | goals:${bp.darkFactory.goalCount} | shadow:${bp.darkFactory.shadowSpecs} (ready:${bp.darkFactory.readyShadowCount}, quarantined:${bp.darkFactory.quarantinedShadowSpecs})${bp.darkFactory.hint ? ` -> ${bp.darkFactory.hint}` : ''}`] : []),
     `NEXT   | /${bp.nextAction.skill} -> ${bp.nextAction.command} [auto:${bp.nextAction.autoRunnable ? 'yes' : 'no'}]`,
     `WHY    | ${bp.nextAction.why}`,
     `GATE   | ${bp.nextAction.humanGate}`,

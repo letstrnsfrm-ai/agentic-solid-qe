@@ -12,6 +12,7 @@ import { fileURLToPath } from 'node:url';
 import { pullAuthState } from './auth-vault.mjs';
 import { runRunnerGoalExecution } from './lib/dark-factory/goal-executor.mjs';
 import { defaultVerifyGoalRunner } from './lib/dark-factory/verify-goal-runner.mjs';
+import { createAgentSeatRunner, createDefaultGoalHealRunner, parseAgentCommandLine } from './lib/dark-factory/closed-loop.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -69,36 +70,7 @@ export function createCloudClient({ cloudUrl, token, fetchImpl = fetch }) {
  */
 export function parseCommandLine(cmd) {
   const str = String(cmd || '').trim();
-  if (!str) return [];
-  const args = [];
-  let current = '';
-  let quote = null;
-  for (let i = 0; i < str.length; i++) {
-    const ch = str[i];
-    if (quote) {
-      if (ch === quote) {
-        quote = null;
-      } else if (ch === '\\' && quote === '"' && i + 1 < str.length) {
-        current += str[++i];
-      } else {
-        current += ch;
-      }
-    } else if (ch === '"' || ch === "'") {
-      quote = ch;
-    } else if (/\s/.test(ch)) {
-      if (current.length > 0) {
-        args.push(current);
-        current = '';
-      }
-    } else {
-      current += ch;
-    }
-  }
-  if (quote) {
-    throw new Error(`Unterminated ${quote} quote in --agent-cmd.`);
-  }
-  if (current.length > 0) args.push(current);
-  return args;
+  return str ? parseAgentCommandLine(str) : [];
 }
 
 export function extractGatePayloadFromBlueprint(result) {
@@ -185,9 +157,12 @@ export async function executeWorkOrder({
   cloudClient,
   heartbeatIntervalMs = 60_000,
   rebaseBaseBranch = '',
+  publishPr = false,
+  prPublisher = undefined,
   runOrchestrate = defaultRunCortexOrchestrate,
   runAgentSeat = null,
   verifyGoalRunner = defaultVerifyGoalRunner,
+  healGoalRunner = undefined,
   policyOverride = null,
 }) {
   const payload = workOrder.payload || {};
@@ -241,11 +216,18 @@ export async function executeWorkOrder({
   }
 
   try {
+    const usesExternalExecutor = executorMode === 'agent-seat' || executorMode === 'vpc-iam-gateway';
     if (workOrder.type === 'goal_execution') {
-      return await runRunnerGoalExecution({ workOrder, runnerId, cwd, cloudClient, verifyRunner: verifyGoalRunner, policyOverride });
+      const agentSeatRunner = usesExternalExecutor ? createAgentSeatRunner({ agentCmd, runAgentSeat, executorMode }) : null;
+      const resolvedHealRunner =
+        healGoalRunner !== undefined ? healGoalRunner : verifyGoalRunner === defaultVerifyGoalRunner ? createDefaultGoalHealRunner() : null;
+      return await runRunnerGoalExecution({
+        workOrder, runnerId, cwd, cloudClient,
+        verifyRunner: verifyGoalRunner, healRunner: resolvedHealRunner, agentSeatRunner,
+        publishPr, ...(prPublisher ? { prPublisher } : {}), baseBranch: rebaseBaseBranch, policyOverride,
+      });
     }
     // Delegate reasoning to zero-API-key enterprise agent seat or VPC Workload-IAM gateway when configured.
-    const usesExternalExecutor = executorMode === 'agent-seat' || executorMode === 'vpc-iam-gateway';
     if (usesExternalExecutor && (runAgentSeat || agentCmd)) {
       const prompt = buildExecutorPrompt(workOrder);
       if (runAgentSeat) {
@@ -388,6 +370,7 @@ export async function runSinglePollCycle({
   cwd = process.cwd(),
   heartbeatIntervalMs = 60_000,
   rebaseBaseBranch = '',
+  publishPr = false,
   runOrchestrate,
   runAgentSeat,
 }) {
@@ -405,6 +388,7 @@ export async function runSinglePollCycle({
     cloudClient,
     heartbeatIntervalMs,
     rebaseBaseBranch,
+    publishPr,
     runOrchestrate,
     runAgentSeat,
   });
@@ -428,6 +412,7 @@ function parseRunnerArgs(argv) {
     agentCmd: process.env.CORTEX_AGENT_CMD || '',
     vault: process.env.CORTEX_AUTH_VAULT || 'file://.cortex-vault',
     rebaseBase: process.env.CORTEX_REBASE_BASE || '',
+    publishPr: process.env.CORTEX_PUBLISH_PR === '1' || process.env.CORTEX_PUBLISH_PR === 'true',
     pollMs: normalizePollMs(process.env.CORTEX_RUNNER_POLL_MS, 5000),
     once: false,
   };
@@ -447,6 +432,7 @@ function parseRunnerArgs(argv) {
     else if (a === '--vault' && argv[i + 1]) opts.vault = argv[++i];
     else if (a === '--rebase-base' && argv[i + 1]) opts.rebaseBase = argv[++i];
     else if (a.startsWith('--rebase-base=')) opts.rebaseBase = a.slice('--rebase-base='.length);
+    else if (a === '--publish-pr') opts.publishPr = true;
     else if (a === '--poll-ms' && argv[i + 1]) opts.pollMs = normalizePollMs(argv[++i], 5000);
     else if (a === '--once') opts.once = true;
   }
@@ -471,7 +457,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === __filename) {
     const { sub, opts } = parseRunnerArgs(process.argv.slice(2));
     if (sub === 'help' || sub === '--help' || sub === '-h') {
       console.log(`Usage:
-  CORTEX_CLOUD_TOKEN=<token> cortex runner start --cloud-url <url> [--executor agent-seat|deterministic|vpc-iam-gateway] [--agent-cmd "<cmd>"] [--labels vpc:staging] [--rebase-base origin/main] [--poll-ms 5000] [--once]
+  CORTEX_CLOUD_TOKEN=<token> cortex runner start --cloud-url <url> [--executor agent-seat|deterministic|vpc-iam-gateway] [--agent-cmd "<cmd>"] [--labels vpc:staging] [--rebase-base origin/main] [--publish-pr] [--poll-ms 5000] [--once]
 
 Notes:
   - Prefer CORTEX_CLOUD_TOKEN env var over --token so bearer secrets are not exposed in process argv.
@@ -501,6 +487,7 @@ Notes:
         agentCmd: opts.agentCmd,
         vaultUri: opts.vault,
         rebaseBaseBranch: opts.rebaseBase,
+        publishPr: opts.publishPr,
       });
       console.log(JSON.stringify(cycle, null, 2));
       process.exit(cycle.outcome === 'failed' || cycle.outcome === 'budget_exceeded' ? 1 : 0);
@@ -520,6 +507,7 @@ Notes:
           agentCmd: opts.agentCmd,
           vaultUri: opts.vault,
           rebaseBaseBranch: opts.rebaseBase,
+          publishPr: opts.publishPr,
         });
         if (cycle.claimed) {
           console.log(`⚙️  Work order ${cycle.workOrderId} -> ${cycle.outcome}`);
