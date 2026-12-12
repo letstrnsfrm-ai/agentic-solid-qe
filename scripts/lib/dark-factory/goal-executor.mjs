@@ -9,6 +9,8 @@
  *   5. Enforces fail-closed Assertion-Preservation Guard on heals, typecheck, and soak burn-in
  *   6. Writes & posts standardized Goal Run Verdict back to Cortex Cloud
  */
+import fs from 'node:fs';
+import path from 'node:path';
 import { runReuseAdvisor } from '../reuse-cli.mjs';
 import {
   evaluateAssertionPreservation,
@@ -18,12 +20,43 @@ import {
   loadAutonomyPolicy,
 } from './autonomy-governor.mjs';
 import { buildGoalVerdict, writeGoalVerdict } from './verdict.mjs';
+import { promoteReadyShadowSpecs } from './shadow-promote.mjs';
+import { runClosedLoopRecovery } from './closed-loop.mjs';
+import { publishGoalPr } from './pr-publisher.mjs';
+
+function writeAssertionGuardDefect(rootDir, defectRef, goalId, violations = []) {
+  try {
+    const resolvedRoot = path.resolve(rootDir);
+    const abs = path.resolve(resolvedRoot, defectRef);
+    const rel = path.relative(resolvedRoot, abs);
+    if (rel.startsWith('..') || path.isAbsolute(rel)) return;
+    fs.mkdirSync(path.dirname(abs), { recursive: true });
+    const body = [
+      `# Defect: Assertion-Preservation Guard Violation (${goalId})`,
+      '',
+      `- **Generated At:** ${new Date().toISOString()}`,
+      `- **Category:** Assertion Guard / Possible Product Regression`,
+      '',
+      '## Violations',
+      ...violations.map((v) => `- ${v}`),
+      '',
+    ].join('\n');
+    fs.writeFileSync(abs, body, 'utf8');
+  } catch (err) {
+    console.warn(`⚠️  Failed to write defect file '${defectRef}': ${err.message}`);
+  }
+}
 
 export async function executeGoalWorkOrder({
   rootDir = process.cwd(),
   workOrder,
   cloudClient = null,
   verifyRunner = null,
+  healRunner = null,
+  agentSeatRunner = null,
+  publishPr = false,
+  prPublisher = publishGoalPr,
+  baseBranch = '',
   policyOverride = null,
   dryRun = false,
 } = {}) {
@@ -51,7 +84,7 @@ export async function executeGoalWorkOrder({
 
   // 2. Spec-First Reuse Planning
   const primaryRoute = (Array.isArray(payload.routes) && payload.routes[0]) || payload.routeShard || '/';
-  const reuse = runReuseAdvisor(rootDir, {
+  let reuse = runReuseAdvisor(rootDir, {
     route: primaryRoute,
     entity: payload.entity || '',
     action: payload.action || '',
@@ -114,13 +147,107 @@ export async function executeGoalWorkOrder({
     return { ok: false, decision: 'QUARANTINE_UNVERIFIED', reuseTier: reuse.tier, verdict };
   }
 
-  const verifyResult = await verifyRunner({ rootDir, workOrder, reuse, policy });
+  const initialVerify = await verifyRunner({ rootDir, workOrder, reuse, policy });
 
-  // 5. Assertion-Preservation Guard (fail closed if specs were healed without before/after diff)
-  const specsHealed = Array.isArray(verifyResult.specsHealed) ? verifyResult.specsHealed : [];
+  // 4b/4c. Closed-Loop Recovery: missing-coverage delegation & 2-pass assertion-guarded self-heal
+  const recovery = await runClosedLoopRecovery({
+    rootDir,
+    workOrder,
+    reuse,
+    primaryRoute,
+    policy,
+    verifyRunner,
+    verifyResult: initialVerify,
+    healRunner,
+    agentSeatRunner,
+    runReuseAdvisorImpl: runReuseAdvisor,
+    evaluateSoakImpl: evaluateSoakResult,
+  });
+  reuse = recovery.reuse;
+  const verifyResult = recovery.verifyResult;
+  const extraTokenUsed = recovery.extraTokenUsed;
+  const closedLoopSpecsCreated = recovery.specsCreated;
+  const closedLoopSpecsHealed = recovery.specsHealed;
+  const closedLoopDefects = recovery.defectsFiled;
+  const closedLoopBeforeSpec = recovery.beforeSpec;
+  const closedLoopAfterSpec = recovery.afterSpec;
+  const closedLoopGuardViolations = recovery.guardViolations;
+
+  if (recovery.needsCoverageBlocked) {
+    const verdict = buildGoalVerdict({
+      goalId,
+      runId: goalRunId,
+      status: 'quarantined',
+      mode: policy.mode,
+      oraclesVerified: [],
+      soakResult: { ok: false, passedRuns: 0, requiredRuns: policy.soakRuns },
+      tokenUsed: Number(workOrder?.tokenUsed || 0),
+      autoMergeEligible: false,
+      summary: verifyResult.summary || 'No compiled specs matched goal; agent-seat exploration required.',
+    });
+    if (!dryRun) writeGoalVerdict(rootDir, verdict);
+    if (cloudClient?.postVerdict) {
+      await cloudClient.postVerdict(goalRunId, {
+        ...verdict,
+        solidPassed: false,
+        typecheckPassed: false,
+        assertionGuardPassed: true,
+      });
+    }
+    return {
+      ok: false,
+      decision: 'NEEDS_COVERAGE',
+      gateId: 'missing-coverage',
+      gateOptions: [
+        {
+          index: 1,
+          label: `Explore & compile specs for goal '${goalId}' (requires agent-seat)`,
+          command: `npx cortex goal run --id ${goalId}`,
+          recommended: true,
+        },
+        { index: 2, label: 'Cancel work order', command: 'cancel' },
+      ],
+      reuseTier: reuse.tier,
+      verdict,
+    };
+  }
+
+  // 5. Assertion-Preservation Guard (fail closed if closed-loop guard tripped OR specs healed without before/after diff)
+  if (closedLoopGuardViolations.length > 0) {
+    const defectRef = `defects/DEFECT-${goalId}-assertion-guard.md`;
+    const verdict = buildGoalVerdict({
+      goalId,
+      runId: goalRunId,
+      status: 'defect_found',
+      mode: policy.mode,
+      oraclesVerified: [],
+      defectsFiled: [...new Set([...(verifyResult.defectsFiled || []), ...closedLoopDefects, defectRef])],
+      soakResult: { ok: false, passedRuns: 0, requiredRuns: policy.soakRuns },
+      tokenUsed: Number(verifyResult.tokenUsed || 0) + extraTokenUsed,
+      autoMergeEligible: false,
+      summary: closedLoopGuardViolations.join(' '),
+    });
+    if (!dryRun) {
+      writeAssertionGuardDefect(rootDir, defectRef, goalId, closedLoopGuardViolations);
+      writeGoalVerdict(rootDir, verdict);
+    }
+    if (cloudClient?.postVerdict) {
+      await cloudClient.postVerdict(goalRunId, {
+        ...verdict,
+        solidPassed: Boolean(verifyResult.solidPassed),
+        typecheckPassed: Boolean(verifyResult.typecheckPassed),
+        assertionGuardPassed: false,
+      });
+    }
+    return { ok: false, decision: 'QUARANTINE_DEFECT', verdict };
+  }
+
+  const specsHealed = [...new Set([...(Array.isArray(verifyResult.specsHealed) ? verifyResult.specsHealed : []), ...closedLoopSpecsHealed])];
+  const beforeSpec = verifyResult.beforeSpec || closedLoopBeforeSpec;
+  const afterSpec = verifyResult.afterSpec || closedLoopAfterSpec;
   let assertionGuardPassed = true;
-  if (verifyResult.beforeSpec && verifyResult.afterSpec) {
-    const guard = evaluateAssertionPreservation(verifyResult.beforeSpec, verifyResult.afterSpec, {
+  if (beforeSpec && afterSpec) {
+    const guard = evaluateAssertionPreservation(beforeSpec, afterSpec, {
       blockWeakening: policy.assertionGuard?.blockWeakening !== false,
     });
     assertionGuardPassed = guard.ok;
@@ -132,13 +259,16 @@ export async function executeGoalWorkOrder({
         status: 'defect_found',
         mode: policy.mode,
         oraclesVerified: [],
-        defectsFiled: [...(verifyResult.defectsFiled || []), defectRef],
+        defectsFiled: [...new Set([...(verifyResult.defectsFiled || []), ...closedLoopDefects, defectRef])],
         soakResult: { ok: false, passedRuns: 0, requiredRuns: policy.soakRuns },
-        tokenUsed: verifyResult.tokenUsed || 0,
+        tokenUsed: Number(verifyResult.tokenUsed || 0) + extraTokenUsed,
         autoMergeEligible: false,
         summary: guard.violations.join(' '),
       });
-      if (!dryRun) writeGoalVerdict(rootDir, verdict);
+      if (!dryRun) {
+        writeAssertionGuardDefect(rootDir, defectRef, goalId, guard.violations);
+        writeGoalVerdict(rootDir, verdict);
+      }
       if (cloudClient?.postVerdict) {
         await cloudClient.postVerdict(goalRunId, {
           ...verdict,
@@ -155,12 +285,13 @@ export async function executeGoalWorkOrder({
 
   // 6. Soak Burn-In, Typecheck, SOLID & Auto-Merge Governor
   const soakEval = evaluateSoakResult(verifyResult.repeatSummary || {}, policy);
-  const defectsFiled = Array.isArray(verifyResult.defectsFiled) ? verifyResult.defectsFiled : [];
+  const defectsFiled = [...new Set([...(Array.isArray(verifyResult.defectsFiled) ? verifyResult.defectsFiled : []), ...closedLoopDefects])];
   const solidPassed = Boolean(verifyResult.solidPassed);
   const typecheckPassed = Boolean(verifyResult.typecheckPassed);
   const allCoreChecksGreen = solidPassed && typecheckPassed && soakEval.ok && assertionGuardPassed;
   const status =
     defectsFiled.length > 0 ? 'defect_found' : allCoreChecksGreen ? 'passed' : 'quarantined';
+  const totalTokens = Number(verifyResult.tokenUsed || 0) + extraTokenUsed;
 
   const autoMerge = evaluateAutoMergeEligibility(
     {
@@ -168,38 +299,86 @@ export async function executeGoalWorkOrder({
       typecheckPassed,
       soakPassed: soakEval.ok,
       assertionGuardPassed,
-      budgetExceeded: Number(verifyResult.tokenUsed || 0) > Number(policy.budgetCaps?.maxTokensPerGoal || 30000),
+      budgetExceeded: totalTokens > Number(policy.budgetCaps?.maxTokensPerGoal || 30000),
     },
     policy
   );
 
+  // 7. Automatic @shadow promotion when soak threshold is met under shadow_promote / auto_merge
+  const specsPromoted = [];
+  if (
+    status === 'passed' &&
+    !dryRun &&
+    (policy.mergePolicy === 'shadow_promote' || policy.mergePolicy === 'auto_merge')
+  ) {
+    const matched = Array.isArray(verifyResult.matchedSpecs) ? verifyResult.matchedSpecs : [];
+    for (const sp of matched) {
+      try {
+        const promo = promoteReadyShadowSpecs(rootDir, { dryRun: false, specPath: sp });
+        for (const item of promo.promoted || []) {
+          specsPromoted.push(item.specPath);
+        }
+      } catch (err) {
+        console.warn(`⚠️  Shadow promotion skipped for '${sp}': ${err.message}`);
+      }
+    }
+  }
+
   // Never echo payload.oracles blindly; only report oracles actually verified by verifyRunner
   const verifiedOracles = Array.isArray(verifyResult.oraclesVerified) ? verifyResult.oraclesVerified : [];
+  const specsCreated = [...new Set([...(Array.isArray(verifyResult.specsCreated) ? verifyResult.specsCreated : []), ...closedLoopSpecsCreated])];
   const summaryParts = [];
   if (!typecheckPassed) summaryParts.push('TypeScript check failed.');
   if (!solidPassed) summaryParts.push('SOLID audit failed.');
   if (!assertionGuardPassed) summaryParts.push('Assertion guard unverified for healed spec.');
   summaryParts.push(soakEval.reason);
 
-  const verdict = buildGoalVerdict({
+  let prUrl = verifyResult.prUrl || null;
+  let branchName = workOrder?.branchName || null;
+  let publishResult = null;
+
+  let verdict = buildGoalVerdict({
     goalId,
     runId: goalRunId,
     status,
     mode: policy.mode,
     oraclesVerified: verifiedOracles,
-    specsCreated: verifyResult.specsCreated || [],
+    specsCreated,
     specsHealed,
+    specsPromoted,
     defectsFiled,
     soakResult: {
       ok: soakEval.ok,
       passedRuns: verifyResult.repeatSummary?.passedRuns ?? 0,
       requiredRuns: policy.soakRuns,
     },
-    tokenUsed: verifyResult.tokenUsed || 0,
+    tokenUsed: totalTokens,
     autoMergeEligible: status === 'passed' && autoMerge.eligible,
-    prUrl: verifyResult.prUrl || null,
+    branchName,
+    prUrl,
     summary: verifyResult.summary || summaryParts.join(' '),
   });
+
+  // 8. Opt-In Git Branch & PR Publishing (--publish-pr / CORTEX_PUBLISH_PR=1)
+  if (status === 'passed' && !dryRun && publishPr && typeof prPublisher === 'function') {
+    publishResult = await prPublisher({
+      rootDir,
+      workOrder,
+      verdict,
+      policy,
+      autoMergeEligible: verdict.autoMergeEligible,
+      baseBranch,
+    });
+    if (publishResult?.prUrl || publishResult?.branchName) {
+      prUrl = publishResult.prUrl || prUrl;
+      branchName = publishResult.branchName || branchName;
+      verdict = buildGoalVerdict({
+        ...verdict,
+        branchName,
+        prUrl,
+      });
+    }
+  }
 
   if (!dryRun) writeGoalVerdict(rootDir, verdict);
   if (cloudClient?.postVerdict) {
@@ -216,6 +395,7 @@ export async function executeGoalWorkOrder({
     decision: gateDecision.decision,
     reuseTier: reuse.tier,
     autoMerge,
+    ...(publishResult ? { publishResult } : {}),
     verdict,
   };
 }
@@ -231,6 +411,11 @@ export async function runRunnerGoalExecution({
   cwd = process.cwd(),
   cloudClient,
   verifyRunner = null,
+  healRunner = null,
+  agentSeatRunner = null,
+  publishPr = false,
+  prPublisher = publishGoalPr,
+  baseBranch = '',
   policyOverride = null,
   dryRun = false,
 } = {}) {
@@ -239,6 +424,11 @@ export async function runRunnerGoalExecution({
     workOrder,
     cloudClient,
     verifyRunner,
+    healRunner,
+    agentSeatRunner,
+    publishPr,
+    prPublisher,
+    baseBranch,
     policyOverride,
     dryRun,
   });
@@ -266,7 +456,7 @@ export async function runRunnerGoalExecution({
       await cloudClient.postGate(workOrder.id, {
         runnerId,
         gateId: parkedGateId,
-        summary: res.verdict?.summary || 'Human approval required to proceed under guided policy.',
+        summary: res.verdict?.summary || 'Human or agent-seat approval required to proceed.',
         options:
           Array.isArray(res.gateOptions) && res.gateOptions.length > 0
             ? res.gateOptions
@@ -285,7 +475,8 @@ export async function runRunnerGoalExecution({
     await cloudClient.postEvent(workOrder.id, {
       runnerId,
       status,
-      branchName: workOrder.branchName || undefined,
+      branchName: res.verdict?.branchName || workOrder.branchName || undefined,
+      prUrl: res.verdict?.prUrl || undefined,
       tokenUsed,
       ...(res.ok ? {} : { error: res.verdict?.summary || `Goal verdict: ${res.verdict?.status}` }),
     });
