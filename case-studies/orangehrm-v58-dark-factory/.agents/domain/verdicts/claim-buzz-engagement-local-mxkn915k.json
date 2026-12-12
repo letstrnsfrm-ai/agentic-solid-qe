@@ -1,0 +1,27 @@
+{
+  "schemaVersion": "1.0.0",
+  "goalId": "claim-buzz-engagement",
+  "runId": "local-mxkn915k",
+  "generatedAt": "2026-12-12T16:48:13.731Z",
+  "mode": "dark",
+  "status": "passed",
+  "oraclesVerified": [
+    "claim-landing-records",
+    "buzz-feed-renders"
+  ],
+  "specsCreated": [],
+  "specsHealed": [],
+  "specsPromoted": [
+    "tests/buzz/buzz.spec.ts",
+    "tests/claim/claim.spec.ts"
+  ],
+  "defectsFiled": [],
+  "soakResult": {
+    "ok": true,
+    "passedRuns": 3,
+    "requiredRuns": 3
+  },
+  "tokenUsed": 0,
+  "autoMergeEligible": false,
+  "summary": "Soak burn-in passed (3/3 consecutive clean runs, 0 flakes)."
+}
