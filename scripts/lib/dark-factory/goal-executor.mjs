@@ -9,6 +9,8 @@
  *   5. Enforces fail-closed Assertion-Preservation Guard on heals, typecheck, and soak burn-in
  *   6. Writes & posts standardized Goal Run Verdict back to Cortex Cloud
  */
+import fs from 'node:fs';
+import path from 'node:path';
 import { runReuseAdvisor } from '../reuse-cli.mjs';
 import {
   evaluateAssertionPreservation,
@@ -21,6 +23,29 @@ import { buildGoalVerdict, writeGoalVerdict } from './verdict.mjs';
 import { promoteReadyShadowSpecs } from './shadow-promote.mjs';
 import { runClosedLoopRecovery } from './closed-loop.mjs';
 import { publishGoalPr } from './pr-publisher.mjs';
+
+function writeAssertionGuardDefect(rootDir, defectRef, goalId, violations = []) {
+  try {
+    const resolvedRoot = path.resolve(rootDir);
+    const abs = path.resolve(resolvedRoot, defectRef);
+    const rel = path.relative(resolvedRoot, abs);
+    if (rel.startsWith('..') || path.isAbsolute(rel)) return;
+    fs.mkdirSync(path.dirname(abs), { recursive: true });
+    const body = [
+      `# Defect: Assertion-Preservation Guard Violation (${goalId})`,
+      '',
+      `- **Generated At:** ${new Date().toISOString()}`,
+      `- **Category:** Assertion Guard / Possible Product Regression`,
+      '',
+      '## Violations',
+      ...violations.map((v) => `- ${v}`),
+      '',
+    ].join('\n');
+    fs.writeFileSync(abs, body, 'utf8');
+  } catch (err) {
+    console.warn(`⚠️  Failed to write defect file '${defectRef}': ${err.message}`);
+  }
+}
 
 export async function executeGoalWorkOrder({
   rootDir = process.cwd(),
@@ -202,7 +227,10 @@ export async function executeGoalWorkOrder({
       autoMergeEligible: false,
       summary: closedLoopGuardViolations.join(' '),
     });
-    if (!dryRun) writeGoalVerdict(rootDir, verdict);
+    if (!dryRun) {
+      writeAssertionGuardDefect(rootDir, defectRef, goalId, closedLoopGuardViolations);
+      writeGoalVerdict(rootDir, verdict);
+    }
     if (cloudClient?.postVerdict) {
       await cloudClient.postVerdict(goalRunId, {
         ...verdict,
@@ -237,7 +265,10 @@ export async function executeGoalWorkOrder({
         autoMergeEligible: false,
         summary: guard.violations.join(' '),
       });
-      if (!dryRun) writeGoalVerdict(rootDir, verdict);
+      if (!dryRun) {
+        writeAssertionGuardDefect(rootDir, defectRef, goalId, guard.violations);
+        writeGoalVerdict(rootDir, verdict);
+      }
       if (cloudClient?.postVerdict) {
         await cloudClient.postVerdict(goalRunId, {
           ...verdict,
@@ -287,8 +318,8 @@ export async function executeGoalWorkOrder({
         for (const item of promo.promoted || []) {
           specsPromoted.push(item.specPath);
         }
-      } catch {
-        // non-fatal shadow promotion error
+      } catch (err) {
+        console.warn(`⚠️  Shadow promotion skipped for '${sp}': ${err.message}`);
       }
     }
   }

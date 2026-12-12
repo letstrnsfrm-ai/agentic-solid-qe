@@ -365,3 +365,89 @@ test('Local CLI runLocalGoals & orchestrate-bridge summarizeDarkFactoryStatus wo
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 });
+
+test('PR #136 review fixes: pr-publisher refuses .env/.auth/unrelated files and full guard reverts cross-spec/src tampering + writes defect file', async () => {
+  const verdict = buildGoalVerdict({
+    goalId: 'goal-checkout',
+    runId: 'run-55',
+    status: 'passed',
+    mode: 'dark',
+    oraclesVerified: ['total-32-39'],
+    autoMergeEligible: true,
+  });
+
+  // A) Only .env / .auth / unrelated files dirty -> skipped safely
+  const skippedCmds = [];
+  const skippedRes = await publishGoalPr({
+    verdict,
+    policy: { mergePolicy: 'pr_review' },
+    execImpl: (cmd, args) => {
+      skippedCmds.push([cmd, ...args].join(' '));
+      if (cmd === 'git' && args[0] === 'rev-parse') return { status: 0, stdout: 'true\n', stderr: '' };
+      if (cmd === 'git' && args[0] === 'status') return { status: 0, stdout: '?? .env\n M .auth/admin.json\n M notes.txt\n', stderr: '' };
+      return { status: 0, stdout: '', stderr: '' };
+    },
+  });
+  assert.equal(skippedRes.skipped, true);
+  assert.ok(!skippedCmds.some((c) => c.startsWith('git add')));
+
+  // B) Mixed dirty tree -> stages ONLY safe Dark Factory paths (never .env)
+  const mixedCmds = [];
+  const mixedRes = await publishGoalPr({
+    verdict,
+    policy: { mergePolicy: 'pr_review' },
+    execImpl: (cmd, args) => {
+      mixedCmds.push([cmd, ...args].join(' '));
+      if (cmd === 'git' && args[0] === 'rev-parse') return { status: 0, stdout: 'true\n', stderr: '' };
+      if (cmd === 'git' && args[0] === 'status') return { status: 0, stdout: '?? .env\n M tests/checkout.spec.ts\n M .agents/domain/soak-ledger.json\n', stderr: '' };
+      if (cmd === 'git' && args[0] === 'remote') return { status: 0, stdout: 'https://github.com/acme/app.git\n', stderr: '' };
+      if (cmd === 'git' && args[0] === 'diff') return { status: 0, stdout: 'tests/checkout.spec.ts\n', stderr: '' };
+      if (cmd === 'gh' && args[0] === 'pr' && args[1] === 'create') return { status: 0, stdout: 'https://github.com/acme/app/pull/102\n', stderr: '' };
+      return { status: 0, stdout: '', stderr: '' };
+    },
+  });
+  assert.equal(mixedRes.ok, true);
+  const addCmd = mixedCmds.find((c) => c.startsWith('git add'));
+  assert.ok(addCmd && addCmd.includes('tests/checkout.spec.ts') && !addCmd.includes('.env'));
+
+  // C) Agent weakens an UNMATCHED spec AND injects expect() into src/ -> BOTH reverted & defect file written on disk
+  const tmpDir = makeTmpDir();
+  fs.mkdirSync(path.join(tmpDir, 'src/pages'), { recursive: true });
+  const matchedSpec = 'tests/checkout.spec.ts';
+  const otherSpec = 'tests/other.spec.ts';
+  const pageObj = 'src/pages/checkout.page.ts';
+  const origOther = `test('other', async () => { await expect(1).toBe(1); });\n`;
+  const origPage = `export class CheckoutPage { async submit() {} }\n`;
+  fs.writeFileSync(path.join(tmpDir, matchedSpec), `test('checkout', async () => { await expect(1).toBe(1); });\n`);
+  fs.writeFileSync(path.join(tmpDir, otherSpec), origOther);
+  fs.writeFileSync(path.join(tmpDir, pageObj), origPage);
+
+  try {
+    const res = await executeGoalWorkOrder({
+      rootDir: tmpDir,
+      workOrder: BASE_WORK_ORDER,
+      verifyRunner: async () => ({
+        solidPassed: true,
+        typecheckPassed: true,
+        matchedSpecs: [matchedSpec],
+        needsCoverage: false,
+        oraclesVerified: [],
+        repeatSummary: { totalRuns: 1, passedRuns: 0, failedRuns: 1, flakyCount: 0 },
+        summary: 'Locator failed',
+      }),
+      agentSeatRunner: async () => {
+        fs.writeFileSync(path.join(tmpDir, otherSpec), `test('other', async () => {});\n`);
+        fs.writeFileSync(path.join(tmpDir, pageObj), `export class CheckoutPage { async submit() { expect(true).toBe(true); } }\n`);
+        return { ok: true };
+      },
+      policyOverride: DIM_POLICY,
+    });
+    assert.equal(res.ok, false);
+    assert.equal(res.verdict.status, 'defect_found');
+    assert.equal(fs.readFileSync(path.join(tmpDir, otherSpec), 'utf8'), origOther);
+    assert.equal(fs.readFileSync(path.join(tmpDir, pageObj), 'utf8'), origPage);
+    assert.equal(fs.existsSync(path.join(tmpDir, 'defects/DEFECT-goal-checkout-assertion-guard.md')), true);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});

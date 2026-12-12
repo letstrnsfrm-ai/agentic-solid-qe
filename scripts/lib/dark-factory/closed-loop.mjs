@@ -36,6 +36,25 @@ export function parseAgentCommandLine(cmd) {
   return tokens;
 }
 
+export function listWorkspaceFiles(rootDir, subdir, suffix) {
+  const resolvedRoot = path.resolve(rootDir);
+  const baseDir = path.resolve(resolvedRoot, subdir);
+  if (!fs.existsSync(baseDir)) return [];
+  const found = [];
+  const walk = (dir) => {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      if (entry.isSymbolicLink()) continue;
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) walk(full);
+      else if (entry.isFile() && entry.name.endsWith(suffix)) {
+        found.push(path.relative(resolvedRoot, full).replace(/\\/g, '/'));
+      }
+    }
+  };
+  walk(baseDir);
+  return found;
+}
+
 export function snapshotSpecFiles(rootDir, specPaths = []) {
   const snapshots = new Map();
   const resolvedRoot = path.resolve(rootDir);
@@ -69,7 +88,11 @@ export function restoreSpecFiles(rootDir, snapshots) {
   }
 }
 
-export function diffAndGuardSpecSnapshots(rootDir, beforeSnapshots, { blockWeakening = true } = {}) {
+export function diffAndGuardSpecSnapshots(
+  rootDir,
+  beforeSnapshots,
+  { blockWeakening = true, beforeSrcSnapshots = null } = {}
+) {
   const resolvedRoot = path.resolve(rootDir);
   const changedSpecs = [];
   const violations = [];
@@ -94,6 +117,22 @@ export function diffAndGuardSpecSnapshots(rootDir, beforeSnapshots, { blockWeake
       const guard = evaluateAssertionPreservation(before, after, { blockWeakening });
       if (!guard.ok) {
         for (const v of guard.violations) violations.push(`[${sp}] ${v}`);
+      }
+    }
+  }
+
+  if (beforeSrcSnapshots instanceof Map) {
+    for (const [sp, before] of beforeSrcSnapshots.entries()) {
+      const abs = path.resolve(resolvedRoot, sp);
+      const rel = path.relative(resolvedRoot, abs);
+      if (rel.startsWith('..') || path.isAbsolute(rel)) continue;
+      if (!fs.existsSync(abs) || fs.lstatSync(abs).isSymbolicLink()) {
+        violations.push(`Source file '${sp}' was deleted or replaced by a symlink during heal.`);
+        continue;
+      }
+      const after = fs.readFileSync(abs, 'utf8');
+      if (after !== before && /\bexpect\s*\(/.test(after)) {
+        violations.push(`[${sp}] SOLID violation: expect() introduced into src/ during heal.`);
       }
     }
   }
@@ -138,7 +177,7 @@ export function buildGoalAgentPrompt({ phase = 'explore', workOrder = {}, matche
   return lines.filter(Boolean).join('\n');
 }
 
-export function createAgentSeatRunner({ agentCmd = '', runAgentSeat = null, executorMode = 'agent-seat' } = {}) {
+export function createAgentSeatRunner({ agentCmd = '', runAgentSeat = null, executorMode = 'agent-seat', timeoutMs = 0 } = {}) {
   if (typeof runAgentSeat === 'function') {
     return async ({ phase, prompt, workOrder, rootDir, policy, matchedSpecs, verifyResult }) => {
       const res = await runAgentSeat({ phase, prompt, workOrder, cwd: rootDir, rootDir, executorMode, policy, matchedSpecs, verifyResult });
@@ -152,17 +191,28 @@ export function createAgentSeatRunner({ agentCmd = '', runAgentSeat = null, exec
   }
   if (!agentCmd || !String(agentCmd).trim()) return null;
 
-  return async ({ prompt, rootDir }) => {
+  return async ({ prompt, rootDir, policy = {} }) => {
     const parts = parseAgentCommandLine(String(agentCmd).trim());
     if (parts.length === 0) {
       return { ok: false, tokenUsed: 0, error: 'Empty --agent-cmd.' };
     }
+    const resolvedTimeout =
+      timeoutMs > 0 ? timeoutMs : Math.min(Number(policy?.budgetCaps?.maxWallClockMinutes || 15), 30) * 60_000;
     const res = spawnSync(parts[0], [...parts.slice(1), prompt], {
       cwd: rootDir,
       encoding: 'utf8',
       stdio: 'pipe',
       shell: false,
+      timeout: resolvedTimeout,
     });
+    if (res.error?.code === 'ETIMEDOUT') {
+      return {
+        ok: false,
+        tokenUsed: 0,
+        error: `Agent command timed out after ${Math.round(resolvedTimeout / 1000)}s.`,
+        output: res.stdout || '',
+      };
+    }
     if (res.status !== 0) {
       return {
         ok: false,
@@ -243,6 +293,7 @@ export async function runClosedLoopRecovery({
   // 1. Missing coverage delegation (FRESH_EXPLORE / RESUME_EXPLORE)
   if (currentVerify?.needsCoverage === true) {
     if (typeof agentSeatRunner === 'function' && policy.mode !== 'guided') {
+      const preExistingSpecs = new Set(listWorkspaceFiles(rootDir, 'tests', '.spec.ts'));
       const explorePrompt = buildGoalAgentPrompt({ phase: 'explore', workOrder, policy });
       const agentRes = await agentSeatRunner({
         phase: 'explore',
@@ -261,7 +312,8 @@ export async function runClosedLoopRecovery({
         });
         currentVerify = await verifyRunner({ rootDir, workOrder, reuse: currentReuse, policy });
         if (Array.isArray(currentVerify?.matchedSpecs) && currentVerify.matchedSpecs.length > 0) {
-          specsCreated.push(...currentVerify.matchedSpecs);
+          const newlyCreated = currentVerify.matchedSpecs.filter((s) => !preExistingSpecs.has(s));
+          specsCreated.push(...newlyCreated);
         }
       } else {
         currentVerify = {
@@ -301,8 +353,17 @@ export async function runClosedLoopRecovery({
     let resolvedByHeal = false;
     let classifiedAppBug = false;
 
+    const snapshotAll = () => {
+      const allSpecs = [...new Set([...listWorkspaceFiles(rootDir, 'tests', '.spec.ts'), ...targetSpecs])];
+      const allSrc = listWorkspaceFiles(rootDir, 'src', '.ts');
+      return {
+        specSnap: snapshotSpecFiles(rootDir, allSpecs),
+        srcSnap: snapshotSpecFiles(rootDir, allSrc),
+      };
+    };
+
     if (typeof healRunner === 'function' && targetSpecs.length > 0) {
-      const beforeSnap = snapshotSpecFiles(rootDir, targetSpecs);
+      const { specSnap, srcSnap } = snapshotAll();
       const healRes = await healRunner({ rootDir, workOrder, matchedSpecs: targetSpecs, verifyResult: currentVerify, policy });
       if (Array.isArray(healRes?.defectsFiled) && healRes.defectsFiled.length > 0) {
         defectsFiled.push(...healRes.defectsFiled);
@@ -311,9 +372,10 @@ export async function runClosedLoopRecovery({
         classifiedAppBug = true;
         if (defectsFiled.length === 0) defectsFiled.push(`defects/DEFECT-${goalId}-app-bug.md`);
       } else if (healRes?.healed) {
-        const diffCheck = diffAndGuardSpecSnapshots(rootDir, beforeSnap, { blockWeakening });
+        const diffCheck = diffAndGuardSpecSnapshots(rootDir, specSnap, { blockWeakening, beforeSrcSnapshots: srcSnap });
         if (!diffCheck.ok) {
-          restoreSpecFiles(rootDir, beforeSnap);
+          restoreSpecFiles(rootDir, specSnap);
+          restoreSpecFiles(rootDir, srcSnap);
           guardViolations.push(...diffCheck.violations);
         } else {
           if (diffCheck.changedSpecs.length > 0) {
@@ -322,7 +384,7 @@ export async function runClosedLoopRecovery({
             afterSpec = diffCheck.afterSample;
           } else if (Array.isArray(healRes.healedSpecs) && healRes.healedSpecs.length > 0) {
             specsHealed.push(...healRes.healedSpecs);
-            const firstSpec = beforeSnap.values().next().value || '';
+            const firstSpec = specSnap.values().next().value || '';
             beforeSpec = firstSpec;
             afterSpec = firstSpec;
           }
@@ -340,7 +402,7 @@ export async function runClosedLoopRecovery({
       typeof agentSeatRunner === 'function' &&
       targetSpecs.length > 0
     ) {
-      const beforeSnap = snapshotSpecFiles(rootDir, targetSpecs);
+      const { specSnap, srcSnap } = snapshotAll();
       const healPrompt = buildGoalAgentPrompt({
         phase: 'heal',
         workOrder,
@@ -358,9 +420,10 @@ export async function runClosedLoopRecovery({
         policy,
       });
       extraTokenUsed += Number(agentRes?.tokenUsed || 0);
-      const diffCheck = diffAndGuardSpecSnapshots(rootDir, beforeSnap, { blockWeakening });
+      const diffCheck = diffAndGuardSpecSnapshots(rootDir, specSnap, { blockWeakening, beforeSrcSnapshots: srcSnap });
       if (!diffCheck.ok) {
-        restoreSpecFiles(rootDir, beforeSnap);
+        restoreSpecFiles(rootDir, specSnap);
+        restoreSpecFiles(rootDir, srcSnap);
         guardViolations.push(...diffCheck.violations);
       } else if (agentRes?.ok !== false) {
         if (diffCheck.changedSpecs.length > 0) {

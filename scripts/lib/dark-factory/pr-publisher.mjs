@@ -13,6 +13,38 @@ import { spawnSync } from 'node:child_process';
 import { formatVerdictMarkdown } from './verdict.mjs';
 
 const SAFE_BRANCH_RE = /^[a-zA-Z0-9._/-]{2,120}$/;
+const SAFE_DOMAIN_FILES = new Set([
+  '.agents/domain/soak-ledger.json',
+  '.agents/domain/domain-graph.json',
+  '.agents/domain/ontology.json',
+  '.agents/domain/goals.json',
+]);
+
+export function isSafeDarkFactoryPath(rawPath) {
+  const p = String(rawPath || '').trim().replace(/\\/g, '/').replace(/^\.\//, '');
+  if (!p || p.includes('..') || p.startsWith('/')) return false;
+  if (p.startsWith('.env') || p.startsWith('.auth/') || p.includes('/.env') || p.includes('/.auth/')) return false;
+  if (SAFE_DOMAIN_FILES.has(p)) return true;
+  return (
+    p.startsWith('tests/') ||
+    p.startsWith('src/') ||
+    p.startsWith('.exploratory/tapes/') ||
+    p.startsWith('defects/')
+  );
+}
+
+function extractPorcelainPaths(stdout) {
+  const paths = [];
+  for (const line of String(stdout || '').split('\n')) {
+    if (!line.trim()) continue;
+    // Porcelain format: "XY path" or "R  old -> new"
+    const raw = line.slice(3).trim();
+    const target = raw.includes(' -> ') ? raw.split(' -> ').pop().trim() : raw;
+    const unquoted = target.replace(/^"(.*)"$/, '$1');
+    if (unquoted) paths.push(unquoted);
+  }
+  return paths;
+}
 
 function defaultExec(cmd, args, { cwd }) {
   const res = spawnSync(cmd, args, {
@@ -52,15 +84,26 @@ export async function publishGoalPr({
     return { ok: false, skipped: true, reason: 'Refusing to publish PR for non-passing verdict.' };
   }
 
-  // 1. Verify git repo & working tree changes
+  // 1. Verify git repo & filter to safe Dark Factory paths (never sweep .env, .auth, or unrelated dirty work)
   const inside = execImpl('git', ['rev-parse', '--is-inside-work-tree'], { cwd: rootDir });
   if (inside.status !== 0 || inside.stdout.trim() !== 'true') {
     return { ok: false, skipped: true, reason: 'Workspace is not a git repository.' };
   }
 
   const statusRes = execImpl('git', ['status', '--porcelain'], { cwd: rootDir });
-  if (statusRes.status !== 0 || !statusRes.stdout.trim()) {
-    return { ok: true, skipped: true, reason: 'No workspace changes to publish.' };
+  if (statusRes.status !== 0) {
+    return { ok: false, skipped: true, reason: 'Failed to inspect git status.' };
+  }
+  const dirtyPaths = extractPorcelainPaths(statusRes.stdout);
+  const safePaths = dirtyPaths.filter((p) => isSafeDarkFactoryPath(p));
+  if (safePaths.length === 0) {
+    return {
+      ok: true,
+      skipped: true,
+      reason: dirtyPaths.length > 0
+        ? 'Only non-Dark-Factory workspace changes found; refusing to sweep unrelated files into PR.'
+        : 'No workspace changes to publish.',
+    };
   }
 
   const remoteRes = execImpl('git', ['remote', 'get-url', 'origin'], { cwd: rootDir });
@@ -68,7 +111,7 @@ export async function publishGoalPr({
     return { ok: false, skipped: true, reason: 'No git origin remote configured; keeping changes local.' };
   }
 
-  // 2. Checkout goal branch & commit
+  // 2. Checkout goal branch & stage ONLY explicit safe paths
   const branchName = sanitizeBranchName(
     workOrder?.branchName || `df/${verdict.goalId}-${verdict.runId}`,
     `df/${verdict.goalId}`
@@ -78,15 +121,18 @@ export async function publishGoalPr({
     return { ok: false, skipped: false, branchName, reason: `git checkout failed: ${(checkout.stderr || checkout.stdout).trim()}` };
   }
 
-  const add = execImpl('git', ['add', '-A'], { cwd: rootDir });
+  const add = execImpl('git', ['add', '--', ...safePaths], { cwd: rootDir });
   if (add.status !== 0) {
     return { ok: false, skipped: false, branchName, reason: `git add failed: ${(add.stderr || add.stdout).trim()}` };
   }
 
   const commitTitle = `feat(dark-factory): ${verdict.goalId} (${verdict.oraclesVerified.length} oracles verified)`;
-  const commit = execImpl('git', ['commit', '-m', commitTitle], { cwd: rootDir });
-  if (commit.status !== 0) {
-    return { ok: false, skipped: false, branchName, reason: `git commit failed: ${(commit.stderr || commit.stdout).trim()}` };
+  const staged = execImpl('git', ['diff', '--cached', '--name-only'], { cwd: rootDir });
+  if (staged.status !== 0 || staged.stdout.trim()) {
+    const commit = execImpl('git', ['commit', '-m', commitTitle], { cwd: rootDir });
+    if (commit.status !== 0 && !/nothing to commit/i.test(`${commit.stdout}\n${commit.stderr}`)) {
+      return { ok: false, skipped: false, branchName, reason: `git commit failed: ${(commit.stderr || commit.stdout).trim()}` };
+    }
   }
 
   // 3. Push branch
