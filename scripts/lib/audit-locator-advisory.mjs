@@ -71,8 +71,9 @@ function classifyBrittleSelector(rawSelector, allowedCssPrefixes = []) {
     return null;
   }
 
-  // Simple semantic root tag (e.g. `body`, `main`, `dialog`, `form`, `header`, `nav`, `footer`) — safe
-  if (SAFE_ROOT_TAGS.has(withoutAttrs.toLowerCase())) {
+  // Simple semantic root tag or comma-separated list of safe semantic root tags (e.g. `header, nav`, `form, [role="dialog"], main`)
+  const commaParts = withoutAttrs.split(',').map((p) => p.trim()).filter(Boolean);
+  if (commaParts.length > 0 && commaParts.every((p) => SAFE_ROOT_TAGS.has(p.toLowerCase()))) {
     return null;
   }
 
@@ -147,6 +148,9 @@ export function analyzeComponentLocators(relPath, rawContent, stripCommentsFn, {
   while ((match = NTH_CALL_RE.exec(source)) !== null) {
     const idx = match[1];
     const line = lineNumberAt(source, match.index);
+    if (hasGovernedFallbackComment(rawLines, line)) {
+      continue;
+    }
     findings.push({
       line,
       selector: `.nth(${idx})`,
@@ -159,11 +163,21 @@ export function analyzeComponentLocators(relPath, rawContent, stripCommentsFn, {
   return findings;
 }
 
+const HARD_BRITTLE_REASONS = new Set(['XPath selector', 'structural pseudo-selector']);
+
 /**
- * Audits all discovered component and page files and pushes non-blocking advisories
- * exclusively into `warnings` (never mutates `violations` or exit code).
+ * Audits all discovered component, page, step, and flow files.
+ * When `violations` is provided, XPath & structural pseudo-selectors fail as `[Brittle Locator Ban]`
+ * and ungoverned CSS class / combinator / `.nth(N)` locators fail as `[Locator Strength Gate]`
+ * (unless backed by `@locator-fallback: <reason>` or `allowedCssPrefixes`).
+ * When `violations` is omitted, preserves legacy non-blocking advisory behavior in `warnings`.
  */
-export function auditLocatorStrength(rootDir, componentFiles, warnings, { stripComments, allowedCssPrefixes = [] } = {}) {
+export function auditLocatorStrength(
+  rootDir,
+  componentFiles,
+  warnings,
+  { stripComments, allowedCssPrefixes = [], violations = null } = {}
+) {
   if (!Array.isArray(componentFiles) || !Array.isArray(warnings)) return [];
   const allFindings = [];
   for (const filePath of componentFiles) {
@@ -172,7 +186,17 @@ export function auditLocatorStrength(rootDir, componentFiles, warnings, { stripC
       const rel = path.relative(rootDir, filePath).replace(/\\/g, '/');
       const findings = analyzeComponentLocators(rel, raw, stripComments, { allowedCssPrefixes });
       for (const f of findings) {
-        warnings.push(f.message);
+        if (Array.isArray(violations)) {
+          const isHardBrittle = HARD_BRITTLE_REASONS.has(f.reason);
+          const tag = isHardBrittle ? 'Brittle Locator Ban' : 'Locator Strength Gate';
+          const fixHint = isHardBrittle
+            ? 'Replace XPath/structural pseudo-selector with semantic getByRole/getByLabel/getByPlaceholder/getByTestId or a stable [data-test*]/#id anchor.'
+            : 'Prefer semantic locators (getByRole, getByLabel, getByPlaceholder, getByTestId) or document a justified fallback with `// @locator-fallback: <reason>` (or add prefix to `.audit-solid.json` `allowedCssPrefixes`).';
+          const body = f.message.replace(/^\[[^\]]+\]\s*/, '');
+          violations.push(`[${tag}] ${body} | Fix: ${fixHint}`);
+        } else {
+          warnings.push(f.message);
+        }
         allFindings.push(f);
       }
     } catch {

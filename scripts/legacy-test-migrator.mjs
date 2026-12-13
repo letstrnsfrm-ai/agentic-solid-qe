@@ -1614,7 +1614,7 @@ function translateSeleniumLocatorToPlaywright(loc) {
     if (ariaMatch) {
       return { expr: `page.getByLabel('${escapeSingleQuote(ariaMatch[1])}')`, needsReview: false };
     }
-    return { expr: `page.locator('${esc}')`, needsReview: false };
+    return { expr: `page.locator('${esc}')`, needsReview: true, note: 'Migrated legacy CSS selector — upgrade to semantic role/testid' };
   }
   if (by === 'xpath') {
     const idXpath = sel.match(/^\/\/\*\[@id=['"]([^'"]+)['"]\]$/);
@@ -1676,7 +1676,7 @@ function buildComponentTs(compClassName, locators, methods = []) {
   for (const loc of locators) {
     if (toCamelCase(loc.fieldName) === 'root') continue;
     const tr = translateSeleniumLocatorToPlaywright(loc);
-    const comment = tr.needsReview && tr.note ? ` // ${tr.note}` : '';
+    const comment = tr.needsReview && tr.note ? ` // @locator-fallback: ${tr.note}` : '';
     lines.push(`    this.${toCamelCase(loc.fieldName)} = ${tr.expr};${comment}`);
   }
   lines.push(`  }`);

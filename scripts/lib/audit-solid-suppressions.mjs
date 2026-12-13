@@ -62,8 +62,9 @@ export function loadAuditConfig(rootDir) {
   const warnings = [];
   const configPath = path.join(rootDir, AUDIT_CONFIG_FILENAME);
 
+  let maxActionTimeoutMs = 15_000;
   if (!fs.existsSync(configPath)) {
-    return { allowLiterals, allowedCssPrefixes, suppressions, violations, warnings };
+    return { allowLiterals, allowedCssPrefixes, maxActionTimeoutMs, suppressions, violations, warnings };
   }
 
   let parsed;
@@ -73,12 +74,12 @@ export function loadAuditConfig(rootDir) {
     violations.push(
       `[Audit Config Error] Failed to parse ${AUDIT_CONFIG_FILENAME}: ${err.message}`
     );
-    return { allowLiterals, allowedCssPrefixes, suppressions, violations, warnings };
+    return { allowLiterals, allowedCssPrefixes, maxActionTimeoutMs, suppressions, violations, warnings };
   }
 
   if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
     violations.push(`[Audit Config Error] ${AUDIT_CONFIG_FILENAME} must contain a JSON object.`);
-    return { allowLiterals, allowedCssPrefixes, suppressions, violations, warnings };
+    return { allowLiterals, allowedCssPrefixes, maxActionTimeoutMs, suppressions, violations, warnings };
   }
 
   if (parsed.allowLiterals !== undefined) {
@@ -107,6 +108,16 @@ export function loadAuditConfig(rootDir) {
           allowedCssPrefixes.push(clean.startsWith('.') ? clean : `.${clean}`);
         }
       }
+    }
+  }
+
+  if (parsed.maxActionTimeoutMs !== undefined) {
+    if (typeof parsed.maxActionTimeoutMs !== 'number' || !Number.isFinite(parsed.maxActionTimeoutMs) || parsed.maxActionTimeoutMs <= 0) {
+      violations.push(
+        `[Audit Config Error] ${AUDIT_CONFIG_FILENAME} 'maxActionTimeoutMs' must be a positive number (e.g. 15000).`
+      );
+    } else {
+      maxActionTimeoutMs = Math.floor(parsed.maxActionTimeoutMs);
     }
   }
 
@@ -151,7 +162,7 @@ export function loadAuditConfig(rootDir) {
     }
   }
 
-  return { allowLiterals, allowedCssPrefixes, suppressions, violations, warnings };
+  return { allowLiterals, allowedCssPrefixes, maxActionTimeoutMs, suppressions, violations, warnings };
 }
 
 /**

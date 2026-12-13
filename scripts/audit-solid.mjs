@@ -15,6 +15,9 @@ import { auditOntologyGate } from './lib/ontology.mjs';
 import { auditPitOfSuccess, detectMultiSquadLayout, extractSpecMagicStringLiterals, isStatelessHelperComponent, specCreatesOrMutatesData } from './lib/audit-solid-rules.mjs';
 import { loadAuditConfig, runAuditSuppressions } from './lib/audit-solid-suppressions.mjs';
 import { auditLocatorStrength } from './lib/audit-locator-advisory.mjs';
+import { auditPlaywrightPractices } from './lib/audit-playwright-practices.mjs';
+import { auditDuplicatesAndSharedModules, auditFileNaming, auditSpecBusinessTitles } from './lib/audit-duplicates-and-naming.mjs';
+import { emitAuditResult, filterFindingsByFiles, getGitChangedFiles, parseAuditCliArgs } from './lib/audit-cli-format.mjs';
 import { buildImpactGraph, inferSquadFromPath, stripComments } from './impact-graph.mjs';
 
 const ROOT = process.cwd();
@@ -34,15 +37,8 @@ const MAX_COPILOT_INSTRUCTIONS_TOKENS = TOKEN_BUDGETS.copilotInstructions;
 const MAX_SCAN_FILE_BYTES = 1024 * 1024; // 1 MB cap
 const warnings = [];
 
-const args = process.argv.slice(2);
-let filterSquad = null;
-for (let i = 0; i < args.length; i++) {
-  if (args[i] === '--squad' && args[i + 1]) {
-    filterSquad = args[++i].trim().toLowerCase();
-  } else if (args[i].startsWith('--squad=')) {
-    filterSquad = args[i].slice('--squad='.length).trim().toLowerCase();
-  }
-}
+const cliOpts = parseAuditCliArgs(process.argv.slice(2));
+const filterSquad = cliOpts.filterSquad;
 if (filterSquad && !/^[a-z0-9-]+$/.test(filterSquad)) {
   console.error(`❌ Invalid --squad value '${filterSquad}'. Must match ^[a-z0-9-]+$.`);
   process.exit(1);
@@ -623,14 +619,7 @@ for (const file of specFiles) {
     );
   }
 
-  if (
-    /\.waitForTimeout\s*\(/.test(codeWithoutComments) ||
-    /\.waitForLoadState\s*\(\s*['"]networkidle['"]\s*\)/.test(codeWithoutComments)
-  ) {
-    violations.push(
-      `[Flaky Wait Ban] ${specRel} uses waitForTimeout() or waitForLoadState('networkidle'). Use deterministic web-first assertions or waitForResponse().`
-    );
-  }
+  violations.push(...auditSpecBusinessTitles(specRel, content));
 
   if (
     testMatches.length > 0 &&
@@ -1091,20 +1080,18 @@ violations.push(...overridesAudit.violations, ...scriptsRatchetAudit.violations)
 warnings.push(...overridesAudit.warnings, ...scriptsRatchetAudit.warnings);
 const ontologySummaryNote = auditOntologyGate(ROOT, { violations, warnings });
 auditPitOfSuccess({ root: ROOT, fs, path, stripComments, specFiles, apiFilesCount: apiClientFiles.length, seederFilesCount: seederFiles.length, totalShards: globalShardFiles.length + squadShardFiles.length, violations, warnings });
-auditLocatorStrength(ROOT, [...componentFiles, ...pageFiles], warnings, { stripComments, allowedCssPrefixes: auditConfig.allowedCssPrefixes });
+const changedFilesSet = getGitChangedFiles(ROOT);
+const allTestTsFiles = walkFiles(path.join(ROOT, 'tests'), '.ts');
+violations.push(...auditPlaywrightPractices(ROOT, { srcFiles: allSrcTsFiles, specFiles, maxActionTimeoutMs: auditConfig.maxActionTimeoutMs }));
+violations.push(...auditFileNaming(ROOT, [...allSrcTsFiles, ...allTestTsFiles]));
+const dupRes = auditDuplicatesAndSharedModules(ROOT, { srcFiles: allSrcTsFiles, specFiles, changedFilesSet });
+violations.push(...dupRes.violations);
+warnings.push(...dupRes.warnings);
+auditLocatorStrength(ROOT, [...componentFiles, ...pageFiles, ...flowFiles], warnings, { stripComments, allowedCssPrefixes: auditConfig.allowedCssPrefixes, violations });
 const supRes = runAuditSuppressions(ROOT, auditConfig, [...allSrcTsFiles, ...specFiles], violations, warnings);
-violations = supRes.violations;
-warnings.splice(0, warnings.length, ...supRes.warnings);
-if (supRes.suppressed.length > 0) console.log(`\nℹ️  Suppressed ${supRes.suppressed.length} reviewed finding(s) via inline/.audit-solid.json directives.`);
-if (supRes.warnings.length > 0) {
-  console.warn('\n⚠️  SOLID & Scale Hygiene Warnings:\n');
-  for (const w of supRes.warnings) console.warn(`  - ${w}`);
-}
-if (violations.length > 0) {
-  console.error('\n❌ SOLID Architecture Audit Failed:\n');
-  for (const v of violations) console.error(`  - ${v}`);
-  process.exit(1);
-}
-
+const scopeSet = cliOpts.explicitFiles.length > 0 ? new Set(cliOpts.explicitFiles) : (cliOpts.changedOnly ? changedFilesSet : null);
+violations = scopeSet ? filterFindingsByFiles(supRes.violations, scopeSet) : supRes.violations;
+const finalWarnings = scopeSet ? filterFindingsByFiles(supRes.warnings, scopeSet) : supRes.warnings;
 const totalShards = globalShardFiles.length + squadShardFiles.length;
-console.log(`✅ SOLID & Federated Brain Audit Passed (${skillFiles.length} skills < ${MAX_SKILL_TOKENS} tokens, 1 root hub + ${squadHubFiles.length} domain hub(s) + ${totalShards} shard(s) <= ${MAX_DOMAIN_LINES} lines, ${componentFiles.length} components <= ${MAX_COMPONENT_LINES} lines, ${pageFiles.length} pages, ${specFiles.length} specs verified against ${globalBuilderLiterals.size} global Data Builder literals${ontologySummaryNote}).`);
+const summaryText = `✅ SOLID & Federated Brain Audit Passed (${skillFiles.length} skills < ${MAX_SKILL_TOKENS} tokens, 1 root hub + ${squadHubFiles.length} domain hub(s) + ${totalShards} shard(s) <= ${MAX_DOMAIN_LINES} lines, ${componentFiles.length} components <= ${MAX_COMPONENT_LINES} lines, ${pageFiles.length} pages, ${specFiles.length} specs verified against ${globalBuilderLiterals.size} global Data Builder literals${ontologySummaryNote}).`;
+emitAuditResult({ violations, warnings: finalWarnings, suppressed: supRes.suppressed, summaryText, cliOpts });
