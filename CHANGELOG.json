@@ -11,7 +11,8 @@
         "fix(dark-factory): oracle integrity — unclaimed oracles => needsCoverage, --grep scoped runs, oracles credited only when executed and passed on every repeat; per-spec per-repeat shadow soak ticks with shadowMinDistinctRuns",
         "fix(dark-factory): PR publisher stages only run-touched files, verdict JSON written before publish; goal CLI requires --id/--all, defaults to guided, --mode overrides stale policy, .env BASE_URL, richer verdict Markdown, init scaffolds policy/ontology",
         "fix(audit): @shadow accepted as CI tag (blocking CI uses --grep-invert @shadow); reasoned test.skip guards and single-app Shared Promotion advisories no longer noisy; learn defects link to existing DEFECT files",
-        "docs(dark-factory): docs/dark-factory.md operator manual; soak-ledger and goal-verdict JSON schemas"
+        "docs(dark-factory): docs/dark-factory.md operator manual; soak-ledger and goal-verdict JSON schemas",
+        "feat(dx,bench): Chromium-first playwright.config.ts (opt-in firefox/webkit via CROSS_BROWSER=1), live auth-session validation in init auth.setup.ts (AUTH_VERIFY_URL / AUTH_LANDING_PATH), root-cause defect filenames, and Mealie A/B benchmark proof (#141)"
       ],
       "nextActions": [
         "Run `npx cortex upgrade` to sync v0.59.0."

@@ -12,7 +12,7 @@
 Testing at **100+ tests** flipped the result from our [10-test greenfield benchmark](BENCHMARK-REPORT.md):
 
 - **At 10 tests (greenfield):** Steel-man Vanilla won decisively (`+305.6%` total tokens / `+101.9%` non-cached tokens overhead for `agentic-solid-qe`).
-- **At 100+ tests (Day-100 enterprise maintenance & growth):** **`agentic-solid-qe` won on Total Tokens (`-14.5%`), Tool Output Payload (`-22.7%`), and Tool Calls (`-3.0%`) across all 3 tasks**, while tying Steel-man Vanilla on Non-Cached Tokens (`-0.1%`) and Output Tokens (`0.0%`) — and additionally enforcing `audit:solid` deterministically on every change.
+- **At 100+ tests (Day-100 enterprise maintenance & growth):** **`agentic-solid-qe` won on Total Tokens (`-14.5%`), Tool Output Payload (`-22.7%`), and Tool Calls (`-3.0%`) across all 3 tasks** *(single-run, directional; `n=1` per arm on Antigravity)*, while tying Steel-man Vanilla on Non-Cached Tokens (`-0.1%`) and Output Tokens (`0.0%`) — and additionally enforcing `audit:solid` deterministically on every change.
 - **Candid Calibration:** Even at 111 tests, observed end-to-end token savings against a *Steel-man Vanilla* baseline are **14.5% total / 22.7% tool-output** — far below the `76–95%` headline in `README.md` (which reflects micro-benchmarks like `agent-browser -i` vs. raw DOM dumps rather than end-to-end comparison against a well-structured Vanilla Playwright agent).
 
 ---

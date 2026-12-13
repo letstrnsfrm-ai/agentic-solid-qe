@@ -5,7 +5,7 @@
 [![Node >= 20.12](https://img.shields.io/badge/node-%3E%3D20.12.0-brightgreen.svg)](package.json)
 [![100% Local](https://img.shields.io/badge/zero%20API%20keys-100%25%20local-0f766e.svg)](docs/ARCHITECTURE.md#enterprise-scale--optional-cortex-cloud)
 
-**Agent-native Playwright QE control plane.** Turns live exploration into SOLID TypeScript suites with deterministic verification, clustered drift triage, and compounding token efficiency at enterprise scale (break-even ~100 tests; `-14.5%` total / `-22.7%` tool-output vs. Steel-man Vanilla at 111 tests; `76–95%` lower snapshot payload via `agent-browser -i`) — 100% local, zero LLM API keys, zero telemetry by default.
+**Agent-native Playwright QE control plane.** Turns live exploration into SOLID TypeScript suites with deterministic verification, clustered drift triage, and compounding token efficiency at enterprise scale (single-run directional A/B: break-even ~100 tests; `-14.5%` total / `-22.7%` tool-output vs. Steel-man Vanilla at 111 tests; `76–95%` lower snapshot payload via `agent-browser -i`) — 100% local, zero LLM API keys, zero telemetry by default.
 
 > **Human reading this?** Paste this repo URL into your IDE agent (Antigravity, Claude Code, Copilot, Cursor, Windsurf) with your QE goal, or jump to [Human Review](#human-review).
 

@@ -837,7 +837,9 @@ function findLatestSnapshot(projectRoot, explicitSnapshot) {
 export function deriveDefectSlug({ errorText = '', rootCause = {}, specPath = '' } = {}) {
   const combined = `${errorText}\n${rootCause.summary || ''}`;
   const apiMatch = combined.match(/\b(?:GET|POST|PUT|PATCH|DELETE)\s+(?:https?:\/\/[^/\s]+)?(\/api\/[a-z0-9/_-]+)/i);
-  const statusMatch = combined.match(/\b(4\d{2}|5\d{2})\b/);
+  const actualStatusMatch = combined.match(/\b(?:got|received|returned|status(?:\s+code)?[:\s]+)\s*(4\d{2}|5\d{2})\b/i);
+  const allStatuses = [...combined.matchAll(/\b(4\d{2}|5\d{2})\b/g)];
+  const statusCode = actualStatusMatch?.[1] || allStatuses[allStatuses.length - 1]?.[1] || '';
   if (apiMatch) {
     const cleanPath = apiMatch[1]
       .split('/')
@@ -845,7 +847,7 @@ export function deriveDefectSlug({ errorText = '', rootCause = {}, specPath = ''
       .filter((seg) => !/^\d+$/.test(seg) && !/^[0-9a-f-]{8,}$/i.test(seg))
       .slice(0, 3)
       .join('-');
-    const raw = statusMatch ? `${cleanPath}-${statusMatch[1]}` : cleanPath;
+    const raw = statusCode ? `${cleanPath}-${statusCode}` : cleanPath;
     const apiSlug = slugifyKebab(raw).slice(0, 48).replace(/-+$/, '');
     if (apiSlug) return apiSlug;
   }

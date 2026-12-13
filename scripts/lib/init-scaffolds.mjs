@@ -336,25 +336,31 @@ async function isCachedSessionValid(
   });
   try {
     if (verifyUrl) {
+      const headers: Record<string, string> = {};
+      const tokenKey = process.env.AUTH_TOKEN_KEY;
       const data = JSON.parse(fs.readFileSync(authFile, 'utf8')) as {
         cookies?: Array<{ name: string; value: string }>;
         origins?: Array<{ localStorage?: Array<{ name: string; value: string }> }>;
       };
-      const tokenEntry =
-        (data.cookies ?? []).find((c) => /access_token|token|jwt/i.test(c.name) && c.value) ??
-        (data.origins ?? [])
+      if (tokenKey) {
+        const kv =
+          (data.cookies ?? []).find((c) => c.name === tokenKey && c.value) ??
+          (data.origins ?? []).flatMap((o) => o.localStorage ?? []).find((e) => e.name === tokenKey && e.value);
+        if (kv) headers.Authorization = \`Bearer \${kv.value}\`;
+      } else if (!Array.isArray(data.cookies) || data.cookies.length === 0) {
+        const candidates = (data.origins ?? [])
           .flatMap((o) => o.localStorage ?? [])
-          .find((kv) => /access_token|token|jwt/i.test(kv.name) && kv.value);
-      const headers: Record<string, string> = tokenEntry
-        ? { Authorization: \`Bearer \${tokenEntry.value}\` }
-        : {};
+          .filter((e) => /^(access_token|auth_token|jwt|token)$/i.test(e.name) && e.value);
+        if (candidates.length === 1) headers.Authorization = \`Bearer \${candidates[0].value}\`;
+      }
       const res = await probeCtx.request.get(verifyUrl, { headers, timeout: 5_000 });
-      return res.ok();
+      return res.status() !== 401 && res.status() !== 403;
     }
+    const landingPath = process.env.AUTH_LANDING_PATH;
+    if (!landingPath && process.env.AUTH_LIVE_CHECK !== '1') return true;
     const probePage = await probeCtx.newPage();
-    const landingPath = process.env.AUTH_LANDING_PATH ?? '/';
-    await probePage.goto(landingPath, { waitUntil: 'domcontentloaded', timeout: 8_000 });
-    await probePage.waitForLoadState('networkidle', { timeout: 3_000 }).catch(() => undefined);
+    const targetPath = landingPath ?? '/';
+    await probePage.goto(targetPath, { waitUntil: 'domcontentloaded', timeout: 8_000 });
     const landedUrl = probePage.url();
     const hasPasswordInput = await probePage
       .locator('input[type="password"]')
@@ -362,12 +368,12 @@ async function isCachedSessionValid(
       .isVisible()
       .catch(() => false);
     if (hasPasswordInput) return false;
-    if (/\\/(login|signin|sign-in|auth)(\\/|\\?|$)/i.test(landedUrl) && !/\\/(login|signin|sign-in|auth)(\\/|\\?|$)/i.test(landingPath)) {
+    if (/\\/(login|signin|sign-in|auth)(\\/|\\?|$)/i.test(landedUrl) && !/\\/(login|signin|sign-in|auth)(\\/|\\?|$)/i.test(targetPath)) {
       return false;
     }
     return true;
   } catch {
-    return false;
+    return true;
   } finally {
     await probeCtx.close().catch(() => undefined);
   }

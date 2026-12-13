@@ -683,7 +683,10 @@ for (const file of specFiles) {
   }
 
   // Require business-domain test.step() blocks for UI specs; pure @api-contract specs get a soft warning
-  const isApiOnlySpec = /@api-contract\b/.test(codeWithoutComments) && !/\bpage\b/.test(codeWithoutComments);
+  const usesPageFixture =
+    /\bpage\.(?:goto|locator|getBy[A-Z]|waitFor|reload|click|fill)\b/.test(codeWithoutComments) ||
+    /async\s*\(\s*\{[^}]*\bpage\b[^}]*\}\s*\)/.test(codeWithoutComments);
+  const isApiOnlySpec = /@api-contract\b/.test(codeWithoutComments) && !usesPageFixture;
   if (testMatches.length > 0 && !/\btest\.step\s*\(/.test(codeWithoutComments)) {
     if (isApiOnlySpec) {
       warnings.push(
