@@ -8,13 +8,18 @@ import {
   auditSpecAssertionBlocking,
   auditSpecAssertionQuality,
   auditSpecTestIsolation,
-  findMatchingClose,
 } from './audit-assertion-quality.mjs';
-import fs from 'node:fs';
-import path from 'node:path';
 import { auditSpecAssertionWeakening } from './audit-assertion-diff.mjs';
+import { auditSpecDeterminism, detectMultiSquadLayout } from './audit-determinism.mjs';
+import { estimateTokens, TOKEN_BUDGETS } from './cli-output.mjs';
 
-export { auditSpecAssertionBlocking, auditSpecAssertionQuality, auditSpecTestIsolation };
+export {
+  auditSpecAssertionBlocking,
+  auditSpecAssertionQuality,
+  auditSpecTestIsolation,
+  auditSpecDeterminism,
+  detectMultiSquadLayout,
+};
 
 /**
  * Returns true when a component file is a stateless/rootless helper that does
@@ -321,43 +326,6 @@ export function auditSpecCiPolicyHygiene(specRel, rawContent) {
 }
 
 /**
- * Non-blocking determinism advisory for specs that accumulate conditional branching
- * (`if (...)`) or multiple runtime `test.skip(cond, ...)` guards to survive shared state.
- */
-export function auditSpecDeterminism(specRel, rawContent) {
-  if (/\.setup\.ts$/.test(specRel)) return [];
-  const codeOnly = blankCommentsPreserveLines(String(rawContent || ''));
-  const advisories = [];
-
-  // Reasoned guards (`test.skip(cond, 'reason')`, or `@guard-reason:` / `DEFECT-` markers) are documented
-  // environment/defect gates, not silent determinism debt.
-  const rawLines = String(rawContent || '').split('\n');
-  const runtimeSkips = [...codeOnly.matchAll(/\btest\.skip\s*\(\s*(?!['"`\s)])/g)].filter((m) => {
-    const open = m.index + m[0].indexOf('(');
-    const close = findMatchingClose(codeOnly, open);
-    const args = close > open ? codeOnly.slice(open + 1, close) : '';
-    if (/,\s*(['"`])[^'"`\n]{3,}\1\s*$/.test(args)) return false;
-    const lineNo = codeOnly.slice(0, m.index).split('\n').length - 1;
-    const ctx = `${rawLines[lineNo - 1] || ''}\n${rawLines[lineNo] || ''}`;
-    return !/@guard-reason\s*:|DEFECT-/i.test(ctx);
-  }).length;
-  if (runtimeSkips >= 3) {
-    advisories.push(
-      `[Determinism Advisory] ${specRel} contains ${runtimeSkips} runtime \`test.skip(condition, ...)\` guards. Seed deterministic preconditions via API fixtures (StateSeeder) instead of skipping on shared-environment drift.`
-    );
-  }
-
-  const branchCount = (codeOnly.match(/^\s*if\s*\(/gm) || []).length;
-  if (branchCount >= 3) {
-    advisories.push(
-      `[Determinism Advisory] ${specRel} contains ${branchCount} conditional \`if (...)\` branches. Keep specs linear and deterministic by seeding known state via API fixtures.`
-    );
-  }
-
-  return advisories;
-}
-
-/**
  * Orchestrates pit-of-success spec & scaling checks from a single hook in `audit-solid.mjs`.
  */
 export function auditPitOfSuccess({
@@ -448,6 +416,27 @@ export function auditPitOfSuccess({
       );
     }
   }
+
+  violations.push(...auditFrameworkReadmeBudget(root, fs, path));
+}
+
+export function auditFrameworkReadmeBudget(root, fs, path) {
+  const pkgPath = path.join(root, 'package.json');
+  const readmePath = path.join(root, 'README.md');
+  if (!fs.existsSync(pkgPath) || !fs.existsSync(readmePath)) return [];
+  try {
+    const pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf8'));
+    if (pkg?.name !== 'agentic-solid-qe') return [];
+  } catch {
+    return [];
+  }
+  const tokens = estimateTokens(fs.readFileSync(readmePath, 'utf8'));
+  if (tokens > TOKEN_BUDGETS.readmeMd) {
+    return [
+      `[NFR README Token Budget] README.md is ~${tokens} tokens (max ${TOKEN_BUDGETS.readmeMd}). Keep README.md agent-native and move deep reference prose to docs/.`,
+    ];
+  }
+  return [];
 }
 
 export function auditSpecLiveDataResilience(specRel, rawContent) {
@@ -475,15 +464,4 @@ export function auditSpecLiveDataResilience(specRel, rawContent) {
     }
   }
   return warnings;
-}
-
-
-/** Single-app repos (tests/<module>/ folders only) are not multi-squad: gate the Shared Promotion Advisory on this. */
-export function detectMultiSquadLayout(rootDir) {
-  try {
-    const domainsDir = path.join(rootDir, 'src', 'domains');
-    return fs.existsSync(domainsDir) && fs.readdirSync(domainsDir, { withFileTypes: true }).filter((e) => e.isDirectory()).length >= 2;
-  } catch {
-    return false;
-  }
 }
