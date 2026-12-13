@@ -142,6 +142,9 @@ export function validateGoals(doc) {
         if (!VALID_ORACLE_TYPES.has(o.type)) {
           errors.push(`${oPrefix}.type must be one of ui|api|url|invariant|nfr.`);
         }
+        if (o.expected !== undefined && (typeof o.expected !== 'string' || o.expected.length > 240)) {
+          errors.push(`${oPrefix}.expected must be a string (<= 240 chars).`);
+        }
       }
     }
   }

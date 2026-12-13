@@ -168,6 +168,12 @@ export function buildGoalAgentPrompt({ phase = 'explore', workOrder = {}, matche
   ].filter(Boolean);
 
   if (phase === 'explore') {
+    if (Array.isArray(verifyResult?.unclaimedOracles) && verifyResult.unclaimedOracles.length > 0) {
+      lines.push(`Unclaimed Oracles (must add @oracle:<id> tests): ${verifyResult.unclaimedOracles.join(', ')}`);
+    }
+    if (Array.isArray(matchedSpecs) && matchedSpecs.length > 0) {
+      lines.push(`Reference Specs (context only; extend or add new @shadow spec): ${matchedSpecs.join(', ')}`);
+    }
     lines.push(
       'Task: Explore the target route(s), compile SOLID TypeScript Components/Pages/Builders/Spec(s), tag new spec(s) with @shadow and matching @oracle:<id> tags, and ensure `npx cortex verify --fast` passes cleanly.'
     );
@@ -321,7 +327,13 @@ export async function runClosedLoopRecovery({
     if (typeof agentSeatRunner === 'function' && policy.mode !== 'guided') {
       const preExistingSpecs = new Set(listWorkspaceFiles(rootDir, 'tests', '.spec.ts'));
       const exploreSnap = snapshotTree(rootDir);
-      const explorePrompt = buildGoalAgentPrompt({ phase: 'explore', workOrder, policy });
+      const explorePrompt = buildGoalAgentPrompt({
+        phase: 'explore',
+        workOrder,
+        matchedSpecs: currentVerify?.matchedSpecs || [],
+        verifyResult: currentVerify,
+        policy,
+      });
       const agentRes = await agentSeatRunner({
         phase: 'explore',
         prompt: explorePrompt,
@@ -430,28 +442,18 @@ export async function runClosedLoopRecovery({
       targetSpecs.length > 0
     ) {
       const treeSnap2 = snapshotTree(rootDir);
-      const healPrompt = buildGoalAgentPrompt({
-        phase: 'heal',
-        workOrder,
-        matchedSpecs: targetSpecs,
-        verifyResult: currentVerify,
-        policy,
-      });
-      const agentRes = await agentSeatRunner({
-        phase: 'heal',
-        prompt: healPrompt,
-        workOrder,
-        matchedSpecs: targetSpecs,
-        verifyResult: currentVerify,
-        rootDir,
-        policy,
-      });
+      const preDefects = new Set(listWorkspaceFiles(rootDir, 'defects', '.md'));
+      const healPrompt = buildGoalAgentPrompt({ phase: 'heal', workOrder, matchedSpecs: targetSpecs, verifyResult: currentVerify, policy });
+      const agentRes = await agentSeatRunner({ phase: 'heal', prompt: healPrompt, workOrder, matchedSpecs: targetSpecs, verifyResult: currentVerify, rootDir, policy });
       extraTokenUsed += Number(agentRes?.tokenUsed || 0);
       const diffCheck = guardTreeChanges(rootDir, treeSnap2, { blockWeakening, phase: 'heal' });
       if (!diffCheck.ok) {
         restoreTree(rootDir, treeSnap2);
         guardViolations.push(...diffCheck.violations);
       } else if (agentRes?.ok !== false) {
+        for (const df of listWorkspaceFiles(rootDir, 'defects', '.md')) {
+          if (!preDefects.has(df) && /\/DEFECT-[^/]+\.md$/i.test(df)) defectsFiled.push(df);
+        }
         filesTouched.push(...diffCheck.filesTouched);
         if (diffCheck.changedSpecs.length > 0) {
           specsHealed.push(...diffCheck.changedSpecs);

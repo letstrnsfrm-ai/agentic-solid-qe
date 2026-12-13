@@ -19,7 +19,8 @@ import { publishGoalPr, isSafeDarkFactoryPath } from '../lib/dark-factory/pr-pub
 import { buildGoalVerdict, formatVerdictMarkdown } from '../lib/dark-factory/verdict.mjs';
 import { recordShadowRun, loadSoakLedger } from '../lib/dark-factory/shadow-promote.mjs';
 import { runLocalGoals, resolveEffectivePolicy, readDotEnvValue } from '../lib/dark-factory/goal-cli.mjs';
-import { auditSpecDeterminism } from '../lib/audit-solid-rules.mjs';
+import { auditSpecDeterminism, detectMultiSquadLayout } from '../lib/audit-solid-rules.mjs';
+import { addHypothesis, resolveHypothesis } from '../lib/domain-learning/hypotheses-store.mjs';
 
 const tmp = (p) => fs.mkdtempSync(path.join(os.tmpdir(), `asqe-v59-${p}-`));
 const write = (root, rel, body) => {
@@ -326,10 +327,158 @@ test('v59 advisories: reasoned test.skip guards are exempt from the determinism 
   assert.equal(auditSpecDeterminism('tests/a.spec.ts', bare).length, 1);
 });
 
-test('v59 audit-solid accepts a spec tagged only @shadow @oracle:x (CI Tagging Rule)', () => {
-  const src = fs.readFileSync(path.join(process.cwd(), 'scripts', 'audit-solid.mjs'), 'utf8');
-  const m = src.match(/\/@\(\?:p0\|[^/]+\)\\b\/i/);
-  assert.ok(m, 'CI tagging regex present');
-  const re = new RegExp(m[0].slice(1, m[0].lastIndexOf('/')), 'i');
-  assert.ok(re.test("test.describe('x [@shadow @oracle:x]', () => {})"));
+test('v59 Gate 4 (real audit-solid.mjs): accepts a brand-new spec tagged solely @shadow @oracle:new-flow with exit 0', () => {
+  const root = tmp('audit-shadow');
+  try {
+    write(root, 'package.json', JSON.stringify({ name: 'consumer-app', version: '1.0.0' }));
+    write(root, '.agents/domain/domain-memory.md', '# Domain Memory\n- **Base URL:** https://example.com\n');
+    write(
+      root,
+      'tests/new-flow.spec.ts',
+      [
+        "import { test, expect } from '../src/fixtures/app.fixture';",
+        "test.describe('New Flow [@shadow @oracle:new-flow]', () => {",
+        "  test('verifies new flow', async ({ homePage }) => {",
+        "    await test.step('verify heading', async () => {",
+        "      await expect(homePage.heading).toHaveText('Welcome');",
+        '    });',
+        '  });',
+        '});',
+        '',
+      ].join('\n')
+    );
+    const auditScript = path.resolve(process.cwd(), 'scripts/audit-solid.mjs');
+    const res = spawnSync(process.execPath, [auditScript], { cwd: root, encoding: 'utf8' });
+    assert.equal(res.status, 0, `audit-solid failed:\n${res.stdout}\n${res.stderr}`);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('v59 Gate 2 (unstubbed): real app-regression in error-context writes defects/DEFECT-*.md and returns defect_found verdict', async () => {
+  const root = tmp('real-bug');
+  try {
+    write(root, 'tests/checkout.spec.ts', "test('checkout @oracle:pay-ok', async () => { await expect(1).toBe(1); });\n");
+    write(
+      root,
+      'test-results/checkout-fail/error-context.md',
+      [
+        '# Test info',
+        '- Name: checkout.spec.ts >> checkout',
+        '# Error details',
+        'Error: Internal Server Error (HTTP 500) on POST /api/checkout — Uncaught TypeError: Cannot read properties of undefined',
+        '',
+      ].join('\n')
+    );
+    const wo = { id: 'wo-bug', payload: { goalId: 'goal-pay', goalRunId: 'run-bug', routes: ['/checkout'], oracles: [{ id: 'pay-ok' }] } };
+    const res = await executeGoalWorkOrder({
+      rootDir: root,
+      workOrder: wo,
+      policyOverride: defaultPolicyForMode('dim'),
+      healRunner: createDefaultGoalHealRunner(),
+      verifyRunner: async () => ({
+        solidPassed: true,
+        typecheckPassed: true,
+        matchedSpecs: ['tests/checkout.spec.ts'],
+        needsCoverage: false,
+        oraclesVerified: [],
+        repeatSummary: { totalRuns: 3, passedRuns: 0, failedRuns: 3, flakyCount: 0 },
+        summary: 'checkout failed',
+      }),
+    });
+    assert.equal(res.verdict.status, 'defect_found', JSON.stringify(res.verdict));
+    assert.ok(res.verdict.defectsFiled.length >= 1, 'defect file listed in verdict');
+    assert.equal(fs.existsSync(path.join(root, res.verdict.defectsFiled[0])), true, 'defect file exists on disk');
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('v59 Gate 3 + agent-written defect: guard writes DEFECT-*-assertion-guard.md; agent-filed defect yields defect_found', async () => {
+  const root = tmp('exec-guard');
+  try {
+    const origPage = "export class P { async items() { return await this.page.locator('li').allInnerTexts(); } }\n";
+    write(root, 'src/pages/p.page.ts', origPage);
+    write(root, 'tests/p.spec.ts', "test('p @oracle:o1', async () => { await expect(1).toBe(1); });\n");
+    const wo = { id: 'wo-g', payload: { goalId: 'goal-g', goalRunId: 'run-g', routes: ['/'], oracles: [{ id: 'o1' }] } };
+    const failVerify = { solidPassed: true, typecheckPassed: true, matchedSpecs: ['tests/p.spec.ts'], needsCoverage: false, oraclesVerified: [], repeatSummary: { totalRuns: 3, passedRuns: 0, failedRuns: 3, flakyCount: 0 }, summary: 'fail' };
+
+    // A) Hollowing page object with empty array literal triggers guard + writes DEFECT-goal-g-assertion-guard.md
+    const guarded = await executeGoalWorkOrder({
+      rootDir: root,
+      workOrder: wo,
+      policyOverride: defaultPolicyForMode('dim'),
+      verifyRunner: async () => failVerify,
+      agentSeatRunner: async () => {
+        write(root, 'src/pages/p.page.ts', 'export class P { async items() { return []; } }\n');
+        return { ok: true };
+      },
+    });
+    assert.equal(guarded.verdict.status, 'defect_found');
+    assert.equal(fs.readFileSync(path.join(root, 'src/pages/p.page.ts'), 'utf8'), origPage);
+    assert.equal(fs.existsSync(path.join(root, 'defects/DEFECT-goal-g-assertion-guard.md')), true);
+
+    // B) Agent explicitly files a product-bug defect without touching assertions -> defect_found
+    const filed = await executeGoalWorkOrder({
+      rootDir: root,
+      workOrder: { ...wo, payload: { ...wo.payload, goalRunId: 'run-bug2' } },
+      policyOverride: defaultPolicyForMode('dim'),
+      verifyRunner: async () => failVerify,
+      agentSeatRunner: async () => {
+        write(root, 'defects/DEFECT-agent-500.md', '# Product Bug\n500 error\n');
+        return { ok: true };
+      },
+    });
+    assert.equal(filed.verdict.status, 'defect_found');
+    assert.ok(filed.verdict.defectsFiled.includes('defects/DEFECT-agent-500.md'));
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('v59 Wave 4: learn defect dedupe links existing DEFECT file; detectMultiSquadLayout gates Shared Promotion Advisory', () => {
+  const root = tmp('wave4');
+  try {
+    assert.equal(detectMultiSquadLayout(root), false);
+    write(root, 'tests/pim/pim.spec.ts', '// single-app feature folder\n');
+    assert.equal(detectMultiSquadLayout(root), false);
+    write(root, 'src/domains/checkout/cart.page.ts', '// multi-squad domain folder\n');
+    assert.equal(detectMultiSquadLayout(root), true);
+
+    write(root, 'defects/DEFECT-existing-tax.md', '# DEFECT: Tax rounding fails on discounted subtotal\n');
+    const added = addHypothesis(root, {
+      entity: 'Cart',
+      kind: 'invariant',
+      claim: 'Tax rounding fails on discounted subtotal',
+      question: 'Should tax round half-up?',
+      source: 'explore',
+      priority: 'p1',
+    });
+    assert.equal(added.ok, true, JSON.stringify(added));
+    const resolved = resolveHypothesis(root, { id: added.hypothesis.id, decision: 'defect', by: 'qa-eng', note: 'Confirmed in prod' });
+    assert.equal(resolved.ok, true, JSON.stringify(resolved));
+    assert.equal(resolved.appliedEffect.path, 'defects/DEFECT-existing-tax.md');
+    assert.equal(resolved.appliedEffect.linkedExisting, true);
+    assert.equal(fs.readdirSync(path.join(root, 'defects')).length, 1);
+    assert.match(fs.readFileSync(path.join(root, 'defects/DEFECT-existing-tax.md'), 'utf8'), /Confirmed in prod/);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('v59 CLI: goal init --json scaffolds goals.json, autonomy-policy.json, ontology.json, and prerequisites', () => {
+  const root = tmp('init-json');
+  try {
+    const cli = path.resolve(process.cwd(), 'scripts/lib/dark-factory/goal-cli.mjs');
+    const res = spawnSync(process.execPath, [cli, 'init', '--json'], { cwd: root, encoding: 'utf8' });
+    assert.equal(res.status, 0, res.stderr || res.stdout);
+    const parsed = JSON.parse(res.stdout);
+    assert.equal(parsed.ok, true);
+    assert.equal(parsed.scaffold?.policyWritten, true);
+    assert.equal(typeof parsed.scaffold?.prerequisites?.ok, 'boolean');
+    assert.equal(fs.existsSync(path.join(root, '.agents/domain/goals.json')), true);
+    assert.equal(fs.existsSync(path.join(root, '.agents/domain/autonomy-policy.json')), true);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
 });

@@ -165,11 +165,13 @@ export function createRealVerifyGoalRunner({
 
     // Fail closed: never fabricate a pass when no compiled Playwright spec covers this goal
     if (matchedSpecs.length === 0) {
+      const unclaimedOracles = declaredOracleIds(payload.oracles);
       return {
         solidPassed: false,
         typecheckPassed: false,
         matchedSpecs: [],
         needsCoverage: true,
+        ...(unclaimedOracles.length > 0 ? { unclaimedOracles } : {}),
         oraclesVerified: [],
         repeatSummary: { totalRuns: 0, passedRuns: 0, failedRuns: 0, flakyCount: 0 },
         summary: 'No compiled Playwright specs matched this goal; run exploration/compile first.',

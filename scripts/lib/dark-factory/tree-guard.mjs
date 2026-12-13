@@ -10,8 +10,8 @@ import { evaluateAssertionPreservation } from './autonomy-governor.mjs';
 const TREE_ROOTS = ['tests', 'src'];
 const IMMUTABLE_DURING_HEAL = ['src/data/', 'src/contracts/', 'src/fixtures/'];
 const READ_CALL_RE =
-  /\.(?:textContent|innerText|innerHTML|inputValue|getAttribute|isVisible|isChecked|isEnabled|count|allTextContents|allInnerTexts|evaluate|boundingBox)\s*\(/g;
-const LITERAL_RETURN_RE = /\breturn\s+(?:'[^'\n]*'|"[^"\n]*"|`[^`$\n]*`|-?\d+(?:\.\d+)?|true|false|null)\s*;/g;
+  /\.(?:textContent|innerText|innerHTML|inputValue|getAttribute|isVisible|isHidden|isChecked|isEnabled|isDisabled|isEditable|count|allTextContents|allInnerTexts|evaluate|evaluateAll|boundingBox|waitForResponse|waitForRequest|status|json)\s*\(/g;
+const LITERAL_RETURN_RE = /\breturn\s+(?:'[^'\n]*'|"[^"\n]*"|`[^`$\n]*`|-?\d+(?:\.\d+)?|true|false|null|\[\s*\]|\{\s*\})\s*;/g;
 const CATCH_RETURN_RE = /\bcatch\s*(?:\([^)]*\))?\s*\{[^{}]*\breturn\b/g;
 const SKIP_DIRS = new Set(['node_modules', '.git', 'test-results', 'playwright-report']);
 

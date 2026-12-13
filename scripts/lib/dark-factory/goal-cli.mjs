@@ -225,8 +225,11 @@ Usage:
 
     if (cmd === 'init') {
       const res = initGoalsFile(rootDir, { force, dryRun, filePath });
+      const scaf = res.ok
+        ? scaffoldDarkFactory(rootDir, { mode: getFlagVal(args, '--mode', 'guided'), dryRun })
+        : null;
       if (asJson) {
-        console.log(JSON.stringify(res, null, 2));
+        console.log(JSON.stringify({ ...res, ...(scaf ? { scaffold: scaf } : {}) }, null, 2));
       } else if (res.alreadyExists) {
         console.log(`ℹ️  ${filePath} already exists. Pass --force to overwrite or --dry-run to preview.`);
       } else if (!res.ok) {
@@ -236,8 +239,7 @@ Usage:
           `${dryRun ? '🔎 [dry-run]' : '🎯 Initialized'} ${filePath} with ${res.data.goals.length} goal(s).`
         );
       }
-      if (res.ok && !asJson) {
-        const scaf = scaffoldDarkFactory(rootDir, { mode: getFlagVal(args, '--mode', 'guided'), dryRun });
+      if (scaf && !asJson) {
         if (scaf.policyWritten) console.log(`🛡️  Wrote ${scaf.policyPath} (safest defaults).`);
         if (scaf.ontologySeeded) console.log('🧭 Seeded .agents/domain/ontology.json.');
         if (!scaf.prerequisites.ok) {
