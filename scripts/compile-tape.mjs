@@ -1798,6 +1798,7 @@ export { expect };
           capturedVarsDeclared,
           assertSafeJsIdentifier,
         });
+        const forceComment = forceArg ? ' // @force-reason: compiled from session tape locatorContract.force' : '';
         if (spaCompiled) {
           stmt = spaCompiled.stmt;
         } else if (step.action === 'fill') {
@@ -1811,13 +1812,13 @@ export { expect };
         } else if (step.action === 'press') {
           stmt = `await ${locRef}.press(${JSON.stringify(step.key || 'Enter')});`;
         } else if (step.action === 'check') {
-          stmt = `await ${locRef}.check(${forceArg});`;
+          stmt = `await ${locRef}.check(${forceArg});${forceComment}`;
         } else if (step.action === 'uncheck') {
-          stmt = `await ${locRef}.uncheck(${forceArg});`;
+          stmt = `await ${locRef}.uncheck(${forceArg});${forceComment}`;
         } else if (step.action === 'hover') {
           stmt = `await ${locRef}.hover();`;
         } else {
-          stmt = `await ${locRef}.click(${forceArg});`;
+          stmt = `await ${locRef}.click(${forceArg});${forceComment}`;
         }
         if (step.opensPopup) {
           if (!injectedFixtures.includes('page')) injectedFixtures.push('page');

@@ -276,39 +276,41 @@ export function auditSpecAssertionBlocking(specRel, rawContent) {
  * Non-blocking assertion quality advisories for weak, tautological, non-retrying,
  * or conditional assertions in specs (`tests/**\/*.spec.ts`).
  */
-export function auditSpecAssertionQuality(specRel, rawContent) {
+export function auditSpecAssertionQuality(specRel, rawContent, { excludePromoted = false } = {}) {
   if (/\.setup\.ts$|\.teardown\.ts$/.test(specRel)) return [];
   const codeOnly = blankCommentsPreserveLines(String(rawContent || ''));
   const advisories = [];
 
   let match;
-  // 1. Tautological `toBeGreaterThanOrEqual(0)`
-  const gteZeroRe = /\.toBeGreaterThanOrEqual\s*\(\s*0\s*\)/g;
-  while ((match = gteZeroRe.exec(codeOnly)) !== null) {
-    const line = lineAt(codeOnly, match.index);
-    advisories.push(
-      `[Assertion Quality Advisory] ${specRel}:${line} uses tautological \`toBeGreaterThanOrEqual(0)\`. Assert an exact expected count or a strict lower bound (> 0).`
-    );
-  }
+  if (!excludePromoted) {
+    // 1. Tautological `toBeGreaterThanOrEqual(0)`
+    const gteZeroRe = /\.toBeGreaterThanOrEqual\s*\(\s*0\s*\)/g;
+    while ((match = gteZeroRe.exec(codeOnly)) !== null) {
+      const line = lineAt(codeOnly, match.index);
+      advisories.push(
+        `[Assertion Quality Advisory] ${specRel}:${line} uses tautological \`toBeGreaterThanOrEqual(0)\`. Assert an exact expected count or a strict lower bound (> 0).`
+      );
+    }
 
-  // 2. Identical literal tautologies: `expect(true).toBe(true)`, `expect(1).toEqual(1)`, etc.
-  const literalTautologyRe =
-    /\bexpect(?:\.soft)?\s*\(\s*(true|false|null|undefined|\d+|'[^'\r\n]*'|"[^"\r\n]*")\s*\)\s*\.(?:toBe|toEqual|toStrictEqual)\s*\(\s*\1\s*\)/g;
-  while ((match = literalTautologyRe.exec(codeOnly)) !== null) {
-    const line = lineAt(codeOnly, match.index);
-    advisories.push(
-      `[Assertion Quality Advisory] ${specRel}:${line} uses tautological literal assertion \`expect(${match[1]})...\`. Assert real application state instead.`
-    );
-  }
+    // 2. Identical literal tautologies: `expect(true).toBe(true)`, `expect(1).toEqual(1)`, etc.
+    const literalTautologyRe =
+      /\bexpect(?:\.soft)?\s*\(\s*(true|false|null|undefined|\d+|'[^'\r\n]*'|"[^"\r\n]*")\s*\)\s*\.(?:toBe|toEqual|toStrictEqual)\s*\(\s*\1\s*\)/g;
+    while ((match = literalTautologyRe.exec(codeOnly)) !== null) {
+      const line = lineAt(codeOnly, match.index);
+      advisories.push(
+        `[Assertion Quality Advisory] ${specRel}:${line} uses tautological literal assertion \`expect(${match[1]})...\`. Assert real application state instead.`
+      );
+    }
 
-  // 3. Match-anything wildcard regexes: `.toHaveURL(/.*/)`, `.toMatch(/^.*$/)`, `.toHaveText(/.*/)`
-  const wildcardRegexRe =
-    /\.(?:toHaveURL|toHaveText|toContainText|toMatch|toHaveTitle)\s*\(\s*\/\^?\.\*\$?\/[gimsuy]*\s*\)/g;
-  while ((match = wildcardRegexRe.exec(codeOnly)) !== null) {
-    const line = lineAt(codeOnly, match.index);
-    advisories.push(
-      `[Assertion Quality Advisory] ${specRel}:${line} uses a match-anything wildcard regex (\`/.*/\`). Assert a specific route, heading, or domain value.`
-    );
+    // 3. Match-anything wildcard regexes: `.toHaveURL(/.*/)`, `.toMatch(/^.*$/)`, `.toHaveText(/.*/)`
+    const wildcardRegexRe =
+      /\.(?:toHaveURL|toHaveText|toContainText|toMatch|toHaveTitle)\s*\(\s*\/\^?\.\*\$?\/[gimsuy]*\s*\)/g;
+    while ((match = wildcardRegexRe.exec(codeOnly)) !== null) {
+      const line = lineAt(codeOnly, match.index);
+      advisories.push(
+        `[Assertion Quality Advisory] ${specRel}:${line} uses a match-anything wildcard regex (\`/.*/\`). Assert a specific route, heading, or domain value.`
+      );
+    }
   }
 
   // 4. Permissive OR-regex accepting empty-state text
@@ -321,14 +323,16 @@ export function auditSpecAssertionQuality(specRel, rawContent) {
     );
   }
 
-  // 5. Non-retrying locator snapshot assertions: `expect(await loc.isVisible()).toBe(true)`
-  const nonRetryingRe =
-    /\bexpect(?:\.soft)?\s*\(\s*await\s+[^()\n]*\.(isVisible|isHidden|isEnabled|isDisabled|isChecked|isEditable|textContent|innerText|count|inputValue)\s*\([^)\n]*\)\s*\)/g;
-  while ((match = nonRetryingRe.exec(codeOnly)) !== null) {
-    const line = lineAt(codeOnly, match.index);
-    advisories.push(
-      `[Assertion Quality Advisory] ${specRel}:${line} asserts on non-retrying \`await ...${match[1]}()\`. Prefer auto-retrying web-first assertions (\`await expect(locator).toBeVisible() / toHaveText() / toHaveCount()\`).`
-    );
+  if (!excludePromoted) {
+    // 5. Non-retrying locator snapshot assertions: `expect(await loc.isVisible()).toBe(true)`
+    const nonRetryingRe =
+      /\bexpect(?:\.soft)?\s*\(\s*await\s+[^()\n]*\.(isVisible|isHidden|isEnabled|isDisabled|isChecked|isEditable|textContent|innerText|count|inputValue)\s*\([^)\n]*\)\s*\)/g;
+    while ((match = nonRetryingRe.exec(codeOnly)) !== null) {
+      const line = lineAt(codeOnly, match.index);
+      advisories.push(
+        `[Assertion Quality Advisory] ${specRel}:${line} asserts on non-retrying \`await ...${match[1]}()\`. Prefer auto-retrying web-first assertions (\`await expect(locator).toBeVisible() / toHaveText() / toHaveCount()\`).`
+      );
+    }
   }
 
   // 6. Conditional assertions: `if (... isVisible / count ...) { ... expect(...) ... }` without asserting `else`
@@ -394,7 +398,7 @@ export function auditSpecAssertionQuality(specRel, rawContent) {
  *   - `test.describe.serial(...)` or `mode: 'serial'` without `@serial-reason:`
  *   - Shared mutable `let` declared outside `test()` and reassigned inside `test()` across >= 2 tests
  */
-export function auditSpecTestIsolation(specRel, rawContent) {
+export function auditSpecTestIsolation(specRel, rawContent, { excludePromoted = false } = {}) {
   if (/\.setup\.ts$|\.teardown\.ts$/.test(specRel)) return [];
   const raw = String(rawContent || '');
   const rawLines = raw.split(/\r?\n/);
@@ -417,35 +421,35 @@ export function auditSpecTestIsolation(specRel, rawContent) {
   }
 
   // 2. Shared mutable `let` reassigned inside `test()` blocks when >= 2 tests exist
-  const testBlocks = extractTestBlocks(codeOnly);
-  if (testBlocks.length >= 2) {
-    // Mask out test block bodies so we only find `let` declarations outside `test()` blocks
-    let outsideTests = '';
-    let cursor = 0;
-    for (const blk of testBlocks) {
-      outsideTests += codeOnly.slice(cursor, blk.bodyStartIndex);
-      outsideTests += ' '.repeat(blk.bodyEndIndex - blk.bodyStartIndex);
-      cursor = blk.bodyEndIndex;
-    }
-    outsideTests += codeOnly.slice(cursor);
+  if (!excludePromoted) {
+    const testBlocks = extractTestBlocks(codeOnly);
+    if (testBlocks.length >= 2) {
+      let outsideTests = '';
+      let cursor = 0;
+      for (const blk of testBlocks) {
+        outsideTests += codeOnly.slice(cursor, blk.bodyStartIndex);
+        outsideTests += ' '.repeat(blk.bodyEndIndex - blk.bodyStartIndex);
+        cursor = blk.bodyEndIndex;
+      }
+      outsideTests += codeOnly.slice(cursor);
 
-    const letRe = /(?:^|[;\n])\s*let\s+([A-Za-z_$][A-Za-z0-9_$]*)\b/g;
-    const seenVars = new Set();
-    while ((match = letRe.exec(outsideTests)) !== null) {
-      const varName = match[1];
-      if (seenVars.has(varName)) continue;
-      // Ignore loop variables like `for (let i = 0; ...)`
-      const before = outsideTests.slice(Math.max(0, match.index - 20), match.index);
-      if (/\bfor\s*\(\s*$/.test(before)) continue;
+      const letRe = /(?:^|[;\n])\s*let\s+([A-Za-z_$][A-Za-z0-9_$]*)\b/g;
+      const seenVars = new Set();
+      while ((match = letRe.exec(outsideTests)) !== null) {
+        const varName = match[1];
+        if (seenVars.has(varName)) continue;
+        const before = outsideTests.slice(Math.max(0, match.index - 20), match.index);
+        if (/\bfor\s*\(\s*$/.test(before)) continue;
 
-      const assignRe = new RegExp(`\\b${varName}\\s*(?:=(?!=)|\\+=|-=|\\+\\+|--)`);
-      const mutatingBlocks = testBlocks.filter((b) => assignRe.test(b.body));
-      if (mutatingBlocks.length >= 1) {
-        seenVars.add(varName);
-        const line = lineAt(codeOnly, match.index);
-        advisories.push(
-          `[Test Isolation Advisory] ${specRel}:${line} mutates shared \`let ${varName}\` across \`test()\` blocks. Keep state isolated per test or inject via Playwright fixtures.`
-        );
+        const assignRe = new RegExp(`\\b${varName}\\s*(?:=(?!=)|\\+=|-=|\\+\\+|--)`);
+        const mutatingBlocks = testBlocks.filter((b) => assignRe.test(b.body));
+        if (mutatingBlocks.length >= 1) {
+          seenVars.add(varName);
+          const line = lineAt(codeOnly, match.index);
+          advisories.push(
+            `[Test Isolation Advisory] ${specRel}:${line} mutates shared \`let ${varName}\` across \`test()\` blocks. Keep state isolated per test or inject via Playwright fixtures.`
+          );
+        }
       }
     }
   }

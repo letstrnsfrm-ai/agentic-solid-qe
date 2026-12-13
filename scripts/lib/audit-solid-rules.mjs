@@ -11,6 +11,7 @@ import {
 } from './audit-assertion-quality.mjs';
 import { auditSpecAssertionWeakening } from './audit-assertion-diff.mjs';
 import { auditSpecDeterminism, detectMultiSquadLayout } from './audit-determinism.mjs';
+import { auditSpecObjectiveQuality } from './audit-playwright-practices.mjs';
 import { estimateTokens, TOKEN_BUDGETS } from './cli-output.mjs';
 
 export {
@@ -365,9 +366,10 @@ export function auditPitOfSuccess({
     warnings.push(...safetyBridge.warnings);
     violations.push(...auditSkipTraceability(specRel, raw));
     violations.push(...auditSpecAssertionBlocking(specRel, raw));
+    violations.push(...auditSpecObjectiveQuality(specRel, raw));
     warnings.push(...auditSpecDeterminism(specRel, raw));
-    warnings.push(...auditSpecAssertionQuality(specRel, raw));
-    warnings.push(...auditSpecTestIsolation(specRel, raw));
+    warnings.push(...auditSpecAssertionQuality(specRel, raw, { excludePromoted: true }));
+    warnings.push(...auditSpecTestIsolation(specRel, raw, { excludePromoted: true }));
     warnings.push(...auditSpecLiveDataResilience(specRel, raw));
   }
   violations.push(...auditSpecAssertionWeakening(root, specFiles));

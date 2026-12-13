@@ -296,7 +296,7 @@ test('4. Inline and .audit-solid.json suppressions work, require reasons, and pr
       'tests/smoke.spec.ts',
       [
         'import { test, expect } from "@fixtures/app.fixture";',
-        'test("@smoke basic", async ({ dashboardPage }) => {',
+        'test("@smoke basic dashboard view", async ({ dashboardPage }) => {',
         '  await test.step("Verify dashboard", async () => {',
         '    await expect(dashboardPage.heading).toBeVisible();',
         '  });',

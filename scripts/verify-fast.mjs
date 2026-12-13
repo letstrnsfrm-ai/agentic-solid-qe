@@ -142,7 +142,8 @@ export async function runFastVerify({
 
   const auditPromise = (async () => {
     const auditScript = path.join(__dirname, 'audit-solid.mjs');
-    const res = await spawnAsync(process.execPath, [auditScript], { cwd: rootDir });
+    const auditArgs = compact ? [auditScript, '--compact'] : [auditScript];
+    const res = await spawnAsync(process.execPath, auditArgs, { cwd: rootDir });
     return { name: 'auditSolid', ...res };
   })();
 
