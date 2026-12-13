@@ -10,6 +10,7 @@ import {
   auditSpecTestIsolation,
 } from './audit-assertion-quality.mjs';
 import { auditSpecAssertionWeakening } from './audit-assertion-diff.mjs';
+import { estimateTokens, TOKEN_BUDGETS } from './cli-output.mjs';
 
 export { auditSpecAssertionBlocking, auditSpecAssertionQuality, auditSpecTestIsolation };
 
@@ -436,6 +437,27 @@ export function auditPitOfSuccess({
       );
     }
   }
+
+  violations.push(...auditFrameworkReadmeBudget(root, fs, path));
+}
+
+export function auditFrameworkReadmeBudget(root, fs, path) {
+  const pkgPath = path.join(root, 'package.json');
+  const readmePath = path.join(root, 'README.md');
+  if (!fs.existsSync(pkgPath) || !fs.existsSync(readmePath)) return [];
+  try {
+    const pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf8'));
+    if (pkg?.name !== 'agentic-solid-qe') return [];
+  } catch {
+    return [];
+  }
+  const tokens = estimateTokens(fs.readFileSync(readmePath, 'utf8'));
+  if (tokens > TOKEN_BUDGETS.readmeMd) {
+    return [
+      `[NFR README Token Budget] README.md is ~${tokens} tokens (max ${TOKEN_BUDGETS.readmeMd}). Keep README.md agent-native and move deep reference prose to docs/.`,
+    ];
+  }
+  return [];
 }
 
 export function auditSpecLiveDataResilience(specRel, rawContent) {
