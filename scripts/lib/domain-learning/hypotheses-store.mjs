@@ -3,6 +3,8 @@
  * Tracks unverified domain claims, contradictions, and open engineer questions
  * with deterministic promotion to ontology.json, .agents/overrides/, safety-policy.json, or defects/.
  */
+import fs from 'node:fs';
+import path from 'node:path';
 import { capToTokens } from '../cli-output.mjs';
 import { applyOntologyPatch } from '../ontology/mutate.mjs';
 import { appendTeamOverride } from './override-writer.mjs';
@@ -14,6 +16,24 @@ import {
   readSafeWorkspaceJson,
   writeSafeWorkspaceFile,
 } from './secret-guard.mjs';
+
+function findExistingDefect(rootDir, hyp) {
+  try {
+    const dir = path.join(rootDir, 'defects');
+    if (!fs.existsSync(dir)) return '';
+    const claim = String(hyp.claim || '').trim().toLowerCase();
+    for (const name of fs.readdirSync(dir)) {
+      if (!/^DEFECT-.*\.md$/.test(name) || name === `DEFECT-${hyp.id}.md`) continue;
+      const text = fs.readFileSync(path.join(dir, name), 'utf8').toLowerCase();
+      if (text.includes(`\`${String(hyp.id).toLowerCase()}\``) || (claim.length >= 12 && text.includes(claim))) {
+        return `defects/${name}`;
+      }
+    }
+  } catch {
+    /* fall through to creating a new defect */
+  }
+  return '';
+}
 
 export const HYPOTHESES_REL_PATH = '.agents/domain/hypotheses.json';
 
@@ -412,8 +432,27 @@ export function resolveHypothesis(
       ...(cleanNote ? [`- Engineer note: ${cleanNote}`] : []),
       '',
     ].join('\n');
-    if (!dryRun) writeSafeWorkspaceFile(rootDir, defectRel, body, defectRel);
-    appliedEffect = { target: 'defect', path: defectRel, written: !dryRun };
+    const existingRel = findExistingDefect(rootDir, hyp);
+    if (existingRel) {
+      // Link to the matching defect instead of duplicating it.
+      const note = [
+        '',
+        `## Linked hypothesis \`${hyp.id}\` (${today})`,
+        hyp.question,
+        ...(cleanNote ? [`- Engineer note: ${cleanNote}`] : []),
+        '',
+      ].join('\n');
+      if (!dryRun) {
+        const prior = fs.readFileSync(path.join(rootDir, existingRel), 'utf8');
+        if (!prior.includes(`Linked hypothesis \`${hyp.id}\``)) {
+          writeSafeWorkspaceFile(rootDir, existingRel, `${prior.replace(/\s*$/, '\n')}${note}`, existingRel);
+        }
+      }
+      appliedEffect = { target: 'defect', path: existingRel, written: !dryRun, linkedExisting: true };
+    } else {
+      if (!dryRun) writeSafeWorkspaceFile(rootDir, defectRel, body, defectRel);
+      appliedEffect = { target: 'defect', path: defectRel, written: !dryRun };
+    }
     hyp.status = 'confirmed';
     hyp.resolution = 'defect';
   } else if (decision === 'reject') {

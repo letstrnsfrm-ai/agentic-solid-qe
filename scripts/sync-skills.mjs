@@ -1231,6 +1231,10 @@ const coreEnginePaths = [
   '.agents/domain/ontology.schema.json',
   '.agents/domain/hypotheses.schema.json',
   '.agents/domain/safety-policy.schema.json',
+  '.agents/domain/goals.schema.json',
+  '.agents/domain/autonomy-policy.schema.json',
+  '.agents/domain/soak-ledger.schema.json',
+  '.agents/domain/goal-verdict.schema.json',
   'AGENTS.md',
   '.github/copilot-instructions.md',
   '.github/prompts',
@@ -1298,6 +1302,10 @@ const ALLOWED_PRUNE_PREFIXES = [
   '.agents/domain/ontology.schema.json',
   '.agents/domain/hypotheses.schema.json',
   '.agents/domain/safety-policy.schema.json',
+  '.agents/domain/goals.schema.json',
+  '.agents/domain/autonomy-policy.schema.json',
+  '.agents/domain/soak-ledger.schema.json',
+  '.agents/domain/goal-verdict.schema.json',
 ];
 const prunedFiles = [];
 for (const [oldRel, oldHash] of Object.entries(previousManifest.files)) {

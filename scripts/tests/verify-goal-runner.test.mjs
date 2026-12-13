@@ -31,6 +31,13 @@ test('Follow-up: createRealVerifyGoalRunner fails closed when 0 compiled specs m
   assert.match(res.summary, /No compiled Playwright specs matched/);
 });
 
+function reportsFor(file, fullTitle, outcomes) {
+  return outcomes.map((outcome) => ({
+    totalTests: 1,
+    perTest: [{ key: `${file}::t`, file, title: 't', fullTitle, outcome, retries: 0 }],
+  }));
+}
+
 test('Follow-up: createRealVerifyGoalRunner invokes runFastVerify with soakRuns, verifies oracles, and auto-records @shadow ledger', async () => {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'asqe-real-verifier-'));
   try {
@@ -38,7 +45,7 @@ test('Follow-up: createRealVerifyGoalRunner invokes runFastVerify with soakRuns,
     const specRel = 'tests/checkout-goal.spec.ts';
     fs.writeFileSync(
       path.join(tmpDir, specRel),
-      tagSpecAsShadow("test.describe('Checkout [@p0]', () => { test('ok', async () => {}); });\n"),
+      tagSpecAsShadow("test.describe('Checkout [@p0 @oracle:tax-exact @oracle:order-confirmed]', () => { test('ok', async () => {}); });\n"),
       'utf8'
     );
 
@@ -55,6 +62,7 @@ test('Follow-up: createRealVerifyGoalRunner invokes runFastVerify with soakRuns,
           },
           repeatSummary: { totalRuns: 3, passedRuns: 3, failedRuns: 0, flakyCount: 0 },
           stability: { retryMaskedFlakyCount: 0 },
+          perRunReports: reportsFor('checkout-goal.spec.ts', 'Checkout [@p0 @oracle:tax-exact @oracle:order-confirmed @shadow] ok', ['passed', 'passed', 'passed']),
         };
       },
     });
@@ -80,8 +88,10 @@ test('Follow-up: createRealVerifyGoalRunner invokes runFastVerify with soakRuns,
 
     // Verify @shadow spec soak run was automatically recorded in soak-ledger.json
     const ledger = loadSoakLedger(tmpDir);
-    assert.equal(ledger.specs[specRel].consecutivePasses, 1);
-    assert.equal(ledger.specs[specRel].status, 'shadow');
+    // Each internal repeat counts as one tick: a clean 3/3 goal run satisfies soakRuns=3.
+    assert.equal(ledger.specs[specRel].consecutivePasses, 3);
+    assert.equal(ledger.specs[specRel].status, 'ready_to_promote');
+    assert.match(capturedArgs[0].grep, /^@oracle:\(tax-exact\|order-confirmed\)\|@shadow$/);
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
@@ -94,7 +104,7 @@ test('Follow-up: createRealVerifyGoalRunner withholds oraclesVerified and quaran
     const specRel = 'tests/flaky-goal.spec.ts';
     fs.writeFileSync(
       path.join(tmpDir, specRel),
-      tagSpecAsShadow("test.describe('Flaky [@p1]', () => { test('flaky', async () => {}); });\n"),
+      tagSpecAsShadow("test.describe('Flaky [@p1 @oracle:ora-flaky]', () => { test('flaky', async () => {}); });\n"),
       'utf8'
     );
 
@@ -108,6 +118,7 @@ test('Follow-up: createRealVerifyGoalRunner withholds oraclesVerified and quaran
         },
         repeatSummary: { totalRuns: 3, passedRuns: 2, failedRuns: 1, flakyCount: 1 },
         stability: { retryMaskedFlakyCount: 1 },
+        perRunReports: reportsFor('flaky-goal.spec.ts', 'Flaky [@p1 @oracle:ora-flaky @shadow] flaky', ['passed', 'failed', 'passed']),
       }),
     });
 
@@ -154,24 +165,33 @@ test('Follow-up nits: rejects traversal spec paths, attributes @oracle:<id> tags
       'utf8'
     );
 
+    const okRes = {
+      ok: true,
+      stages: { typecheck: { status: 0 }, auditSolid: { status: 0 }, playwrightTests: { status: 0 } },
+      repeatSummary: { totalRuns: 3, passedRuns: 3, failedRuns: 0, flakyCount: 0 },
+      perRunReports: reportsFor('annotated-goal.spec.ts', 'Annotated [@p0 @oracle:tax-exact @shadow] ok', ['passed', 'passed', 'passed']),
+    };
     const selectiveVerifier = createRealVerifyGoalRunner({
-      runVerifyImpl: async () => ({
-        ok: true,
-        stages: { typecheck: { status: 0 }, auditSolid: { status: 0 }, playwrightTests: { status: 0 } },
-        repeatSummary: { totalRuns: 3, passedRuns: 3, failedRuns: 0, flakyCount: 0 },
-      }),
+      runVerifyImpl: async () => okRes,
       recordShadowImpl: () => {
         throw new Error('disk read-only');
       },
     });
 
+    // Declared oracle without an @oracle test => needsCoverage (route-reuse specs are context only)
+    const unclaimed = await selectiveVerifier({
+      rootDir: tmpDir,
+      workOrder: { payload: { oracles: [{ id: 'tax-exact' }, { id: 'uncovered-oracle' }] } },
+      reuse: { matchedSpecs: [specRel] },
+      policy: defaultPolicyForMode('dim'),
+    });
+    assert.equal(unclaimed.needsCoverage, true);
+    assert.deepEqual(unclaimed.unclaimedOracles, ['uncovered-oracle']);
+    assert.deepEqual(unclaimed.oraclesVerified, []);
+
     const selRes = await selectiveVerifier({
       rootDir: tmpDir,
-      workOrder: {
-        payload: {
-          oracles: [{ id: 'tax-exact' }, { id: 'uncovered-oracle' }],
-        },
-      },
+      workOrder: { payload: { oracles: [{ id: 'tax-exact' }] } },
       reuse: { matchedSpecs: [specRel] },
       policy: defaultPolicyForMode('dim'),
     });
@@ -179,6 +199,23 @@ test('Follow-up nits: rejects traversal spec paths, attributes @oracle:<id> tags
     assert.deepEqual(selRes.oraclesVerified, ['tax-exact']);
     assert.equal(selRes.shadowWarnings?.length, 1);
     assert.match(selRes.shadowWarnings[0], /disk read-only/);
+
+    // Skipped oracle test is never credited and surfaces a quarantine summary
+    const skipVerifier = createRealVerifyGoalRunner({
+      runVerifyImpl: async () => ({
+        ...okRes,
+        perRunReports: reportsFor('annotated-goal.spec.ts', 'Annotated [@p0 @oracle:tax-exact @shadow] ok', ['skipped', 'skipped', 'skipped']),
+      }),
+      recordShadowImpl: () => ({}),
+    });
+    const skipRes = await skipVerifier({
+      rootDir: tmpDir,
+      workOrder: { payload: { oracles: [{ id: 'tax-exact' }] } },
+      reuse: { matchedSpecs: [specRel] },
+      policy: defaultPolicyForMode('dim'),
+    });
+    assert.deepEqual(skipRes.oraclesVerified, []);
+    assert.match(skipRes.summary, /Oracle 'tax-exact' was skipped at runtime/);
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
@@ -203,6 +240,7 @@ test('Live drill regression: unwraps { rel } reuse.matchedSpecs, discovers specs
           ok: true,
           stages: { typecheck: { status: 0 }, auditSolid: { status: 0 }, playwrightTests: { status: 0 } },
           repeatSummary: { totalRuns: 3, passedRuns: 3, failedRuns: 0, flakyCount: 0 },
+          perRunReports: reportsFor('home-smoke.spec.ts', 'home @p0 @oracle:home-rollup-visible', ['passed', 'passed', 'passed']),
         };
       },
     });

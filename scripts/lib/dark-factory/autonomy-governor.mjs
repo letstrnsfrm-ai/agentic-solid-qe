@@ -9,6 +9,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
+import { analyzeSpecAssertionDiff } from '../audit-assertion-diff.mjs';
 
 export const AUTONOMY_POLICY_REL_PATH = '.agents/domain/autonomy-policy.json';
 export const VALID_AUTONOMY_MODES = new Set(['guided', 'dim', 'dark']);
@@ -44,6 +45,7 @@ export function defaultPolicyForMode(mode = 'dim') {
       maxConsecutiveFailures: 3,
     },
     soakRuns: safeMode === 'guided' ? 1 : 3,
+    shadowMinDistinctRuns: safeMode === 'dark' ? 2 : 1,
     mergePolicy: safeMode === 'guided' ? 'pr_review' : 'shadow_promote',
     assertionGuard: {
       strict: true,
@@ -72,6 +74,12 @@ export function validateAutonomyPolicy(policy) {
   }
   if (policy.soakRuns !== undefined && (!Number.isInteger(policy.soakRuns) || policy.soakRuns < 1 || policy.soakRuns > 10)) {
     errors.push(`soakRuns must be an integer between 1 and 10.`);
+  }
+  if (
+    policy.shadowMinDistinctRuns !== undefined &&
+    (!Number.isInteger(policy.shadowMinDistinctRuns) || policy.shadowMinDistinctRuns < 1 || policy.shadowMinDistinctRuns > 10)
+  ) {
+    errors.push(`shadowMinDistinctRuns must be an integer between 1 and 10.`);
   }
   if (policy.gatePolicy?.minHealConfidence !== undefined) {
     const c = policy.gatePolicy.minHealConfidence;
@@ -180,6 +188,21 @@ export function evaluateAssertionPreservation(beforeSource, afterSource, { block
     violations.push(
       `Assertion weakening blocked: empty-string expectation introduced (${before.emptyValueMatchers} -> ${after.emptyValueMatchers}).`
     );
+  }
+
+  if (blockWeakening) {
+    const ignoreRe = /audit-solid-ignore/g;
+    const ignoresBefore = (String(beforeSource || '').match(ignoreRe) || []).length;
+    const ignoresAfter = (String(afterSource || '').match(ignoreRe) || []).length;
+    if (ignoresAfter > ignoresBefore) {
+      violations.push('Guard bypass blocked: new `audit-solid-ignore` marker inserted during automated heal.');
+    }
+    // Tier-downgrade and guarded (try/catch/if) assertion checks shared with audit-solid.
+    for (const finding of analyzeSpecAssertionDiff('spec', beforeSource, afterSource)) {
+      if (/downgraded assertion matcher strength|newly wrapped/.test(finding)) {
+        violations.push(finding.replace(/^\[Assertion Weakening Guard\] spec /, 'Assertion weakening blocked: spec '));
+      }
+    }
   }
 
   return {

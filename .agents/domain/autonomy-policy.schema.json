@@ -29,6 +29,12 @@
       "minimum": 1,
       "maximum": 10
     },
+    "shadowMinDistinctRuns": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 10,
+      "description": "Distinct goal runs required (in addition to soakRuns ticks) before a @shadow spec is ready to promote. Default 1."
+    },
     "mergePolicy": {
       "type": "string",
       "enum": ["pr_review", "shadow_promote", "auto_merge"]

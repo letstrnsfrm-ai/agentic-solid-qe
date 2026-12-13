@@ -293,9 +293,9 @@ test('auditSpecCiPolicyHygiene flags local retries and inflated timeouts (> 60s)
 test('auditSpecDeterminism warns on excessive runtime skips or conditional branches in specs', () => {
   const branchySpec = `
     test('drifting demo @regression', async ({ dirPage }) => {
-      test.skip(!a, 'missing a');
-      test.skip(!b, 'missing b');
-      test.skip(!c, 'missing c');
+      test.skip(!a);
+      test.skip(!b);
+      test.skip(!c);
       if (count === 0) {
         await dirPage.checkEmpty();
       }

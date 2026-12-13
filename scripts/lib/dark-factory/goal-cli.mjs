@@ -26,6 +26,7 @@ import { executeGoalWorkOrder } from './goal-executor.mjs';
 import { defaultVerifyGoalRunner } from './verify-goal-runner.mjs';
 import { createAgentSeatRunner, createDefaultGoalHealRunner } from './closed-loop.mjs';
 import { formatVerdictMarkdown } from './verdict.mjs';
+import { scaffoldDarkFactory } from './goal-init.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 
@@ -35,6 +36,43 @@ function getFlagVal(args, flag, fallback = '') {
     if (args[i].startsWith(`${flag}=`)) return args[i].slice(flag.length + 1);
   }
   return fallback;
+}
+
+export function readDotEnvValue(rootDir, key) {
+  try {
+    const raw = fs.readFileSync(path.join(rootDir, '.env'), 'utf8');
+    for (const line of raw.split(/\r?\n/)) {
+      const m = line.match(new RegExp(`^\\s*(?:export\\s+)?${key}\\s*=\\s*(.*)\\s*$`));
+      if (m) return m[1].replace(/^['"]|['"]$/g, '').trim();
+    }
+  } catch {
+    /* no .env */
+  }
+  return '';
+}
+
+export function resolveEffectivePolicy(rootDir, mode = '') {
+  const loaded = loadAutonomyPolicy(rootDir, { fallbackMode: mode || 'guided' });
+  if (!mode) {
+    // No --mode: honor the policy file when present, else default to the safest mode (guided).
+    return loaded.exists ? loaded.policy : defaultPolicyForMode('guided');
+  }
+  const base = defaultPolicyForMode(mode);
+  const file = loaded.exists ? loaded.policy : base;
+  // Explicit --mode overrides mode-defining fields; keep the policy's budgetCaps/assertionGuard.
+  return {
+    ...file,
+    mode: base.mode,
+    gatePolicy: base.gatePolicy,
+    soakRuns: base.soakRuns,
+    mergePolicy: base.mergePolicy,
+    assertionGuard: file.assertionGuard || base.assertionGuard,
+    budgetCaps: file.budgetCaps || base.budgetCaps,
+  };
+}
+
+export function formatEffectiveRunHeader(effective) {
+  return `RUN | mode:${effective.mode} | mergePolicy:${effective.mergePolicy} | soakRuns:${effective.soakRuns} | target:${effective.targetUrl || '(none: BASE_URL unset)'}`;
 }
 
 export async function runLocalGoals(
@@ -69,17 +107,28 @@ export async function runLocalGoals(
       return { ok: false, errors: [`Goal '${goalId}' not found in ${filePath}.`], results: [] };
     }
   } else if (!all && targets.length > 1) {
-    targets = [targets[0]];
+    return {
+      ok: false,
+      errors: [
+        `${targets.length} goals found; pass --id <goalId> or --all. Available: ${targets.map((g) => g.id).join(', ')}`,
+      ],
+      results: [],
+    };
   }
 
-  let policyOverride = null;
-  if (mode) {
-    if (!VALID_AUTONOMY_MODES.has(mode)) {
-      return { ok: false, errors: [`Invalid --mode '${mode}'. Use guided, dim, or dark.`], results: [] };
-    }
-    const basePolicy = loadAutonomyPolicy(rootDir, { fallbackMode: mode }).policy;
-    policyOverride = { ...defaultPolicyForMode(mode), ...basePolicy, mode };
+  if (mode && !VALID_AUTONOMY_MODES.has(mode)) {
+    return { ok: false, errors: [`Invalid --mode '${mode}'. Use guided, dim, or dark.`], results: [] };
   }
+  const policyOverride = resolveEffectivePolicy(rootDir, mode);
+  const targetUrl = process.env.BASE_URL || readDotEnvValue(rootDir, 'BASE_URL');
+  const warnings = [];
+  if (!targetUrl) warnings.push('BASE_URL is not set (env or .env); specs will use their configured default.');
+  const effective = {
+    mode: policyOverride.mode,
+    mergePolicy: policyOverride.mergePolicy,
+    soakRuns: policyOverride.soakRuns,
+    targetUrl,
+  };
 
   const agentSeatRunner = agentCmd ? createAgentSeatRunner({ agentCmd, executorMode: 'agent-seat' }) : null;
   const resolvedHealRunner =
@@ -104,7 +153,7 @@ export async function runLocalGoals(
         routes: goal.routes || [],
         oracles: goal.oracles || [],
         riskTier: goal.riskTier || 'p1',
-        deployedUrl: process.env.BASE_URL || '',
+        deployedUrl: targetUrl,
       },
     };
     const res = await executeGoalWorkOrder({
@@ -123,7 +172,7 @@ export async function runLocalGoals(
     results.push({ goalId: goal.id, ...res });
   }
 
-  return { ok: allOk, results };
+  return { ok: allOk, results, effective, ...(warnings.length > 0 ? { warnings } : {}) };
 }
 
 const isMain = (() => {
@@ -140,6 +189,18 @@ if (isMain) {
     const args = process.argv.slice(2);
     const cmd = args[0] && !args[0].startsWith('-') ? args[0] : 'plan';
 
+    const SUB_HELP = {
+      init: 'goal init [--file <path>] [--mode guided|dim|dark] [--dry-run] [--force]\n  Scaffolds goals.json, autonomy-policy.json (safest defaults), seeds ontology.json, and checks --publish-pr prerequisites (git, origin, gh auth).',
+      validate: 'goal validate [--file <path>] [--json]\n  Validates goals and the verifiable P0/P1 oracle contract.',
+      list: 'goal list [--file <path>] [--json]\n  Lists configured business objectives.',
+      plan: 'goal plan [--id <goalId>] [--compact] [--json]\n  Maps goals to Spec-First Reuse tiers; shows claimed/unclaimed oracles (@oracle:<id> tests).',
+      run: 'goal run (--id <goalId> | --all) [--mode guided|dim|dark] [--agent-cmd "<cmd>"] [--publish-pr] [--base <branch>] [--dry-run] [--json]\n  Requires --id or --all when >1 goal. Without --mode and policy file: guided. --mode overrides the policy file mode/soak/merge fields. BASE_URL is read from env or .env.',
+      'sync-ontology': 'goal sync-ontology [--dry-run] [--json]\n  Compiles goal oracles into ontology invariants (auto-seeds a starter ontology when absent).',
+    };
+    if (SUB_HELP[cmd] && (args.includes('--help') || args.includes('-h'))) {
+      console.log(`npx cortex ${SUB_HELP[cmd]}`);
+      process.exit(0);
+    }
     if (args.includes('--help') || args.includes('-h') || cmd === 'help') {
       console.log(`
 🎯 Cortex Declarative Goal Spec CLI (npx cortex goal)
@@ -164,8 +225,11 @@ Usage:
 
     if (cmd === 'init') {
       const res = initGoalsFile(rootDir, { force, dryRun, filePath });
+      const scaf = res.ok
+        ? scaffoldDarkFactory(rootDir, { mode: getFlagVal(args, '--mode', 'guided'), dryRun })
+        : null;
       if (asJson) {
-        console.log(JSON.stringify(res, null, 2));
+        console.log(JSON.stringify({ ...res, ...(scaf ? { scaffold: scaf } : {}) }, null, 2));
       } else if (res.alreadyExists) {
         console.log(`ℹ️  ${filePath} already exists. Pass --force to overwrite or --dry-run to preview.`);
       } else if (!res.ok) {
@@ -174,6 +238,13 @@ Usage:
         console.log(
           `${dryRun ? '🔎 [dry-run]' : '🎯 Initialized'} ${filePath} with ${res.data.goals.length} goal(s).`
         );
+      }
+      if (scaf && !asJson) {
+        if (scaf.policyWritten) console.log(`🛡️  Wrote ${scaf.policyPath} (safest defaults).`);
+        if (scaf.ontologySeeded) console.log('🧭 Seeded .agents/domain/ontology.json.');
+        if (!scaf.prerequisites.ok) {
+          console.log(`ℹ️  --publish-pr prerequisites missing: ${scaf.prerequisites.missing.join(', ')}`);
+        }
       }
       process.exit(res.ok ? 0 : 1);
     }
@@ -262,6 +333,8 @@ Usage:
       } else if (res.errors?.length) {
         console.error(`❌ Goal run failed:\n  - ${res.errors.join('\n  - ')}`);
       } else {
+        console.log(formatEffectiveRunHeader(res.effective));
+        for (const w of res.warnings || []) console.warn(`⚠️  ${w}`);
         for (const r of res.results) {
           console.log(formatVerdictMarkdown(r.verdict));
         }

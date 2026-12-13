@@ -9,17 +9,17 @@
 
 ## 2. CLI Commands
 ```bash
-npx cortex goal init [--dry-run]                       # Scaffold goals.json from ontology
-npx cortex goal validate                               # Enforce P0/P1 oracle contract & secret guard
-npx cortex goal plan [--id <goalId>] --compact         # Map goals to SPEC_REUSE / RESUME / FRESH
-npx cortex goal sync-ontology                          # Compile goal oracles into ontology invariants
-npx cortex goal run [--id <id>|--all] [--mode dim|dark] [--agent-cmd "<cmd>"] [--publish-pr]
-npx cortex promote [--status | --record <spec> --passed | --apply]
+npx cortex goal init [--mode guided]   # goals.json + autonomy-policy.json + ontology seed + publisher prereq check
+npx cortex goal validate | plan [--id <goalId>] --compact | sync-ontology
+npx cortex goal run (--id <id>|--all) [--mode dim|dark] [--agent-cmd "<cmd>"] [--publish-pr]
+npx cortex goal <cmd> --help ; npx cortex promote [--status | --apply]
 ```
+`run` needs `--id`/`--all` when >1 goal. No `--mode` + no policy file ⇒ `guided`. `--mode` overrides the policy file's mode/soak/merge fields. `BASE_URL` comes from env or `.env`. Output starts with a `RUN | mode | mergePolicy | soakRuns | target` header. Full manual: `docs/dark-factory.md`.
 
-## 3. Closed-Loop Execution & Fail-Closed Guardrails
-1. **Verify Existing Coverage:** Matches specs by explicit list, `@oracle:<id>`, or Spec-First Reuse, and executes `verify-fast` (`tsc` + `audit:solid` + `soakRuns`× Playwright).
-2. **Missing Coverage (`needsCoverage`):** If `--agent-cmd` / agent-seat is configured (and `mode !== guided`), delegates exploration/compilation (`@shadow` + `@oracle:<id>`) and re-verifies soak. Without an agent seat, fails closed (`quarantined`).
-3. **Self-Healing on Failure:** Runs deterministic `heal-drift` first; if drift remains unhealed and is **not** an `APP_BUG`, allows 1 bounded agent-seat heal pass. **Both** paths enforce `evaluateAssertionPreservation` (any assertion deletion/weakening reverts the file and emits `defect_found`).
-4. **Shadow Promotion:** Specs tagged `@shadow` accumulate clean runs in `.agents/domain/soak-ledger.json` and auto-promote to `@smoke` (P0) or `@regression` (P1/P2) once `soakRuns` is satisfied under `shadow_promote`/`auto_merge`.
-5. **Opt-In Git/PR Delivery:** Workspace-only by default. Pass `--publish-pr` (or `CORTEX_PUBLISH_PR=1`) to commit to `df/<goal>-<run>`, push, open a PR via `gh pr create` with the Verdict Markdown, and enable auto-merge **only** when `autoMergeEligible && mergePolicy === 'auto_merge'`.
+## 3. Closed-Loop Guardrails
+1. **Oracles:** every declared oracle needs an `@oracle:<id>` test; any unclaimed oracle ⇒ `needsCoverage` (route-reuse specs are context only). Runs use `--grep @oracle:(ids)|@shadow`; an oracle is credited only if its test executed and passed on every repeat. Skipped ⇒ quarantine.
+2. **Coverage:** with an agent seat (not `guided`) explores/compiles `@shadow` + `@oracle:<id>` specs; else fails closed.
+3. **Heal:** deterministic `heal-drift` (telemetry + ARIA `error-context.md`, `verifyAffected`) then one bounded agent pass. Defects auto-file only for app/a11y/perf/security/visual regressions or guard violations.
+4. **Tree Guard:** heal freezes `src/data|contracts|fixtures`, forbids new specs, bans page-object hollowing, constant/catch-fallback returns, new `audit-solid-ignore`. Violations restore byte-identically, unlink new files, and file a defect.
+5. **Shadow Soak:** per-spec, per-repeat ticks in `soak-ledger.json` (`policy.shadowMinDistinctRuns`, default 1); a flake resets only that spec. `@shadow` is excluded from blocking CI (`--grep-invert @shadow`).
+6. **PR Delivery (`--publish-pr`):** verdict JSON is written first; only files this run touched are staged; `auto_merge` only when `autoMergeEligible`.

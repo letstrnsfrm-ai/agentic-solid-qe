@@ -10,9 +10,16 @@ import {
   auditSpecTestIsolation,
 } from './audit-assertion-quality.mjs';
 import { auditSpecAssertionWeakening } from './audit-assertion-diff.mjs';
+import { auditSpecDeterminism, detectMultiSquadLayout } from './audit-determinism.mjs';
 import { estimateTokens, TOKEN_BUDGETS } from './cli-output.mjs';
 
-export { auditSpecAssertionBlocking, auditSpecAssertionQuality, auditSpecTestIsolation };
+export {
+  auditSpecAssertionBlocking,
+  auditSpecAssertionQuality,
+  auditSpecTestIsolation,
+  auditSpecDeterminism,
+  detectMultiSquadLayout,
+};
 
 /**
  * Returns true when a component file is a stateless/rootless helper that does
@@ -319,34 +326,6 @@ export function auditSpecCiPolicyHygiene(specRel, rawContent) {
 }
 
 /**
- * Non-blocking determinism advisory for specs that accumulate conditional branching
- * (`if (...)`) or multiple runtime `test.skip(cond, ...)` guards to survive shared state.
- */
-export function auditSpecDeterminism(specRel, rawContent) {
-  if (/\.setup\.ts$/.test(specRel)) return [];
-  const codeOnly = blankCommentsPreserveLines(String(rawContent || ''));
-  const advisories = [];
-
-  const runtimeSkips = [
-    ...codeOnly.matchAll(/\btest\.skip\s*\(\s*(?!['"`\s)])/g),
-  ].length;
-  if (runtimeSkips >= 3) {
-    advisories.push(
-      `[Determinism Advisory] ${specRel} contains ${runtimeSkips} runtime \`test.skip(condition, ...)\` guards. Seed deterministic preconditions via API fixtures (StateSeeder) instead of skipping on shared-environment drift.`
-    );
-  }
-
-  const branchCount = (codeOnly.match(/^\s*if\s*\(/gm) || []).length;
-  if (branchCount >= 3) {
-    advisories.push(
-      `[Determinism Advisory] ${specRel} contains ${branchCount} conditional \`if (...)\` branches. Keep specs linear and deterministic by seeding known state via API fixtures.`
-    );
-  }
-
-  return advisories;
-}
-
-/**
  * Orchestrates pit-of-success spec & scaling checks from a single hook in `audit-solid.mjs`.
  */
 export function auditPitOfSuccess({
@@ -486,4 +465,3 @@ export function auditSpecLiveDataResilience(specRel, rawContent) {
   }
   return warnings;
 }
-

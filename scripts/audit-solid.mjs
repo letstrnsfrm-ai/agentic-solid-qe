@@ -12,7 +12,7 @@ import { estimateTokens, TOKEN_BUDGETS } from './lib/cli-output.mjs';
 import { auditOverrides } from './lib/audit-overrides.mjs';
 import { auditScriptsRatchet } from './lib/audit-scripts-ratchet.mjs';
 import { auditOntologyGate } from './lib/ontology.mjs';
-import { auditPitOfSuccess, extractSpecMagicStringLiterals, isStatelessHelperComponent, specCreatesOrMutatesData } from './lib/audit-solid-rules.mjs';
+import { auditPitOfSuccess, detectMultiSquadLayout, extractSpecMagicStringLiterals, isStatelessHelperComponent, specCreatesOrMutatesData } from './lib/audit-solid-rules.mjs';
 import { loadAuditConfig, runAuditSuppressions } from './lib/audit-solid-suppressions.mjs';
 import { auditLocatorStrength } from './lib/audit-locator-advisory.mjs';
 import { buildImpactGraph, inferSquadFromPath, stripComments } from './impact-graph.mjs';
@@ -634,7 +634,7 @@ for (const file of specFiles) {
 
   if (
     testMatches.length > 0 &&
-    !/@(?:p0|p1|p2|smoke|regression|api-contract|a11y|perf|security|nfr|visual)\b/i.test(codeWithoutComments)
+    !/@(?:p0|p1|p2|smoke|regression|api-contract|a11y|perf|security|nfr|visual|shadow)\b/i.test(codeWithoutComments)
   ) {
     violations.push(
       `[CI Tagging Rule] ${specRel} is missing an execution tag (@p0, @smoke, @regression, @api-contract, or @a11y/@perf/@security/@nfr) for sharded CI filtering.`
@@ -1074,7 +1074,7 @@ try {
     if (node.file.startsWith('src/shared/') || node.file.startsWith('src/contracts/')) continue;
     if (node.file.startsWith('src/fixtures/')) continue;
     const domainSquads = node.affectedSquads.filter((s) => s !== 'root' && s !== 'shared');
-    if (domainSquads.length >= 2) {
+    if (domainSquads.length >= 2 && detectMultiSquadLayout(ROOT)) {
       warnings.push(
         `[Shared Promotion Advisory] ${node.file} is consumed across ${domainSquads.length} squads (${domainSquads.join(', ')}, fanIn=${node.fanIn}). Consider promoting it to src/shared/ with explicit ownership.`
       );

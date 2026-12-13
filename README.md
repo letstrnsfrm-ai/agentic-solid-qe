@@ -21,12 +21,12 @@ Requires Node.js `>= 20.12.0`. Merges `package.json`, `tsconfig.json`, and `.git
 
 ```bash
 # Existing repo:
-npx --yes github:letstrnsfrm-ai/agentic-solid-qe#v0.58.0 init . --url https://your-app-url.com --name "Your App"
+npx --yes github:letstrnsfrm-ai/agentic-solid-qe#v0.59.0 init . --url https://your-app-url.com --name "Your App"
 npm install && npx playwright install chromium
 
 # Or 60s SauceDemo sandbox:
 mkdir asqe-demo && cd asqe-demo
-npx --yes github:letstrnsfrm-ai/agentic-solid-qe#v0.58.0 init . --demo
+npx --yes github:letstrnsfrm-ai/agentic-solid-qe#v0.59.0 init . --demo
 npm install && npx playwright install chromium
 ```
 

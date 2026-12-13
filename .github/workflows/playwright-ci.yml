@@ -69,7 +69,7 @@ jobs:
             echo "❌ Security Error: Unsafe GITHUB_BASE_REF format."
             exit 1
           fi
-          npx --no-install playwright test --project=chromium --only-changed="origin/$GITHUB_BASE_REF" --grep "@smoke|@p0" --pass-with-no-tests
+          npx --no-install playwright test --project=chromium --only-changed="origin/$GITHUB_BASE_REF" --grep "@smoke|@p0" --grep-invert "@shadow" --pass-with-no-tests
       - name: Run Advisory NFR Suite (@nfr | @a11y | @perf | @security | @layout)
         if: always()
         continue-on-error: true
@@ -77,7 +77,7 @@ jobs:
           BASE_URL: ${{ vars.BASE_URL }}
           TEST_USERNAME: ${{ secrets.TEST_USERNAME }}
           TEST_PASSWORD: ${{ secrets.TEST_PASSWORD }}
-        run: npx --no-install playwright test --project=chromium --grep "@nfr|@a11y|@perf|@security|@layout" --pass-with-no-tests
+        run: npx --no-install playwright test --project=chromium --grep-invert "@shadow" --grep "@nfr|@a11y|@perf|@security|@layout" --pass-with-no-tests
       - name: Refresh Stakeholder Coverage Map
         if: always()
         run: npm run map
@@ -198,9 +198,9 @@ jobs:
           TEST_PASSWORD: ${{ secrets.TEST_PASSWORD }}
         run: |
           if [ -n "$GREP_TAGS" ]; then
-            npx --no-install playwright test --project=chromium --grep "$GREP_TAGS" --shard=${{ matrix.shardIndex }}/${{ matrix.shardTotal }} --pass-with-no-tests
+            npx --no-install playwright test --project=chromium --grep "$GREP_TAGS" --grep-invert "@shadow" --shard=${{ matrix.shardIndex }}/${{ matrix.shardTotal }} --pass-with-no-tests
           else
-            npx --no-install playwright test --project=chromium --shard=${{ matrix.shardIndex }}/${{ matrix.shardTotal }} --pass-with-no-tests
+            npx --no-install playwright test --project=chromium --grep-invert "@shadow" --shard=${{ matrix.shardIndex }}/${{ matrix.shardTotal }} --pass-with-no-tests
           fi
       - uses: actions/upload-artifact@b4b15b8c7c6ac21ea08fcf65892d2ee8f75cf882 # v4.4.3
         if: always()
@@ -297,4 +297,29 @@ jobs:
       - uses: actions/configure-pages@983d7736d9b0ae728b81ab479565c72886d7745b # v5.0.0
       - id: deployment
         uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e # v4.0.5
+
+  shadow-soak:
+    name: Dark Factory Shadow Soak (@shadow, non-blocking)
+    if: github.event_name != 'pull_request'
+    needs: architecture-gate
+    continue-on-error: true
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@39370e3970a6d050c480ffad4ff0ed4d3fdee5af # v4.1.0
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - run: npx --no-install playwright install --with-deps chromium
+      - name: Run Shadow Soak Suite (@shadow)
+        env:
+          BASE_URL: ${{ inputs.target_url || vars.BASE_URL }}
+          TEST_USERNAME: ${{ secrets.TEST_USERNAME }}
+          TEST_PASSWORD: ${{ secrets.TEST_PASSWORD }}
+        run: npx --no-install playwright test --project=chromium --grep "@shadow" --pass-with-no-tests
+
 

@@ -75,21 +75,30 @@ export function saveSoakLedger(rootDir = process.cwd(), ledger) {
   return abs;
 }
 
+/**
+ * Records soak ticks for one spec. `ticks` (array of booleans) counts each internal repeat as one
+ * ledger tick, so a clean 3/3 `--repeat 3` goal run satisfies `soakRuns=3`. A failed tick resets only
+ * this spec. `minDistinctRuns` (policy.shadowMinDistinctRuns, default 1) additionally requires N
+ * distinct goal runs before the spec becomes `ready_to_promote`.
+ */
 export function recordShadowRun(
   rootDir = process.cwd(),
-  { specPath, passed, requiredPasses = 3, riskTier = 'p1' } = {}
+  { specPath, passed, ticks = null, requiredPasses = 3, riskTier = 'p1', minDistinctRuns = 1 } = {}
 ) {
   const normalized = String(specPath || '').trim().replace(/\\/g, '/').replace(/^\.\//, '');
   if (!SAFE_SPEC_RE.test(normalized) || normalized.includes('..')) {
     throw new Error(`Invalid specPath '${specPath}'. Expected tests/<name>.spec.ts.`);
   }
   const req = Math.max(1, Math.floor(Number(requiredPasses) || 3));
+  const minRuns = Math.max(1, Math.floor(Number(minDistinctRuns) || 1));
+  const tickList = Array.isArray(ticks) && ticks.length > 0 ? ticks.map(Boolean) : [Boolean(passed)];
   const ledger = loadSoakLedger(rootDir);
   const prev = ledger.specs[normalized] || {
     specPath: normalized,
     riskTier,
     requiredPasses: req,
     consecutivePasses: 0,
+    distinctGoalRuns: 0,
     totalRuns: 0,
     failures: 0,
     status: 'shadow',
@@ -99,18 +108,32 @@ export function recordShadowRun(
     ...prev,
     riskTier: riskTier || prev.riskTier || 'p1',
     requiredPasses: req,
-    totalRuns: (prev.totalRuns || 0) + 1,
+    minDistinctRuns: minRuns,
     lastRunAt: new Date().toISOString(),
   };
-
-  if (passed) {
-    next.consecutivePasses = (prev.consecutivePasses || 0) + 1;
-    next.status = next.consecutivePasses >= req ? 'ready_to_promote' : 'shadow';
-  } else {
-    next.consecutivePasses = 0;
-    next.failures = (prev.failures || 0) + 1;
-    next.status = 'quarantined';
+  let consecutive = prev.consecutivePasses || 0;
+  let distinct = prev.distinctGoalRuns || 0;
+  let total = prev.totalRuns || 0;
+  let failures = prev.failures || 0;
+  let failedInRun = false;
+  for (const ok of tickList) {
+    total += 1;
+    if (ok) {
+      consecutive += 1;
+    } else {
+      consecutive = 0;
+      distinct = 0;
+      failures += 1;
+      failedInRun = true;
+    }
   }
+  if (!failedInRun) distinct += 1;
+  next.totalRuns = total;
+  next.failures = failures;
+  next.consecutivePasses = consecutive;
+  next.distinctGoalRuns = distinct;
+  if (failedInRun && consecutive < req) next.status = 'quarantined';
+  else next.status = consecutive >= req && distinct >= minRuns ? 'ready_to_promote' : 'shadow';
 
   ledger.specs[normalized] = next;
   saveSoakLedger(rootDir, ledger);

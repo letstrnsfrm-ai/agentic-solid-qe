@@ -23,29 +23,7 @@ import { buildGoalVerdict, writeGoalVerdict } from './verdict.mjs';
 import { promoteReadyShadowSpecs } from './shadow-promote.mjs';
 import { runClosedLoopRecovery } from './closed-loop.mjs';
 import { publishGoalPr } from './pr-publisher.mjs';
-
-function writeAssertionGuardDefect(rootDir, defectRef, goalId, violations = []) {
-  try {
-    const resolvedRoot = path.resolve(rootDir);
-    const abs = path.resolve(resolvedRoot, defectRef);
-    const rel = path.relative(resolvedRoot, abs);
-    if (rel.startsWith('..') || path.isAbsolute(rel)) return;
-    fs.mkdirSync(path.dirname(abs), { recursive: true });
-    const body = [
-      `# Defect: Assertion-Preservation Guard Violation (${goalId})`,
-      '',
-      `- **Generated At:** ${new Date().toISOString()}`,
-      `- **Category:** Assertion Guard / Possible Product Regression`,
-      '',
-      '## Violations',
-      ...violations.map((v) => `- ${v}`),
-      '',
-    ].join('\n');
-    fs.writeFileSync(abs, body, 'utf8');
-  } catch (err) {
-    console.warn(`⚠️  Failed to write defect file '${defectRef}': ${err.message}`);
-  }
-}
+import { writeAssertionGuardDefect } from './guard-defect.mjs';
 
 export async function executeGoalWorkOrder({
   rootDir = process.cwd(),
@@ -108,6 +86,8 @@ export async function executeGoalWorkOrder({
       status: isBudget ? 'budget_exceeded' : 'quarantined',
       mode: policy.mode,
       tokenUsed: Number(workOrder?.tokenUsed || 0),
+      soakResult: { ok: false, passedRuns: 0, requiredRuns: policy.soakRuns },
+      gateOptions,
       summary: gateDecision.reason,
     });
     if (!dryRun) writeGoalVerdict(rootDir, verdict);
@@ -183,6 +163,12 @@ export async function executeGoalWorkOrder({
       soakResult: { ok: false, passedRuns: 0, requiredRuns: policy.soakRuns },
       tokenUsed: Number(workOrder?.tokenUsed || 0),
       autoMergeEligible: false,
+      unclaimedOracles: verifyResult.unclaimedOracles || [],
+      filesTouched: recovery.filesTouched || [],
+      gateOptions: [
+        { index: 1, label: `Explore & compile specs for goal '${goalId}' (requires agent-seat)`, command: `npx cortex goal run --id ${goalId} --mode dim --agent-cmd "<agent>"`, recommended: true },
+        { index: 2, label: 'Cancel work order', command: 'cancel' },
+      ],
       summary: verifyResult.summary || 'No compiled specs matched goal; agent-seat exploration required.',
     });
     if (!dryRun) writeGoalVerdict(rootDir, verdict);
@@ -280,7 +266,7 @@ export async function executeGoalWorkOrder({
       return { ok: false, decision: 'QUARANTINE_DEFECT', verdict };
     }
   } else if (specsHealed.length > 0) {
-    assertionGuardPassed = false;
+    assertionGuardPassed = Boolean(recovery.treeGuardPassed);
   }
 
   // 6. Soak Burn-In, Typecheck, SOLID & Auto-Merge Governor
@@ -288,7 +274,13 @@ export async function executeGoalWorkOrder({
   const defectsFiled = [...new Set([...(Array.isArray(verifyResult.defectsFiled) ? verifyResult.defectsFiled : []), ...closedLoopDefects])];
   const solidPassed = Boolean(verifyResult.solidPassed);
   const typecheckPassed = Boolean(verifyResult.typecheckPassed);
-  const allCoreChecksGreen = solidPassed && typecheckPassed && soakEval.ok && assertionGuardPassed;
+  const declaredOracleIds = (Array.isArray(payload.oracles) ? payload.oracles : [])
+    .map((o) => String(typeof o === 'string' ? o : o?.id || '').trim())
+    .filter(Boolean);
+  const verifiedLower = new Set((Array.isArray(verifyResult.oraclesVerified) ? verifyResult.oraclesVerified : []).map((o) => String(o).toLowerCase()));
+  const missingOracles = declaredOracleIds.filter((id) => !verifiedLower.has(id.toLowerCase()));
+  const oraclesComplete = missingOracles.length === 0;
+  const allCoreChecksGreen = solidPassed && typecheckPassed && soakEval.ok && assertionGuardPassed && oraclesComplete;
   const status =
     defectsFiled.length > 0 ? 'defect_found' : allCoreChecksGreen ? 'passed' : 'quarantined';
   const totalTokens = Number(verifyResult.tokenUsed || 0) + extraTokenUsed;
@@ -331,6 +323,7 @@ export async function executeGoalWorkOrder({
   if (!typecheckPassed) summaryParts.push('TypeScript check failed.');
   if (!solidPassed) summaryParts.push('SOLID audit failed.');
   if (!assertionGuardPassed) summaryParts.push('Assertion guard unverified for healed spec.');
+  if (!oraclesComplete) summaryParts.push(`Oracle(s) not verified: ${missingOracles.join(', ')}.`);
   summaryParts.push(soakEval.reason);
 
   let prUrl = verifyResult.prUrl || null;
@@ -359,7 +352,24 @@ export async function executeGoalWorkOrder({
     summary: verifyResult.summary || summaryParts.join(' '),
   });
 
-  // 8. Opt-In Git Branch & PR Publishing (--publish-pr / CORTEX_PUBLISH_PR=1)
+  // 8. Write the verdict BEFORE publishing so the PR contains it; re-write with prUrl afterwards.
+  const touchedFiles = [
+    ...new Set(
+      [
+        ...(recovery.filesTouched || []),
+        ...specsCreated,
+        ...specsHealed,
+        ...specsPromoted,
+        ...defectsFiled,
+        '.agents/domain/soak-ledger.json',
+      ].filter((f) => typeof f === 'string' && f)
+    ),
+  ];
+  verdict = buildGoalVerdict({ ...verdict, filesTouched: touchedFiles });
+  let verdictRel = '';
+  if (!dryRun) verdictRel = writeGoalVerdict(rootDir, verdict).relPath;
+
+  // Opt-In Git Branch & PR Publishing (--publish-pr / CORTEX_PUBLISH_PR=1)
   if (status === 'passed' && !dryRun && publishPr && typeof prPublisher === 'function') {
     publishResult = await prPublisher({
       rootDir,
@@ -368,6 +378,7 @@ export async function executeGoalWorkOrder({
       policy,
       autoMergeEligible: verdict.autoMergeEligible,
       baseBranch,
+      touchedFiles: [...touchedFiles, verdictRel].filter(Boolean),
     });
     if (publishResult?.prUrl || publishResult?.branchName) {
       prUrl = publishResult.prUrl || prUrl;
@@ -377,10 +388,10 @@ export async function executeGoalWorkOrder({
         branchName,
         prUrl,
       });
+      writeGoalVerdict(rootDir, verdict);
     }
   }
 
-  if (!dryRun) writeGoalVerdict(rootDir, verdict);
   if (cloudClient?.postVerdict) {
     await cloudClient.postVerdict(goalRunId, {
       ...verdict,

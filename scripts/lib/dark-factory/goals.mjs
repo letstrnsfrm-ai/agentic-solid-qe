@@ -9,6 +9,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { loadOntology, applyOntologyPatch, compileOntologyIndex } from '../ontology.mjs';
 import { runReuseAdvisor } from '../reuse-cli.mjs';
+import { seedOntologyFile } from '../ontology/infer.mjs';
+import { findClaimedOracles } from './verify-goal-runner.mjs';
 import { assertNoSecretsInObject } from '../domain-learning/secret-guard.mjs';
 
 export const GOALS_REL_PATH = '.agents/domain/goals.json';
@@ -139,6 +141,9 @@ export function validateGoals(doc) {
         }
         if (!VALID_ORACLE_TYPES.has(o.type)) {
           errors.push(`${oPrefix}.type must be one of ui|api|url|invariant|nfr.`);
+        }
+        if (o.expected !== undefined && (typeof o.expected !== 'string' || o.expected.length > 240)) {
+          errors.push(`${oPrefix}.expected must be a string (<= 240 chars).`);
         }
       }
     }
@@ -277,9 +282,18 @@ export function syncGoalsToOntology(rootDir = process.cwd(), { dryRun = false, f
   const check = validateGoals(loaded.data);
   if (!check.valid) return { ok: false, errors: check.errors };
 
-  const ont = loadOntology(rootDir)?.ontology || null;
+  let ont = loadOntology(rootDir)?.ontology || null;
   if (!ont) {
-    return { ok: false, errors: ['Ontology not found. Run `npx cortex ontology --seed` first.'] };
+    // Lazily seed a minimal ontology so first-run sync never dead-ends.
+    try {
+      if (!dryRun) seedOntologyFile(rootDir, {});
+      ont = loadOntology(rootDir)?.ontology || null;
+    } catch {
+      ont = null;
+    }
+  }
+  if (!ont) {
+    return { ok: false, errors: ['Ontology not found and auto-seed failed. Run `npx cortex ontology --seed` first.'] };
   }
   const newInvariants = compileGoalsToOntologyInvariants(loaded.data.goals, ont);
   if (newInvariants.length === 0) {
@@ -325,6 +339,7 @@ export function planGoals(rootDir = process.cwd(), { goalId = '', filePath = GOA
     });
     const oracleIds = (goal.oracles || []).map((o) => `inv-${goal.id}-${o.id}`.slice(0, 80));
     const uncoveredOracles = oracleIds.filter((id) => uncoveredInvIds.has(id)).length;
+    const claims = findClaimedOracles(rootDir, goal.oracles || []);
     return {
       id: goal.id,
       riskTier: goal.riskTier,
@@ -334,6 +349,8 @@ export function planGoals(rootDir = process.cwd(), { goalId = '', filePath = GOA
       routes: goal.routes,
       oracleCount: (goal.oracles || []).length,
       uncoveredOracles,
+      claimedOracles: claims.claimed,
+      unclaimedOracles: claims.unclaimed,
       reuseTier: reuse.tier,
       matchedSpecs: reuse.matchedSpecs || [],
       recommendedCommand: reuse.recommendedCommand || `npx cortex orchestrate --autonomous loop --goal "${goal.objective}"`,
@@ -352,7 +369,7 @@ export function formatGoalPlanCompact(planResult) {
   for (const p of planResult.plans.slice(0, 6)) {
     const specs = p.matchedSpecs.length > 0 ? `specs:${p.matchedSpecs.length}` : 'specs:0';
     lines.push(
-      `GOAL   | [${p.riskTier.toUpperCase()}] ${p.id} | ${p.reuseTier} | ${specs} | oracles:${p.oracleCount} | ${p.routes[0]} -> ${p.recommendedCommand}`
+      `GOAL   | [${p.riskTier.toUpperCase()}] ${p.id} | ${p.reuseTier} | ${specs} | oracles:${p.oracleCount} (claimed:${(p.claimedOracles || []).length}${(p.unclaimedOracles || []).length > 0 ? ` unclaimed:${p.unclaimedOracles.join(',')}` : ''}) | ${p.routes[0]} -> ${p.recommendedCommand}`
     );
   }
   if (planResult.plans.length > 6) {

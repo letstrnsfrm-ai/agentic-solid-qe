@@ -1,0 +1,79 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/letstrnsfrm-ai/agentic-solid-qe/schemas/soak-ledger.schema.json",
+  "title": "Agentic-SOLID-QE Shadow Soak Ledger",
+  "type": "object",
+  "required": [
+    "schemaVersion",
+    "specs"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "type": "string",
+      "const": "1.0.0"
+    },
+    "specs": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "required": [
+          "specPath",
+          "status",
+          "consecutivePasses",
+          "requiredPasses"
+        ],
+        "properties": {
+          "specPath": {
+            "type": "string",
+            "pattern": "^tests/.+\\.spec\\.ts$"
+          },
+          "riskTier": {
+            "type": "string"
+          },
+          "requiredPasses": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "consecutivePasses": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Per-repeat ticks: each internal --repeat run counts once."
+          },
+          "distinctGoalRuns": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "minDistinctRuns": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "totalRuns": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "failures": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "status": {
+            "enum": [
+              "shadow",
+              "ready_to_promote",
+              "quarantined",
+              "promoted"
+            ]
+          },
+          "lastRunAt": {
+            "type": "string"
+          },
+          "promotedTag": {
+            "type": "string"
+          },
+          "promotedAt": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  }
+}
