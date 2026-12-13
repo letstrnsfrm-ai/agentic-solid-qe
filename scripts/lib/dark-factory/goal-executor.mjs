@@ -266,7 +266,7 @@ export async function executeGoalWorkOrder({
       return { ok: false, decision: 'QUARANTINE_DEFECT', verdict };
     }
   } else if (specsHealed.length > 0) {
-    assertionGuardPassed = false;
+    assertionGuardPassed = Boolean(recovery.treeGuardPassed);
   }
 
   // 6. Soak Burn-In, Typecheck, SOLID & Auto-Merge Governor

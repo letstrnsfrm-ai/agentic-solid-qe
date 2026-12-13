@@ -122,11 +122,13 @@ export function guardTreeChanges(rootDir, before, { blockWeakening = true, phase
   for (const rel of changedFiles) {
     const b = before.get(rel).toString('utf8');
     const a = after.get(rel).toString('utf8');
-    if (isSpec(rel)) {
-      changedSpecs.push(rel);
-      if (!beforeSample) {
-        beforeSample = b;
-        afterSample = a;
+    if (rel.startsWith('tests/') && rel.endsWith('.ts')) {
+      if (isSpec(rel)) {
+        changedSpecs.push(rel);
+        if (!beforeSample) {
+          beforeSample = b;
+          afterSample = a;
+        }
       }
       const guard = evaluateAssertionPreservation(b, a, { blockWeakening });
       for (const v of guard.violations) violations.push(`[${rel}] ${v}`);
@@ -136,15 +138,15 @@ export function guardTreeChanges(rootDir, before, { blockWeakening = true, phase
       } else if (/\bexpect\s*\(/.test(a) && countMatches(a, /\bexpect\s*\(/g) > countMatches(b, /\bexpect\s*\(/g)) {
         violations.push(`[${rel}] SOLID violation: expect() introduced into src/ during ${phase}.`);
       }
-      if (phase === 'heal' && /^src\/(?:pages|components)\//.test(rel)) {
+      if (phase === 'heal' && !frozen(rel)) {
         if (countMatches(a, READ_CALL_RE) < countMatches(b, READ_CALL_RE)) {
-          violations.push(`[${rel}] Page-object hollowing blocked: live read-calls (textContent/inputValue/count/...) were removed.`);
+          violations.push(`[${rel}] Source hollowing blocked: live read-calls (textContent/inputValue/count/...) were removed.`);
         }
         if (countMatches(a, LITERAL_RETURN_RE) > countMatches(b, LITERAL_RETURN_RE)) {
-          violations.push(`[${rel}] Page-object hollowing blocked: constant-literal return introduced.`);
+          violations.push(`[${rel}] Source hollowing blocked: constant-literal return introduced.`);
         }
         if (countMatches(a, CATCH_RETURN_RE) > countMatches(b, CATCH_RETURN_RE)) {
-          violations.push(`[${rel}] Page-object hollowing blocked: catch-fallback return introduced.`);
+          violations.push(`[${rel}] Source hollowing blocked: catch-fallback return introduced.`);
         }
       }
     }

@@ -301,7 +301,7 @@ jobs:
   shadow-soak:
     name: Dark Factory Shadow Soak (@shadow, non-blocking)
     if: github.event_name != 'pull_request'
-    needs: solid-gate
+    needs: architecture-gate
     continue-on-error: true
     runs-on: ubuntu-latest
     timeout-minutes: 15

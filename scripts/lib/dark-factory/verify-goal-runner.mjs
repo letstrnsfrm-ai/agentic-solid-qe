@@ -24,11 +24,15 @@ function readSafeSpecContent(rootDir, specRel) {
   }
 }
 
+function escapeRegExp(str) {
+  return String(str || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
 function extractOracleTagsFromSpecs(rootDir, specs = []) {
   const found = new Set();
   for (const sp of specs) {
     const content = readSafeSpecContent(rootDir, sp);
-    for (const m of content.matchAll(/@oracle:([a-z0-9][a-z0-9-]{1,63})/gi)) {
+    for (const m of content.matchAll(/@oracle:([a-z0-9][a-z0-9_-]{1,63})/gi)) {
       found.add(m[1].toLowerCase());
     }
   }
@@ -61,7 +65,7 @@ export function verifyOraclesFromReports(oracleIds = [], perRunReports = []) {
   const skipped = [];
   const notExecuted = [];
   for (const id of oracleIds) {
-    const re = new RegExp(`@oracle:${id.replace(/[^a-z0-9-]/gi, '')}(?![a-z0-9-])`, 'i');
+    const re = new RegExp(`@oracle:${escapeRegExp(id)}(?![a-z0-9_-])`, 'i');
     let executed = reports.length > 0;
     let allPassed = reports.length > 0;
     let anySkipped = false;
@@ -198,7 +202,7 @@ export function createRealVerifyGoalRunner({
     const explicitSpecsGiven = Array.isArray(payload.specs) && payload.specs.length > 0;
     let grep = '';
     if (oracleClaims.declared.length > 0 && !explicitSpecsGiven) {
-      grep = `@oracle:(${oracleClaims.declared.join('|')})${hasShadow ? '|@shadow' : ''}`;
+      grep = `@oracle:(${oracleClaims.declared.map(escapeRegExp).join('|')})${hasShadow ? '|@shadow' : ''}`;
     }
 
     const deployedUrl = typeof payload.deployedUrl === 'string' && /^https?:\/\//i.test(payload.deployedUrl.trim())
@@ -263,12 +267,13 @@ export function createRealVerifyGoalRunner({
       });
       const tickList = stageClean && ticks.length > 0 ? ticks : [false];
       try {
+        const defaultDistinct = policy?.mode === 'dark' || policy?.mergePolicy === 'auto_merge' ? 2 : 1;
         const entry = recordShadowImpl(rootDir, {
           specPath: sp,
           passed: tickList.every(Boolean),
           ticks: tickList,
           requiredPasses: requiredRuns,
-          minDistinctRuns: Number(policy?.shadowMinDistinctRuns || 1),
+          minDistinctRuns: Number(policy?.shadowMinDistinctRuns ?? defaultDistinct),
           riskTier: payload.riskTier || 'p1',
         });
         shadowRecorded.push(entry);

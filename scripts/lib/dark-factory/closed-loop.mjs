@@ -320,6 +320,7 @@ export async function runClosedLoopRecovery({
   const defectsFiled = [];
   let beforeSpec = '';
   let afterSpec = '';
+  let treeGuardPassed = false;
   const guardViolations = [];
 
   // 1. Missing coverage delegation (FRESH_EXPLORE / RESUME_EXPLORE)
@@ -416,16 +417,13 @@ export async function runClosedLoopRecovery({
           guardViolations.push(...diffCheck.violations);
         } else {
           filesTouched.push(...diffCheck.filesTouched);
+          treeGuardPassed = true;
           if (diffCheck.changedSpecs.length > 0) {
             specsHealed.push(...diffCheck.changedSpecs);
             beforeSpec = diffCheck.beforeSample;
             afterSpec = diffCheck.afterSample;
           } else if (Array.isArray(healRes.healedSpecs) && healRes.healedSpecs.length > 0) {
             specsHealed.push(...healRes.healedSpecs);
-            const firstSpec = healRes.healedSpecs[0] || '';
-            const firstBuf = treeSnap.get(firstSpec);
-            beforeSpec = firstBuf ? firstBuf.toString('utf8') : firstSpec;
-            afterSpec = beforeSpec;
           }
           currentVerify = await verifyRunner({ rootDir, workOrder, reuse: currentReuse, policy });
           const postSoak = evaluateSoakImpl(currentVerify?.repeatSummary || {}, policy);
@@ -455,6 +453,7 @@ export async function runClosedLoopRecovery({
           if (!preDefects.has(df) && /\/DEFECT-[^/]+\.md$/i.test(df)) defectsFiled.push(df);
         }
         filesTouched.push(...diffCheck.filesTouched);
+        treeGuardPassed = true;
         if (diffCheck.changedSpecs.length > 0) {
           specsHealed.push(...diffCheck.changedSpecs);
           beforeSpec = beforeSpec || diffCheck.beforeSample;
@@ -476,6 +475,7 @@ export async function runClosedLoopRecovery({
     defectsFiled,
     beforeSpec,
     afterSpec,
+    treeGuardPassed,
     guardViolations,
   };
 }

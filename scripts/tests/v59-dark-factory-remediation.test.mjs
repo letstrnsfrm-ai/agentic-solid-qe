@@ -21,6 +21,7 @@ import { recordShadowRun, loadSoakLedger } from '../lib/dark-factory/shadow-prom
 import { runLocalGoals, resolveEffectivePolicy, readDotEnvValue } from '../lib/dark-factory/goal-cli.mjs';
 import { auditSpecDeterminism, detectMultiSquadLayout } from '../lib/audit-solid-rules.mjs';
 import { addHypothesis, resolveHypothesis } from '../lib/domain-learning/hypotheses-store.mjs';
+import { verifyOraclesFromReports } from '../lib/dark-factory/verify-goal-runner.mjs';
 
 const tmp = (p) => fs.mkdtempSync(path.join(os.tmpdir(), `asqe-v59-${p}-`));
 const write = (root, rel, body) => {
@@ -335,17 +336,7 @@ test('v59 Gate 4 (real audit-solid.mjs): accepts a brand-new spec tagged solely 
     write(
       root,
       'tests/new-flow.spec.ts',
-      [
-        "import { test, expect } from '../src/fixtures/app.fixture';",
-        "test.describe('New Flow [@shadow @oracle:new-flow]', () => {",
-        "  test('verifies new flow', async ({ homePage }) => {",
-        "    await test.step('verify heading', async () => {",
-        "      await expect(homePage.heading).toHaveText('Welcome');",
-        '    });',
-        '  });',
-        '});',
-        '',
-      ].join('\n')
+      "import { test, expect } from '../src/fixtures/app.fixture';\ntest.describe('New Flow [@shadow @oracle:new-flow]', () => {\n  test('verifies new flow', async ({ homePage }) => {\n    await test.step('verify heading', async () => { await expect(homePage.heading).toHaveText('Welcome'); });\n  });\n});\n"
     );
     const auditScript = path.resolve(process.cwd(), 'scripts/audit-solid.mjs');
     const res = spawnSync(process.execPath, [auditScript], { cwd: root, encoding: 'utf8' });
@@ -478,6 +469,26 @@ test('v59 CLI: goal init --json scaffolds goals.json, autonomy-policy.json, onto
     assert.equal(typeof parsed.scaffold?.prerequisites?.ok, 'boolean');
     assert.equal(fs.existsSync(path.join(root, '.agents/domain/goals.json')), true);
     assert.equal(fs.existsSync(path.join(root, '.agents/domain/autonomy-policy.json')), true);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('v59 PR #139 nits: src/helpers hollowing, tests/helpers weakening, dark minDistinctRuns=2, underscore oracle IDs', () => {
+  const root = tmp('nits');
+  try {
+    write(root, 'src/shared/calc.ts', 'export async function total(l) { return await l.textContent(); }\n');
+    write(root, 'tests/helpers/assert.ts', 'export async function ok(p) { await expect(p).toHaveText("a"); }\n');
+    const snap = snapshotTree(root);
+    write(root, 'src/shared/calc.ts', 'export async function total() { return "0"; }\n');
+    write(root, 'tests/helpers/assert.ts', 'export async function ok() {}\n');
+    const chk = guardTreeChanges(root, snap, { phase: 'heal' });
+    assert.equal(chk.ok, false);
+    assert.ok(chk.violations.some((v) => /src\/shared\/calc\.ts/.test(v)));
+    assert.ok(chk.violations.some((v) => /tests\/helpers\/assert\.ts/.test(v)));
+    assert.equal(defaultPolicyForMode('dark').shadowMinDistinctRuns, 2);
+    const rep = [{ perTest: [{ fullTitle: 't @oracle:order_total_1', outcome: 'passed' }] }];
+    assert.deepEqual(verifyOraclesFromReports(['order_total_1'], rep).verified, ['order_total_1']);
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }

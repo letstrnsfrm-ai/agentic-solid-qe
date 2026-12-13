@@ -45,7 +45,7 @@ export function defaultPolicyForMode(mode = 'dim') {
       maxConsecutiveFailures: 3,
     },
     soakRuns: safeMode === 'guided' ? 1 : 3,
-    shadowMinDistinctRuns: 1,
+    shadowMinDistinctRuns: safeMode === 'dark' ? 2 : 1,
     mergePolicy: safeMode === 'guided' ? 'pr_review' : 'shadow_promote',
     assertionGuard: {
       strict: true,
