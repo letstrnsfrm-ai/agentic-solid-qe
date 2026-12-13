@@ -287,3 +287,94 @@ test('audit-solid.mjs CLI supports --json and --files end-to-end on a temp works
     fs.rmSync(tmp, { recursive: true, force: true });
   }
 });
+
+test('review nit 1: narrows setTimeout, non-Playwright { timeout } literals, describe-scoped duplicate titles, and comma-separated safe root tags', () => {
+  // 1a. Non-Playwright config { timeout: 30000 }, @timer-reason, and src/shared/ are NOT falsely flagged
+  const helperCode = `
+    const retryPolicy = { timeout: 30000, retries: 2 };
+    // @timer-reason: exponential backoff for webhook delivery polling
+    const delay = (ms: number) => new Promise((r) => setTimeout(r, ms));
+    export { retryPolicy, delay };
+  `;
+  assert.deepEqual(analyzePlaywrightFile('src/api/webhook.helper.ts', helperCode), []);
+  assert.deepEqual(
+    analyzePlaywrightFile('src/shared/api/backoff.helper.ts', 'export const wait = () => setTimeout(() => {}, 50);'),
+    []
+  );
+
+  // 1b. Same test title under DIFFERENT test.describe() blocks is allowed; under SAME describe is blocked
+  const tmp = makeTmpDir('asqe-nit1-');
+  try {
+    const adminSpec = writeFile(
+      tmp,
+      'tests/admin.spec.ts',
+      `test.describe('Admin portal @p0', () => {\n  test('Views account summary dashboard @p0', async () => {});\n});\n`
+    );
+    const viewerSpec = writeFile(
+      tmp,
+      'tests/viewer.spec.ts',
+      `test.describe('Viewer portal @p0', () => {\n  test('Views account summary dashboard @p0', async () => {});\n});\n`
+    );
+    const dupAdminSpec = writeFile(
+      tmp,
+      'tests/admin-extra.spec.ts',
+      `test.describe('Admin portal @regression', () => {\n  test('Views account summary dashboard @regression', async () => {});\n});\n`
+    );
+    const okRes = auditDuplicatesAndSharedModules(tmp, { specFiles: [adminSpec, viewerSpec] });
+    assert.equal(okRes.violations.filter((v) => v.includes('[Duplicate Test Title]')).length, 0);
+
+    const dupRes = auditDuplicatesAndSharedModules(tmp, { specFiles: [adminSpec, dupAdminSpec] });
+    assert.equal(dupRes.violations.filter((v) => v.includes('[Duplicate Test Title]')).length, 1);
+
+    // 1c. Comma-separated safe root tags (e.g. 'header, nav', 'form, [role="dialog"], main') are safe
+    const navComp = writeFile(
+      tmp,
+      'src/components/nav-bar.component.ts',
+      `export class NavBarComponent { constructor(p: any) { this.a = p.locator('header, nav'); this.b = p.locator('form, [role="dialog"], main'); } }\n`
+    );
+    const locViolations = [];
+    auditLocatorStrength(tmp, [navComp], [], { violations: locViolations });
+    assert.deepEqual(locViolations, []);
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test('review nits 3 & 4: non-git / no-HEAD workspace degrades similarity ratchet to advisory and fresh init scaffold passes audit with 0 violations', () => {
+  const tmp = makeTmpDir('asqe-nit34-');
+  try {
+    const syncScript = path.join(REPO_ROOT, 'scripts', 'sync-skills.mjs');
+    const initRes = spawnSync(process.execPath, [syncScript, 'init', '--reset', '--url', 'https://example.test'], {
+      cwd: tmp,
+      encoding: 'utf8',
+    });
+    assert.equal(initRes.status, 0, `init failed: ${initRes.stderr}`);
+
+    // Day-one non-git audit must pass with 0 violations (naming gate & all scaffolded files clean)
+    const auditRes = spawnSync(process.execPath, [path.join(tmp, 'scripts', 'audit-solid.mjs'), '--json'], {
+      cwd: tmp,
+      encoding: 'utf8',
+    });
+    assert.equal(auditRes.status, 0, `scaffold audit failed: ${auditRes.stdout}\n${auditRes.stderr}`);
+    const parsed = JSON.parse(auditRes.stdout);
+    assert.equal(parsed.ok, true);
+    assert.equal(parsed.counts.violations, 0);
+
+    // Adding two similar components in a non-git repo degrades similarity to advisory (warning, exit 0)
+    const compBody = (cls) =>
+      `import { Locator, Page } from '@playwright/test';\nimport { IdentifiableComponent } from '@contracts/identifiable-component.contract';\nexport class ${cls} implements IdentifiableComponent {\n  readonly root: Locator;\n  readonly a: Locator;\n  readonly b: Locator;\n  readonly c: Locator;\n  constructor(page: Page) {\n    this.root = page.locator('main');\n    this.a = page.getByLabel('Email');\n    this.b = page.getByLabel('Password');\n    this.c = page.getByRole('button', { name: 'Continue' });\n  }\n}\n`;
+    writeFile(tmp, 'src/components/alpha-form.component.ts', compBody('AlphaFormComponent'));
+    writeFile(tmp, 'src/components/beta-form.component.ts', compBody('BetaFormComponent'));
+
+    const nonGitAudit = spawnSync(process.execPath, [path.join(tmp, 'scripts', 'audit-solid.mjs'), '--json'], {
+      cwd: tmp,
+      encoding: 'utf8',
+    });
+    assert.equal(nonGitAudit.status, 0, `non-git similarity should be advisory: ${nonGitAudit.stdout}`);
+    const parsedNonGit = JSON.parse(nonGitAudit.stdout);
+    assert.equal(parsedNonGit.counts.violations, 0);
+    assert.ok(parsedNonGit.warnings.some((w) => w.rule === 'Duplicate Locator Similarity'));
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});

@@ -71,8 +71,9 @@ function classifyBrittleSelector(rawSelector, allowedCssPrefixes = []) {
     return null;
   }
 
-  // Simple semantic root tag (e.g. `body`, `main`, `dialog`, `form`, `header`, `nav`, `footer`) — safe
-  if (SAFE_ROOT_TAGS.has(withoutAttrs.toLowerCase())) {
+  // Simple semantic root tag or comma-separated list of safe semantic root tags (e.g. `header, nav`, `form, [role="dialog"], main`)
+  const commaParts = withoutAttrs.split(',').map((p) => p.trim()).filter(Boolean);
+  if (commaParts.length > 0 && commaParts.every((p) => SAFE_ROOT_TAGS.has(p.toLowerCase()))) {
     return null;
   }
 

@@ -16,7 +16,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { blankCommentsPreserveLines } from './audit-assertion-quality.mjs';
+import { blankCommentsPreserveLines, findMatchingClose } from './audit-assertion-quality.mjs';
 
 const KEBAB_TS_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*(?:\.[a-z0-9-]+)*\.ts$/;
 
@@ -233,7 +233,25 @@ export function auditDuplicatesAndSharedModules(
     }
   }
 
-  // 2. Duplicate normalized test() titles across tests/
+  // 2. Duplicate normalized test() titles (scoped by enclosing test.describe() path)
+  const extractDescribeRanges = (code) => {
+    const ranges = [];
+    const descRe = /\btest\.describe(?:\.(?:serial|parallel|only|skip|fixme))?\s*\(\s*(['"`])((?:\\.|(?!\1)[^\\\r\n])*)\1/g;
+    let dm;
+    while ((dm = descRe.exec(code)) !== null) {
+      const openParen = code.indexOf('(', dm.index);
+      const closeParen = findMatchingClose(code, openParen, '(', ')');
+      if (closeParen === -1) continue;
+      const bodyStart = code.indexOf('{', openParen);
+      if (bodyStart === -1 || bodyStart > closeParen) continue;
+      const bodyEnd = findMatchingClose(code, bodyStart, '{', '}');
+      if (bodyEnd === -1) continue;
+      const title = cleanBusinessTitle(dm[2].trim()).toLowerCase().replace(/\s+/g, ' ');
+      ranges.push({ title, start: bodyStart, end: bodyEnd });
+    }
+    return ranges;
+  };
+
   const titleToLocations = new Map();
   for (const absPath of specFiles) {
     if (!fs.existsSync(absPath)) continue;
@@ -245,16 +263,23 @@ export function auditDuplicatesAndSharedModules(
       continue;
     }
     const codeOnly = blankCommentsPreserveLines(raw);
+    const describeRanges = extractDescribeRanges(codeOnly);
     const testTitleRe = /(?<![.\w$])test(?:\.(?:only|skip|fixme))?\s*\(\s*(['"`])((?:\\.|(?!\1)[^\\\r\n])*)\1/g;
     let m;
     while ((m = testTitleRe.exec(codeOnly)) !== null) {
       const rawTitle = m[2].trim();
       const norm = cleanBusinessTitle(rawTitle).toLowerCase().replace(/\s+/g, ' ');
       if (!norm) continue;
+      const describeScope = describeRanges
+        .filter((r) => m.index >= r.start && m.index <= r.end)
+        .map((r) => r.title)
+        .filter(Boolean)
+        .join(' > ');
+      const key = `${describeScope}::${norm}`;
       const line = lineAt(codeOnly, m.index);
-      const list = titleToLocations.get(norm) || [];
+      const list = titleToLocations.get(key) || [];
       list.push({ rel, line, rawTitle });
-      titleToLocations.set(norm, list);
+      titleToLocations.set(key, list);
     }
   }
 
@@ -264,7 +289,7 @@ export function auditDuplicatesAndSharedModules(
       for (let i = 1; i < locs.length; i += 1) {
         const dup = locs[i];
         violations.push(
-          `[Duplicate Test Title] ${dup.rel}:${dup.line} duplicates test title ${JSON.stringify(dup.rawTitle)} already defined at ${first.rel}:${first.line}. | Fix: Merge duplicate test coverage or differentiate the business scenario clearly.`
+          `[Duplicate Test Title] ${dup.rel}:${dup.line} duplicates test title ${JSON.stringify(dup.rawTitle)} already defined at ${first.rel}:${first.line}. | Fix: Merge duplicate test coverage, differentiate the business scenario, or namespace under distinct test.describe() blocks.`
         );
       }
     }

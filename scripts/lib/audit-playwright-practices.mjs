@@ -69,12 +69,17 @@ export function analyzePlaywrightFile(
     );
   }
 
-  if (!normRel.startsWith('src/shared/nfr/') && !normRel.startsWith('src/shared/ui/')) {
+  const rawLines = String(rawContent || '').split(/\r?\n/);
+  const timerReasonRe = /@timer-reason\s*:\s*\S.{4,}/i;
+  if (!normRel.startsWith('src/shared/')) {
     const rawSetTimeoutRe = /\b(?:globalThis\.)?setTimeout\s*\(/g;
     while ((m = rawSetTimeoutRe.exec(codeOnly)) !== null) {
       const line = lineAt(codeOnly, m.index);
+      const curLine = rawLines[line - 1] || '';
+      const prevLine = line > 1 ? rawLines[line - 2] || '' : '';
+      if (timerReasonRe.test(curLine) || timerReasonRe.test(prevLine)) continue;
       violations.push(
-        `[Flaky Wait Ban] ${normRel}:${line} uses raw \`setTimeout()\`. | Fix: Remove timer-based sleeps and use Playwright auto-waiting locators, \`expect.poll()\`, or \`waitForResponse()\`.`
+        `[Flaky Wait Ban] ${normRel}:${line} uses raw \`setTimeout()\`. | Fix: Remove timer-based sleeps and use Playwright auto-waiting locators, \`expect.poll()\`, or \`waitForResponse()\` (or document legitimate backoff/polling with \`// @timer-reason: <reason>\`).`
       );
     }
   }
@@ -99,7 +104,6 @@ export function analyzePlaywrightFile(
     );
   }
 
-  const rawLines = String(rawContent || '').split(/\r?\n/);
   const forceReasonRe = /@force-reason\s*:\s*\S.{4,}/i;
   const forceTrueRe = /\{[^{}\r\n]*\bforce\s*:\s*true\b[^{}\r\n]*\}/g;
   while ((m = forceTrueRe.exec(codeOnly)) !== null) {
@@ -112,12 +116,10 @@ export function analyzePlaywrightFile(
     );
   }
 
-  // 3. [Inflated Action Timeout] — per-action / per-assertion { timeout: N } > 15_000ms
-  //    (Excludes `test.describe.configure({ timeout: ... })` which has its own 60s policy check)
-  const actionTimeoutRe = /\{[^{}\r\n]*\btimeout\s*:\s*([0-9_]+)\b[^{}\r\n]*\}/g;
-  while ((m = actionTimeoutRe.exec(codeOnly)) !== null) {
-    const prefix = codeOnly.slice(Math.max(0, m.index - 40), m.index);
-    if (/\btest\.describe\.configure\s*\(\s*$/.test(prefix)) continue;
+  // 3. [Inflated Action Timeout] — Playwright action/assertion { timeout: N } > maxActionTimeoutMs (default 15s)
+  const pwTimeoutCallRe =
+    /\.(?:click|dblclick|fill|type|press|pressSequentially|check|uncheck|hover|focus|tap|selectOption|setInputFiles|clear|dragTo|scrollIntoViewIfNeeded|waitFor|waitForSelector|waitForEvent|waitForResponse|waitForRequest|waitForURL|waitForLoadState|waitForFunction|goto|reload|goBack|goForward|screenshot|textContent|innerText|innerHTML|inputValue|getAttribute|isVisible|isHidden|isEnabled|isDisabled|isChecked|isEditable|toBeVisible|toBeHidden|toBeAttached|toBeEnabled|toBeDisabled|toBeChecked|toBeEditable|toBeEmpty|toBeFocused|toBeInViewport|toHaveText|toContainText|toHaveValue|toHaveValues|toHaveCount|toHaveURL|toHaveTitle|toHaveAttribute|toHaveClass|toContainClass|toHaveCSS|toHaveId|toHaveRole|toHaveAccessibleName|toHaveAccessibleDescription|toHaveAccessibleErrorMessage|toHaveScreenshot|toMatchAriaSnapshot|toPass)\s*\([^)\r\n]*\{[^{}\r\n]*\btimeout\s*:\s*([0-9_]+)\b/g;
+  while ((m = pwTimeoutCallRe.exec(codeOnly)) !== null) {
     const ms = Number(m[1].replace(/_/g, ''));
     if (Number.isFinite(ms) && ms > maxActionTimeoutMs) {
       const line = lineAt(codeOnly, m.index);
