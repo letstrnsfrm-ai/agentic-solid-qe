@@ -100,15 +100,20 @@ export default defineConfig({
       },
       ...(hasAuthSetup ? { dependencies: ['setup'] } : {}),
     },
-    {
-      name: 'firefox',
-      use: { ...devices['Desktop Firefox'], ...authStorageState },
-      ...(hasAuthSetup ? { dependencies: ['setup'] } : {}),
-    },
-    {
-      name: 'webkit',
-      use: { ...devices['Desktop Safari'], ...authStorageState },
-      ...(hasAuthSetup ? { dependencies: ['setup'] } : {}),
-    },
+    // Cross-browser projects are opt-in (CROSS_BROWSER=1) so `npx playwright test` works out-of-the-box with Chromium-only installs.
+    ...(process.env.CROSS_BROWSER === '1'
+      ? [
+          {
+            name: 'firefox',
+            use: { ...devices['Desktop Firefox'], ...authStorageState },
+            ...(hasAuthSetup ? { dependencies: ['setup'] } : {}),
+          },
+          {
+            name: 'webkit',
+            use: { ...devices['Desktop Safari'], ...authStorageState },
+            ...(hasAuthSetup ? { dependencies: ['setup'] } : {}),
+          },
+        ]
+      : []),
   ],
 });

@@ -1784,7 +1784,7 @@ export async function runAutonomousStep(
         chosenLabel: vRes.ok
           ? `Auto-healed ${isSharedTarget ? 'shared ' : ''}locator drift (${applied?.componentMatch?.file || 'component'})`
           : `Heal ${vRes.rolledBack ? 'rolled back' : 'failed'} (${applied?.componentMatch?.file || 'component'})`,
-        command: isSharedTarget ? 'npx cortex orchestrate --heal-action apply --verify-affected' : 'npx cortex orchestrate --heal-action apply',
+        command: 'npx cortex orchestrate --heal-action apply --verify-affected',
         rationale: ranked.rationale,
         alternatives: ranked.alternatives,
         outcome: vRes.ok ? 'success' : 'failed',

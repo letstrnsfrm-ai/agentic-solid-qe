@@ -17,9 +17,9 @@ Token-efficient QE workflow (`agent-browser`, `cortex`, `@playwright/test`). Ent
 - `agent-browser`: Compact live browser CLI syntax.
 
 ## Non-Negotiable Guardrails
-1. **Context & Spec-First Reuse:** Run `--context` (`≤ 400` tok) or `--reuse` before reads/browser: `SPEC_REUSE` (`--tape clone|patch`/extend spec) ➔ `RESUME_EXPLORE` (`--checkpoint`/`--from-seed`/`--from-spec`) ➔ `FRESH_EXPLORE`.
-2. **Lazy References:** Open `references/*.md` (`≤ 800` tok) *only* for active topic (`onboarding-and-upgrade.md`, `spec-first-reuse.md`).
-3. **Compact Loop:** Use `--loop --compact`, `--explore`, `--verify --fast`, `--verify`.
+1. **Context & Spec-First Reuse:** Run `--context` (`≤ 400` tok) or `--reuse` first: `SPEC_REUSE` (`--tape clone|patch`/extend spec) ➔ `RESUME_EXPLORE` (`--checkpoint`/`--from-seed`/`--from-spec`) ➔ `FRESH_EXPLORE`.
+2. **Lazy Skills & Refs:** Never bulk-read multiple `SKILL.md` files upfront; open only the active `SKILL.md` or `references/*.md` (`≤ 800` tok) when needed.
+3. **Batched Loop:** Use `--loop --compact`, `--explore`, `verify:fast -- --specs <spec>` (1-call check+run), and `--heal-action apply --verify-affected`.
 4. **SOLID `src/` & Specs:** Zero `expect()` in `src/` (`≤ 150`L). Specs use `*.builder.ts` + `app.fixture.ts` + `test.step()`.
 5. **Write-Routing:** Never edit core `SKILL.md` for app/team rules; route quirks ➔ `.agents/domain/`, team rules ➔ `.agents/overrides/<topic>.md` (`**Scope:**`, `≤ 800` tok; split, never summarize).
 6. **Budgets:** `audit:solid` enforces `AGENTS.md`/`copilot-instructions.md ≤ 600`, `SKILL.md ≤ 500`, `references/` & `overrides/ ≤ 800`, zero orphans.

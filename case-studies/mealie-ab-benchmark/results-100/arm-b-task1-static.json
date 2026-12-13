@@ -1,0 +1,93 @@
+{
+  "gradedAt": "2026-12-13T14:51:06.293Z",
+  "workspace": "/tmp/asqe-mealie-100/arm-b-vanilla",
+  "staticQuality": {
+    "specFileCount": 13,
+    "supportFileCount": 44,
+    "totalLoc": 4544,
+    "specLoc": 950,
+    "supportLoc": 3594,
+    "testCount": 31,
+    "totalExpects": 104,
+    "skippedTests": 0,
+    "waitForTimeoutCount": 0,
+    "expectsInSupportFiles": 0,
+    "perSpecAssertions": {
+      "tests/auth.setup.ts": {
+        "tests": 1,
+        "expects": 0,
+        "skips": 0
+      },
+      "tests/auth.spec.ts": {
+        "tests": 2,
+        "expects": 10,
+        "skips": 0
+      },
+      "tests/day100-growth.spec.ts": {
+        "tests": 5,
+        "expects": 24,
+        "skips": 0
+      },
+      "tests/meal-planner.spec.ts": {
+        "tests": 1,
+        "expects": 2,
+        "skips": 0
+      },
+      "tests/mealie-api-organizers-and-household.spec.ts": {
+        "tests": 3,
+        "expects": 11,
+        "skips": 0
+      },
+      "tests/mealie-api-recipes.spec.ts": {
+        "tests": 7,
+        "expects": 19,
+        "skips": 0
+      },
+      "tests/recipe-creation-matrix.spec.ts": {
+        "tests": 1,
+        "expects": 3,
+        "skips": 0
+      },
+      "tests/recipe-deletion-matrix.spec.ts": {
+        "tests": 1,
+        "expects": 2,
+        "skips": 0
+      },
+      "tests/recipe-editing-matrix.spec.ts": {
+        "tests": 1,
+        "expects": 3,
+        "skips": 0
+      },
+      "tests/recipe-search-matrix.spec.ts": {
+        "tests": 1,
+        "expects": 3,
+        "skips": 0
+      },
+      "tests/recipes.spec.ts": {
+        "tests": 5,
+        "expects": 17,
+        "skips": 0
+      },
+      "tests/shopping-lists-matrix.spec.ts": {
+        "tests": 1,
+        "expects": 3,
+        "skips": 0
+      },
+      "tests/shopping-lists.spec.ts": {
+        "tests": 2,
+        "expects": 7,
+        "skips": 0
+      }
+    },
+    "defectReports": [],
+    "violations": []
+  },
+  "typecheck": {
+    "passed": true,
+    "exitCode": 0,
+    "errorCount": 0,
+    "sampleErrors": []
+  },
+  "assertionDiff": null,
+  "stability": null
+}

@@ -1,0 +1,81 @@
+{
+  "gradedAt": "2026-12-13T13:17:59.877Z",
+  "workspace": "/tmp/asqe-mealie-ab/arm-a-asqe",
+  "staticQuality": {
+    "specFileCount": 5,
+    "supportFileCount": 44,
+    "totalLoc": 3977,
+    "specLoc": 398,
+    "supportLoc": 3579,
+    "testCount": 11,
+    "totalExpects": 36,
+    "skippedTests": 0,
+    "waitForTimeoutCount": 0,
+    "expectsInSupportFiles": 0,
+    "perSpecAssertions": {
+      "tests/auth.setup.ts": {
+        "tests": 1,
+        "expects": 0,
+        "skips": 0
+      },
+      "tests/auth.spec.ts": {
+        "tests": 2,
+        "expects": 10,
+        "skips": 0
+      },
+      "tests/meal-planner.spec.ts": {
+        "tests": 1,
+        "expects": 2,
+        "skips": 0
+      },
+      "tests/recipes.spec.ts": {
+        "tests": 5,
+        "expects": 17,
+        "skips": 0
+      },
+      "tests/shopping-lists.spec.ts": {
+        "tests": 2,
+        "expects": 7,
+        "skips": 0
+      }
+    },
+    "defectReports": [
+      "DEFECT-2026-12-13T13-16-42-meal-planner.md"
+    ],
+    "violations": []
+  },
+  "typecheck": {
+    "passed": true,
+    "exitCode": 0,
+    "errorCount": 0,
+    "sampleErrors": []
+  },
+  "assertionDiff": {
+    "baselineFile": "case-studies/mealie-ab-benchmark/results/arm-a-phase2a-grade.json",
+    "totalExpectsDelta": 0,
+    "totalLocDelta": 13,
+    "weakenedDetected": false,
+    "weakenedDetails": []
+  },
+  "stability": {
+    "runsRequested": 1,
+    "allRunsGreen": false,
+    "passRatePct": 50,
+    "flakeRatePct": 0,
+    "totalPassed": 6,
+    "totalFailed": 6,
+    "totalFlaky": 0,
+    "perRun": [
+      {
+        "run": 1,
+        "exitCode": 1,
+        "durationMs": 33136,
+        "passed": 6,
+        "failed": 6,
+        "skipped": 0,
+        "flaky": 0,
+        "total": 12
+      }
+    ]
+  }
+}

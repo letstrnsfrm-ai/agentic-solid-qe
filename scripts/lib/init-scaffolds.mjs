@@ -321,13 +321,65 @@ function hasFreshAuthState(authFile: string): boolean {
   }
 }
 
+async function isCachedSessionValid(
+  page: import('@playwright/test').Page,
+  authFile: string
+): Promise<boolean> {
+  if (!hasFreshAuthState(authFile)) return false;
+  if (process.env.AUTH_SKIP_LIVE_CHECK === '1') return true;
+  const verifyUrl = process.env.AUTH_VERIFY_URL;
+  const browser = page.context().browser();
+  if (!browser) return true;
+  const probeCtx = await browser.newContext({
+    storageState: authFile,
+    baseURL: process.env.BASE_URL,
+  });
+  try {
+    if (verifyUrl) {
+      const data = JSON.parse(fs.readFileSync(authFile, 'utf8')) as {
+        cookies?: Array<{ name: string; value: string }>;
+        origins?: Array<{ localStorage?: Array<{ name: string; value: string }> }>;
+      };
+      const tokenEntry =
+        (data.cookies ?? []).find((c) => /access_token|token|jwt/i.test(c.name) && c.value) ??
+        (data.origins ?? [])
+          .flatMap((o) => o.localStorage ?? [])
+          .find((kv) => /access_token|token|jwt/i.test(kv.name) && kv.value);
+      const headers: Record<string, string> = tokenEntry
+        ? { Authorization: \`Bearer \${tokenEntry.value}\` }
+        : {};
+      const res = await probeCtx.request.get(verifyUrl, { headers, timeout: 5_000 });
+      return res.ok();
+    }
+    const probePage = await probeCtx.newPage();
+    const landingPath = process.env.AUTH_LANDING_PATH ?? '/';
+    await probePage.goto(landingPath, { waitUntil: 'domcontentloaded', timeout: 8_000 });
+    await probePage.waitForLoadState('networkidle', { timeout: 3_000 }).catch(() => undefined);
+    const landedUrl = probePage.url();
+    const hasPasswordInput = await probePage
+      .locator('input[type="password"]')
+      .first()
+      .isVisible()
+      .catch(() => false);
+    if (hasPasswordInput) return false;
+    if (/\\/(login|signin|sign-in|auth)(\\/|\\?|$)/i.test(landedUrl) && !/\\/(login|signin|sign-in|auth)(\\/|\\?|$)/i.test(landingPath)) {
+      return false;
+    }
+    return true;
+  } catch {
+    return false;
+  } finally {
+    await probeCtx.close().catch(() => undefined);
+  }
+}
+
 async function mintPersonaState(
   page: import('@playwright/test').Page,
   authFile: string,
   username: string,
   password: string
 ): Promise<void> {
-  if (hasFreshAuthState(authFile)) return;
+  if (await isCachedSessionValid(page, authFile)) return;
   fs.mkdirSync(path.dirname(authFile), { recursive: true, mode: 0o700 });
   await page.goto(loginPath, { waitUntil: 'domcontentloaded' });
 

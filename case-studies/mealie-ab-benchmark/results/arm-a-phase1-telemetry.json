@@ -1,0 +1,43 @@
+{
+  "parsedAt": "2026-12-13T12:34:57.846Z",
+  "models": [
+    "gemini-4-neon-medium"
+  ],
+  "sourceFiles": [
+    "antigravity-transcript:///transcript.jsonl"
+  ],
+  "turns": {
+    "planner": 92
+  },
+  "toolCalls": {
+    "total": 115,
+    "byName": {
+      "read_file": 26,
+      "run_command": 54,
+      "write_file": 17,
+      "edit_file": 17,
+      "send_message": 1
+    }
+  },
+  "chars": {
+    "prompt": 40241,
+    "thinkingAndText": 13826,
+    "toolInput": 63003,
+    "toolOutput": 135817,
+    "total": 252887
+  },
+  "estimatedTokens": {
+    "method": "chars/4",
+    "toolOutput": 33955,
+    "total": 63222
+  },
+  "nativeUsage": {
+    "uncachedInputTokens": 255538,
+    "cacheReadTokens": 5483650,
+    "totalInputTokens": 5739188,
+    "outputTokens": 36260,
+    "totalTokens": 5775448,
+    "billableNonCacheTokens": 291798
+  },
+  "wallClockSeconds": 815
+}

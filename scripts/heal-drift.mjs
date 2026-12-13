@@ -834,6 +834,25 @@ function findLatestSnapshot(projectRoot, explicitSnapshot) {
 /**
  * Analyze a failing test / artifact and optionally apply safe healing or defect logging.
  */
+export function deriveDefectSlug({ errorText = '', rootCause = {}, specPath = '' } = {}) {
+  const combined = `${errorText}\n${rootCause.summary || ''}`;
+  const apiMatch = combined.match(/\b(?:GET|POST|PUT|PATCH|DELETE)\s+(?:https?:\/\/[^/\s]+)?(\/api\/[a-z0-9/_-]+)/i);
+  const statusMatch = combined.match(/\b(4\d{2}|5\d{2})\b/);
+  if (apiMatch) {
+    const cleanPath = apiMatch[1]
+      .split('/')
+      .filter(Boolean)
+      .filter((seg) => !/^\d+$/.test(seg) && !/^[0-9a-f-]{8,}$/i.test(seg))
+      .slice(0, 3)
+      .join('-');
+    const raw = statusMatch ? `${cleanPath}-${statusMatch[1]}` : cleanPath;
+    const apiSlug = slugifyKebab(raw).slice(0, 48).replace(/-+$/, '');
+    if (apiSlug) return apiSlug;
+  }
+  const base = specPath ? path.basename(specPath, '.spec.ts') : rootCause.category || 'regression';
+  return slugifyKebab(base).slice(0, 48).replace(/-+$/, '') || 'regression';
+}
+
 export function analyzeAndHealDrift(projectRoot, options = {}) {
   if (options.to !== undefined && options.to !== null) {
     assertSafePlaywrightLocatorExpr(options.to);
@@ -927,7 +946,7 @@ export function analyzeAndHealDrift(projectRoot, options = {}) {
   }
   if (options.logDefect || isDefectLoggableCategory(rootCause.category)) {
     const ts = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
-    const slug = slugifyKebab(specPath ? path.basename(specPath, '.spec.ts') : rootCause.category);
+    const slug = deriveDefectSlug({ errorText, rootCause, specPath });
     const defectRel = `defects/DEFECT-${ts}-${slug}.md`;
     const defectFull = assertNoSymlinkEscape(projectRoot, path.join(projectRoot, defectRel), 'defect report');
     const safeExcerpt = sanitizeDefectErrorExcerpt(errorText.slice(0, 1200));

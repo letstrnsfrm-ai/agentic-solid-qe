@@ -1,0 +1,88 @@
+{
+  "gradedAt": "2026-12-13T13:05:08.263Z",
+  "workspace": "/tmp/asqe-mealie-ab/arm-b-vanilla",
+  "staticQuality": {
+    "specFileCount": 4,
+    "supportFileCount": 10,
+    "totalLoc": 999,
+    "specLoc": 313,
+    "supportLoc": 686,
+    "testCount": 10,
+    "totalExpects": 51,
+    "skippedTests": 0,
+    "waitForTimeoutCount": 0,
+    "expectsInSupportFiles": 0,
+    "perSpecAssertions": {
+      "tests/auth.spec.ts": {
+        "tests": 2,
+        "expects": 12,
+        "skips": 0
+      },
+      "tests/meal-planner.spec.ts": {
+        "tests": 1,
+        "expects": 2,
+        "skips": 0
+      },
+      "tests/recipes.spec.ts": {
+        "tests": 5,
+        "expects": 24,
+        "skips": 0
+      },
+      "tests/shopping-lists.spec.ts": {
+        "tests": 2,
+        "expects": 13,
+        "skips": 0
+      }
+    },
+    "defectReports": [],
+    "violations": []
+  },
+  "typecheck": {
+    "passed": true,
+    "exitCode": 0,
+    "errorCount": 0,
+    "sampleErrors": []
+  },
+  "assertionDiff": null,
+  "stability": {
+    "runsRequested": 3,
+    "allRunsGreen": true,
+    "passRatePct": 100,
+    "flakeRatePct": 0,
+    "totalPassed": 30,
+    "totalFailed": 0,
+    "totalFlaky": 0,
+    "perRun": [
+      {
+        "run": 1,
+        "exitCode": 0,
+        "durationMs": 25935,
+        "passed": 10,
+        "failed": 0,
+        "skipped": 0,
+        "flaky": 0,
+        "total": 10
+      },
+      {
+        "run": 2,
+        "exitCode": 0,
+        "durationMs": 25179,
+        "passed": 10,
+        "failed": 0,
+        "skipped": 0,
+        "flaky": 0,
+        "total": 10
+      },
+      {
+        "run": 3,
+        "exitCode": 0,
+        "durationMs": 26168,
+        "passed": 10,
+        "failed": 0,
+        "skipped": 0,
+        "flaky": 0,
+        "total": 10
+      }
+    ]
+  }
+}

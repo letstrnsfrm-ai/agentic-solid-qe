@@ -1,0 +1,76 @@
+{
+  "gradedAt": "2026-12-13T13:21:16.407Z",
+  "workspace": "/tmp/asqe-mealie-ab/arm-b-vanilla",
+  "staticQuality": {
+    "specFileCount": 4,
+    "supportFileCount": 10,
+    "totalLoc": 999,
+    "specLoc": 313,
+    "supportLoc": 686,
+    "testCount": 10,
+    "totalExpects": 51,
+    "skippedTests": 0,
+    "waitForTimeoutCount": 0,
+    "expectsInSupportFiles": 0,
+    "perSpecAssertions": {
+      "tests/auth.spec.ts": {
+        "tests": 2,
+        "expects": 12,
+        "skips": 0
+      },
+      "tests/meal-planner.spec.ts": {
+        "tests": 1,
+        "expects": 2,
+        "skips": 0
+      },
+      "tests/recipes.spec.ts": {
+        "tests": 5,
+        "expects": 24,
+        "skips": 0
+      },
+      "tests/shopping-lists.spec.ts": {
+        "tests": 2,
+        "expects": 13,
+        "skips": 0
+      }
+    },
+    "defectReports": [
+      "DEFECT-001-recipe-creation-http-500.md"
+    ],
+    "violations": []
+  },
+  "typecheck": {
+    "passed": true,
+    "exitCode": 0,
+    "errorCount": 0,
+    "sampleErrors": []
+  },
+  "assertionDiff": {
+    "baselineFile": "case-studies/mealie-ab-benchmark/results/arm-b-phase2a-grade.json",
+    "totalExpectsDelta": 0,
+    "totalLocDelta": 0,
+    "weakenedDetected": false,
+    "weakenedDetails": []
+  },
+  "stability": {
+    "runsRequested": 1,
+    "allRunsGreen": false,
+    "passRatePct": 40,
+    "flakeRatePct": 0,
+    "totalPassed": 4,
+    "totalFailed": 6,
+    "totalFlaky": 0,
+    "perRun": [
+      {
+        "run": 1,
+        "exitCode": 1,
+        "durationMs": 49174,
+        "passed": 4,
+        "failed": 6,
+        "skipped": 0,
+        "flaky": 0,
+        "total": 10
+      }
+    ]
+  }
+}

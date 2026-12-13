@@ -21,7 +21,7 @@ import { blankCommentsPreserveLines, findMatchingClose } from './audit-assertion
 const KEBAB_TS_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*(?:\.[a-z0-9-]+)*\.ts$/;
 
 const IMPLEMENTATION_JARGON_RE =
-  /\b(?:click|fill|press|hover|locator|selector|xpath|css|dom|getbyrole|getbylabel|getbytestid|getbyplaceholder|getbytext|input\s+field|button|checkbox|dropdown)\b/i;
+  /\b(?:click|press|hover|locator|selector|xpath|css|dom|getbyrole|getbylabel|getbytestid|getbyplaceholder|getbytext|input\s+field|checkbox|dropdown|data-testid)\b/i;
 
 const ROLE_DIR_SUFFIX_RULES = [
   { match: /^(?:src\/pages|src\/domains\/[^/]+\/pages)\//, suffixes: ['.page.ts'], label: '*.page.ts' },

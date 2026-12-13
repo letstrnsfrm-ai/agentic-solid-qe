@@ -14,7 +14,7 @@ Attach via `npx agent-browser --session heal --cdp 9222 snapshot -i` (or `open <
 
 ## 3. Root-Cause Classification & Action
 - **Expired Auth (`401/403`):** Short-circuits batch heal; refresh via `00-env-bootstrap` / `--project=setup` first.
-- **UI/Race/Data Drift:** Run `npx cortex heal --apply --all --verify-affected` (per-cluster transactional heal + auto-rollback, zero `expect()` weakening).
+- **UI/Race/Data Drift:** Run `npx cortex heal --apply --all --verify-affected` (per-cluster transactional heal + auto-rollback, zero `expect()` weakening). Verify **affected specs only** (`--verify-affected` / `verify:fast -- --specs <affected>`); never re-run full large suites locally during healing.
 - **Tri-Layer Oracle Drift (`api-contract-drift`/`route-drift`/`aria-snapshot-drift`):** Gate-required. Review `GATE_OPTIONS`, then run `--cluster <id> --apply --accept-contract-drift --verify-affected` or `--log-defect`.
 - **App / NFR Regression:** Never weaken `expect()` or `NfrBudgetBuilder`. Logs deduplicated `defects/DEFECT-*.md`; mark `test.fixme()`/`test.fail()`.
 
