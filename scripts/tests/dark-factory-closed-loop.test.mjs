@@ -295,6 +295,7 @@ test('PR publisher: creates branch/PR and only enables auto-merge when eligible 
     verdict,
     policy: { mergePolicy: 'shadow_promote' },
     autoMergeEligible: true,
+    touchedFiles: ['tests/checkout.spec.ts'],
     execImpl: makeExec(cmdsShadow),
   });
   assert.equal(resShadow.ok, true);
@@ -308,6 +309,7 @@ test('PR publisher: creates branch/PR and only enables auto-merge when eligible 
     verdict,
     policy: { mergePolicy: 'auto_merge' },
     autoMergeEligible: true,
+    touchedFiles: ['tests/checkout.spec.ts'],
     execImpl: makeExec(cmdsAuto),
   });
   assert.equal(resAuto.ok, true);
@@ -381,6 +383,7 @@ test('PR #136 review fixes: pr-publisher refuses .env/.auth/unrelated files and 
   const skippedRes = await publishGoalPr({
     verdict,
     policy: { mergePolicy: 'pr_review' },
+    touchedFiles: ['.env', '.auth/admin.json', 'notes.txt'],
     execImpl: (cmd, args) => {
       skippedCmds.push([cmd, ...args].join(' '));
       if (cmd === 'git' && args[0] === 'rev-parse') return { status: 0, stdout: 'true\n', stderr: '' };
@@ -396,6 +399,7 @@ test('PR #136 review fixes: pr-publisher refuses .env/.auth/unrelated files and 
   const mixedRes = await publishGoalPr({
     verdict,
     policy: { mergePolicy: 'pr_review' },
+    touchedFiles: ['.env', 'tests/checkout.spec.ts', '.agents/domain/soak-ledger.json'],
     execImpl: (cmd, args) => {
       mixedCmds.push([cmd, ...args].join(' '));
       if (cmd === 'git' && args[0] === 'rev-parse') return { status: 0, stdout: 'true\n', stderr: '' };

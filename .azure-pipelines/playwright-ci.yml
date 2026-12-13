@@ -71,7 +71,7 @@ stages:
               BASE_URL: $(BASE_URL)
           - script: npx --no-install playwright install --with-deps chromium
             displayName: 'Install Playwright Chromium'
-          - script: npx --no-install playwright test --project=chromium --shard=$(System.JobPositionInPhase)/$(System.TotalJobsInPhase) --pass-with-no-tests
+          - script: npx --no-install playwright test --project=chromium --grep-invert "@shadow" --shard=$(System.JobPositionInPhase)/$(System.TotalJobsInPhase) --pass-with-no-tests
             displayName: 'Execute Playwright Shard'
             env:
               BASE_URL: $(BASE_URL)

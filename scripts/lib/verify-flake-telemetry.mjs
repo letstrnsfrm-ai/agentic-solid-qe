@@ -34,17 +34,25 @@ function extractGuardReason(testEntry) {
   return null;
 }
 
-function collectSpecsFromSuites(suites = [], parentFile = '', out = []) {
+function collectSpecsFromSuites(suites = [], parentFile = '', out = [], titlePath = []) {
   for (const suite of suites) {
     if (!suite || typeof suite !== 'object') continue;
     const file = suite.file || parentFile || '';
+    const nextPath = suite.title && suite.title !== file ? [...titlePath, suite.title] : titlePath;
     if (Array.isArray(suite.specs)) {
       for (const spec of suite.specs) {
-        out.push({ file: spec.file || file, title: spec.title || 'unnamed', tests: spec.tests || [] });
+        const title = spec.title || 'unnamed';
+        const tags = Array.isArray(spec.tags) ? spec.tags.map((t) => `@${String(t).replace(/^@/, '')}`) : [];
+        out.push({
+          file: spec.file || file,
+          title,
+          fullTitle: [...nextPath, title, ...tags].join(' '),
+          tests: spec.tests || [],
+        });
       }
     }
     if (Array.isArray(suite.suites)) {
-      collectSpecsFromSuites(suite.suites, file, out);
+      collectSpecsFromSuites(suite.suites, file, out, nextPath);
     }
   }
   return out;
@@ -105,6 +113,7 @@ export function parsePlaywrightJsonResults(source) {
         key,
         file: sp.file || '',
         title: sp.title,
+        fullTitle: sp.fullTitle,
         outcome,
         retries,
         ...(guardReason ? { guardReason } : {}),

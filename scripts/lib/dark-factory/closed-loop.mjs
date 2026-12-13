@@ -9,6 +9,10 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { healDriftWithGuardrail } from '../../heal-drift.mjs';
 import { evaluateAssertionPreservation } from './autonomy-governor.mjs';
+import { isDefectLoggableCategory } from '../triage-classifiers.mjs';
+import { guardTreeChanges, restoreTree, snapshotTree } from './tree-guard.mjs';
+
+export { guardTreeChanges, restoreTree, snapshotTree };
 
 export function parseAgentCommandLine(cmd) {
   const tokens = [];
@@ -158,7 +162,7 @@ export function buildGoalAgentPrompt({ phase = 'explore', workOrder = {}, matche
     routes.length > 0 ? `Target Routes: ${routes.join(', ')}` : '',
     payload.deployedUrl ? `Target URL (BASE_URL): ${payload.deployedUrl}` : '',
     oracles.length > 0
-      ? `Required Oracles (tag specs with @oracle:<id>): ${oracles.map((o) => `${o.id} (${o.type || 'ui'}: ${o.expect || o.description || ''})`).join('; ')}`
+      ? `Required Oracles (tag specs with @oracle:<id>): ${oracles.map((o) => `${o.id} (${o.type || 'ui'}: ${o.expected || o.expect || o.description || ''})`).join('; ')}`
       : '',
     `Autonomy Mode: ${policy.mode || 'dim'} | Required Soak Runs: ${policy.soakRuns || 3}`,
   ].filter(Boolean);
@@ -225,6 +229,24 @@ export function createAgentSeatRunner({ agentCmd = '', runAgentSeat = null, exec
   };
 }
 
+export function normalizeHealResult(res) {
+  const rc = res?.rootCause;
+  const category = String((rc && typeof rc === 'object' ? rc.category : rc) || res?.category || '').toLowerCase();
+  const summary =
+    (rc && typeof rc === 'object' ? rc.summary : '') || res?.summary || res?.reason || res?.message || '';
+  const appliedChanges = Array.isArray(res?.appliedChanges) ? res.appliedChanges : [];
+  const wasHealed =
+    (res?.status === 'healed' || appliedChanges.length > 0) && !res?.rolledBack && res?.status !== 'rolled-back';
+  return {
+    category,
+    summary: String(summary || ''),
+    defectPath: res?.defectFile || res?.defectPath || '',
+    appliedChanges,
+    wasHealed,
+    status: res?.status || '',
+  };
+}
+
 export function createDefaultGoalHealRunner({ healImpl = healDriftWithGuardrail } = {}) {
   return async function defaultGoalHealRunner({ rootDir, matchedSpecs = [], verifyResult = {} } = {}) {
     const healedSpecs = [];
@@ -234,21 +256,24 @@ export function createDefaultGoalHealRunner({ healImpl = healDriftWithGuardrail 
 
     for (const specPath of matchedSpecs) {
       try {
-        const res = await healImpl(rootDir, {
+        const raw = await healImpl(rootDir, {
           spec: specPath,
-          error: verifyResult?.summary || '',
+          fallbackError: verifyResult?.summary || '',
           apply: true,
-          logDefect: true,
+          verifyAffected: true,
+          logDefect: false,
         });
-        const classification = String(res?.classification || res?.rootCause || '').toUpperCase();
-        if (classification === 'APP_BUG' || classification === 'PRODUCT_BUG' || res?.defectPath) {
+        const res = normalizeHealResult(raw);
+        if (res.defectPath) defectsFiled.push(res.defectPath);
+        if (isDefectLoggableCategory(res.category)) {
           isAppBug = true;
-          if (res?.defectPath) defectsFiled.push(res.defectPath);
-          summary = res?.summary || res?.reason || `Product bug detected while triaging ${specPath}.`;
-        } else if (res?.applied || res?.healed) {
+          summary = res.summary || `Product regression (${res.category}) detected while triaging ${specPath}.`;
+        } else if (res.wasHealed) {
           healedSpecs.push(specPath);
-        } else if (res?.summary || res?.reason) {
-          summary = res.summary || res.reason;
+        } else if (res.summary) {
+          summary = res.summary;
+        } else if (res.status) {
+          summary = `heal-drift status '${res.status}' for ${specPath}.`;
         }
       } catch (err) {
         summary = `Deterministic heal-drift error for ${specPath}: ${err.message}`;
@@ -284,6 +309,7 @@ export async function runClosedLoopRecovery({
   let currentReuse = reuse;
   let extraTokenUsed = 0;
   const specsCreated = [];
+  const filesTouched = [];
   const specsHealed = [];
   const defectsFiled = [];
   let beforeSpec = '';
@@ -294,6 +320,7 @@ export async function runClosedLoopRecovery({
   if (currentVerify?.needsCoverage === true) {
     if (typeof agentSeatRunner === 'function' && policy.mode !== 'guided') {
       const preExistingSpecs = new Set(listWorkspaceFiles(rootDir, 'tests', '.spec.ts'));
+      const exploreSnap = snapshotTree(rootDir);
       const explorePrompt = buildGoalAgentPrompt({ phase: 'explore', workOrder, policy });
       const agentRes = await agentSeatRunner({
         phase: 'explore',
@@ -303,6 +330,13 @@ export async function runClosedLoopRecovery({
         policy,
       });
       extraTokenUsed += Number(agentRes?.tokenUsed || 0);
+      {
+        const touched = guardTreeChanges(rootDir, exploreSnap, { phase: 'explore' });
+        filesTouched.push(...touched.filesTouched);
+        for (const f of touched.createdFiles) {
+          if (/^tests\/.*\.spec\.ts$/.test(f) && !preExistingSpecs.has(f)) specsCreated.push(f);
+        }
+      }
       if (agentRes?.ok !== false) {
         currentReuse = runReuseAdvisorImpl(rootDir, {
           route: primaryRoute,
@@ -313,7 +347,7 @@ export async function runClosedLoopRecovery({
         currentVerify = await verifyRunner({ rootDir, workOrder, reuse: currentReuse, policy });
         if (Array.isArray(currentVerify?.matchedSpecs) && currentVerify.matchedSpecs.length > 0) {
           const newlyCreated = currentVerify.matchedSpecs.filter((s) => !preExistingSpecs.has(s));
-          specsCreated.push(...newlyCreated);
+          for (const f of newlyCreated) if (!specsCreated.includes(f)) specsCreated.push(f);
         }
       } else {
         currentVerify = {
@@ -328,6 +362,7 @@ export async function runClosedLoopRecovery({
         reuse: currentReuse,
         extraTokenUsed,
         specsCreated,
+        filesTouched: [...new Set(filesTouched)],
         specsHealed,
         defectsFiled,
         beforeSpec,
@@ -353,17 +388,8 @@ export async function runClosedLoopRecovery({
     let resolvedByHeal = false;
     let classifiedAppBug = false;
 
-    const snapshotAll = () => {
-      const allSpecs = [...new Set([...listWorkspaceFiles(rootDir, 'tests', '.spec.ts'), ...targetSpecs])];
-      const allSrc = listWorkspaceFiles(rootDir, 'src', '.ts');
-      return {
-        specSnap: snapshotSpecFiles(rootDir, allSpecs),
-        srcSnap: snapshotSpecFiles(rootDir, allSrc),
-      };
-    };
-
     if (typeof healRunner === 'function' && targetSpecs.length > 0) {
-      const { specSnap, srcSnap } = snapshotAll();
+      const treeSnap = snapshotTree(rootDir);
       const healRes = await healRunner({ rootDir, workOrder, matchedSpecs: targetSpecs, verifyResult: currentVerify, policy });
       if (Array.isArray(healRes?.defectsFiled) && healRes.defectsFiled.length > 0) {
         defectsFiled.push(...healRes.defectsFiled);
@@ -372,21 +398,22 @@ export async function runClosedLoopRecovery({
         classifiedAppBug = true;
         if (defectsFiled.length === 0) defectsFiled.push(`defects/DEFECT-${goalId}-app-bug.md`);
       } else if (healRes?.healed) {
-        const diffCheck = diffAndGuardSpecSnapshots(rootDir, specSnap, { blockWeakening, beforeSrcSnapshots: srcSnap });
+        const diffCheck = guardTreeChanges(rootDir, treeSnap, { blockWeakening, phase: 'heal' });
         if (!diffCheck.ok) {
-          restoreSpecFiles(rootDir, specSnap);
-          restoreSpecFiles(rootDir, srcSnap);
+          restoreTree(rootDir, treeSnap);
           guardViolations.push(...diffCheck.violations);
         } else {
+          filesTouched.push(...diffCheck.filesTouched);
           if (diffCheck.changedSpecs.length > 0) {
             specsHealed.push(...diffCheck.changedSpecs);
             beforeSpec = diffCheck.beforeSample;
             afterSpec = diffCheck.afterSample;
           } else if (Array.isArray(healRes.healedSpecs) && healRes.healedSpecs.length > 0) {
             specsHealed.push(...healRes.healedSpecs);
-            const firstSpec = specSnap.values().next().value || '';
-            beforeSpec = firstSpec;
-            afterSpec = firstSpec;
+            const firstSpec = healRes.healedSpecs[0] || '';
+            const firstBuf = treeSnap.get(firstSpec);
+            beforeSpec = firstBuf ? firstBuf.toString('utf8') : firstSpec;
+            afterSpec = beforeSpec;
           }
           currentVerify = await verifyRunner({ rootDir, workOrder, reuse: currentReuse, policy });
           const postSoak = evaluateSoakImpl(currentVerify?.repeatSummary || {}, policy);
@@ -402,7 +429,7 @@ export async function runClosedLoopRecovery({
       typeof agentSeatRunner === 'function' &&
       targetSpecs.length > 0
     ) {
-      const { specSnap, srcSnap } = snapshotAll();
+      const treeSnap2 = snapshotTree(rootDir);
       const healPrompt = buildGoalAgentPrompt({
         phase: 'heal',
         workOrder,
@@ -420,12 +447,12 @@ export async function runClosedLoopRecovery({
         policy,
       });
       extraTokenUsed += Number(agentRes?.tokenUsed || 0);
-      const diffCheck = diffAndGuardSpecSnapshots(rootDir, specSnap, { blockWeakening, beforeSrcSnapshots: srcSnap });
+      const diffCheck = guardTreeChanges(rootDir, treeSnap2, { blockWeakening, phase: 'heal' });
       if (!diffCheck.ok) {
-        restoreSpecFiles(rootDir, specSnap);
-        restoreSpecFiles(rootDir, srcSnap);
+        restoreTree(rootDir, treeSnap2);
         guardViolations.push(...diffCheck.violations);
       } else if (agentRes?.ok !== false) {
+        filesTouched.push(...diffCheck.filesTouched);
         if (diffCheck.changedSpecs.length > 0) {
           specsHealed.push(...diffCheck.changedSpecs);
           beforeSpec = beforeSpec || diffCheck.beforeSample;
@@ -442,6 +469,7 @@ export async function runClosedLoopRecovery({
     reuse: currentReuse,
     extraTokenUsed,
     specsCreated,
+    filesTouched: [...new Set(filesTouched)],
     specsHealed,
     defectsFiled,
     beforeSpec,

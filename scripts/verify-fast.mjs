@@ -64,6 +64,7 @@ export async function runFastVerify({
   quiet = false,
   compact = false,
   extraEnv = null,
+  grep = '',
 } = {}) {
   const tStart = performance.now();
   const pwEnv = extraEnv && typeof extraEnv === 'object' ? { ...process.env, ...extraEnv } : process.env;
@@ -241,7 +242,7 @@ export async function runFastVerify({
       const pwArgs = buildPlaywrightArgs({
         prefixArgs: pwBin.prefixArgs,
         specs: effectiveSpecs,
-        grep: effectiveSpecs.length === 0 ? '@smoke|@p0' : '',
+        grep: effectiveSpecs.length === 0 ? '@smoke|@p0' : String(grep || ''),
         workerArgs,
         captureTests,
       });
@@ -367,6 +368,7 @@ export async function runFastVerify({
 
   let repeatSummary = null;
   let stability = null;
+  const perRunReports = [];
   const resultsJsonPath = path.join(rootDir, 'playwright-report', 'results.json');
   const collectRunStability = () => parsePlaywrightJsonResults(resultsJsonPath);
   const recordStabilityAlerts = (st) => {
@@ -388,6 +390,7 @@ export async function runFastVerify({
     if (repeatCount === 1) {
       const passRes = await runPlaywrightPass(true);
       stability = collectRunStability();
+      if (stability) perRunReports.push(stability);
       recordStabilityAlerts(stability);
       if (!passRes.ok) {
         return {
@@ -398,6 +401,7 @@ export async function runFastVerify({
           impact,
           warnings,
           ...(stability ? { stability } : {}),
+          perRunReports,
           totalMs: Math.round(performance.now() - tStart),
         };
       }
@@ -408,7 +412,10 @@ export async function runFastVerify({
       for (let iter = 1; iter <= repeatCount; iter++) {
         const passRes = await runPlaywrightPass(iter === 1);
         const rep = collectRunStability();
-        if (rep) runReports.push(rep);
+        if (rep) {
+          runReports.push(rep);
+          perRunReports.push(rep);
+        }
         iterRuns.push({
           run: iter,
           ok: passRes.ok,
@@ -436,6 +443,7 @@ export async function runFastVerify({
           warnings,
           repeatSummary,
           ...(stability ? { stability } : {}),
+          perRunReports,
           totalMs: Math.round(performance.now() - tStart),
         };
       }
@@ -453,6 +461,7 @@ export async function runFastVerify({
     warnings,
     ...(repeatSummary ? { repeatSummary } : {}),
     ...(stability ? { stability } : {}),
+    perRunReports,
     totalMs: Math.round(performance.now() - tStart),
   };
 }

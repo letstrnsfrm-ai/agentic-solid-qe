@@ -198,9 +198,9 @@ jobs:
           TEST_PASSWORD: ${{ secrets.TEST_PASSWORD }}
         run: |
           if [ -n "$GREP_TAGS" ]; then
-            npx --no-install playwright test --project=chromium --grep "$GREP_TAGS" --shard=${{ matrix.shardIndex }}/${{ matrix.shardTotal }} --pass-with-no-tests
+            npx --no-install playwright test --project=chromium --grep "$GREP_TAGS" --grep-invert "@shadow" --shard=${{ matrix.shardIndex }}/${{ matrix.shardTotal }} --pass-with-no-tests
           else
-            npx --no-install playwright test --project=chromium --shard=${{ matrix.shardIndex }}/${{ matrix.shardTotal }} --pass-with-no-tests
+            npx --no-install playwright test --project=chromium --grep-invert "@shadow" --shard=${{ matrix.shardIndex }}/${{ matrix.shardTotal }} --pass-with-no-tests
           fi
       - uses: actions/upload-artifact@b4b15b8c7c6ac21ea08fcf65892d2ee8f75cf882 # v4.4.3
         if: always()

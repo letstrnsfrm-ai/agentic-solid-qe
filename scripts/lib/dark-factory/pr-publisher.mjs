@@ -25,6 +25,7 @@ export function isSafeDarkFactoryPath(rawPath) {
   if (!p || p.includes('..') || p.startsWith('/')) return false;
   if (p.startsWith('.env') || p.startsWith('.auth/') || p.includes('/.env') || p.includes('/.auth/')) return false;
   if (SAFE_DOMAIN_FILES.has(p)) return true;
+  if (/^\.agents\/domain\/verdicts\/[a-z0-9-]+\.json$/.test(p)) return true;
   return (
     p.startsWith('tests/') ||
     p.startsWith('src/') ||
@@ -78,6 +79,7 @@ export async function publishGoalPr({
   policy = {},
   autoMergeEligible = false,
   baseBranch = '',
+  touchedFiles = null,
   execImpl = defaultExec,
 } = {}) {
   if (!verdict || verdict.status !== 'passed') {
@@ -90,18 +92,20 @@ export async function publishGoalPr({
     return { ok: false, skipped: true, reason: 'Workspace is not a git repository.' };
   }
 
-  const statusRes = execImpl('git', ['status', '--porcelain'], { cwd: rootDir });
+  const statusRes = execImpl('git', ['status', '--porcelain', '-uall'], { cwd: rootDir });
   if (statusRes.status !== 0) {
     return { ok: false, skipped: true, reason: 'Failed to inspect git status.' };
   }
   const dirtyPaths = extractPorcelainPaths(statusRes.stdout);
-  const safePaths = dirtyPaths.filter((p) => isSafeDarkFactoryPath(p));
+  // Stage ONLY files this goal run touched (touchedFiles ∩ dirtyPaths); never sweep other dirty work.
+  const allow = new Set((Array.isArray(touchedFiles) ? touchedFiles : []).map((f) => String(f).replace(/\\/g, '/').replace(/^\.\//, '')));
+  const safePaths = dirtyPaths.filter((p) => allow.has(p) && isSafeDarkFactoryPath(p));
   if (safePaths.length === 0) {
     return {
       ok: true,
       skipped: true,
       reason: dirtyPaths.length > 0
-        ? 'Only non-Dark-Factory workspace changes found; refusing to sweep unrelated files into PR.'
+        ? 'Dirty files are not part of this goal run (touchedFiles); refusing to sweep unrelated files into PR.'
         : 'No workspace changes to publish.',
     };
   }

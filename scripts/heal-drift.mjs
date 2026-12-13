@@ -852,7 +852,7 @@ export function analyzeAndHealDrift(projectRoot, options = {}) {
         return (aSpec && (aSpec.includes(normSpec) || normSpec.includes(aSpec))) || aFile.includes(specBase);
       }) || {};
   }
-  const errorText = options.error || primaryRec.errorText || activeArtifact.errorText || '';
+  const errorText = options.error || primaryRec.errorText || activeArtifact.errorText || options.fallbackError || '';
   const specPath = options.spec || primaryRec.specPath || activeArtifact.specPath || '';
   const failingLocator = options.locator || extractFailingLocatorFromError(errorText) || activeArtifact.failingLocator || '';
 

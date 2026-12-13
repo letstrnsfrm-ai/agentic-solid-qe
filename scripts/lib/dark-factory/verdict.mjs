@@ -44,6 +44,9 @@ export function buildGoalVerdict({
   branchName = null,
   prUrl = null,
   summary = '',
+  gateOptions = [],
+  unclaimedOracles = [],
+  filesTouched = [],
 } = {}) {
   if (!goalId || typeof goalId !== 'string') {
     throw new Error('goalId is required to build a Goal Run Verdict.');
@@ -70,6 +73,18 @@ export function buildGoalVerdict({
     ...(branchName ? { branchName: String(branchName) } : {}),
     ...(prUrl ? { prUrl: String(prUrl) } : {}),
     ...(summary ? { summary: String(summary).slice(0, 500) } : {}),
+    ...(Array.isArray(gateOptions) && gateOptions.length > 0
+      ? {
+          gateOptions: gateOptions.map((o, i) => ({
+            index: Number(o?.index || i + 1),
+            label: String(o?.label || ''),
+            command: String(o?.command || ''),
+            ...(o?.recommended ? { recommended: true } : {}),
+          })),
+        }
+      : {}),
+    ...(Array.isArray(unclaimedOracles) && unclaimedOracles.length > 0 ? { unclaimedOracles: unclaimedOracles.map(String) } : {}),
+    ...(Array.isArray(filesTouched) && filesTouched.length > 0 ? { filesTouched: filesTouched.map(String) } : {}),
   };
   assertNoSecretsInObject(verdict, 'goal-verdict');
   return verdict;
@@ -113,8 +128,26 @@ export function formatVerdictMarkdown(verdict) {
   if (verdict.defectsFiled.length > 0) {
     lines.push(`- **Defects Filed:** ${verdict.defectsFiled.map((d) => `\`${d}\``).join(', ')}`);
   }
+  if (verdict.summary) {
+    lines.push(`- **Summary:** ${verdict.summary}`);
+  }
+  if (Array.isArray(verdict.unclaimedOracles) && verdict.unclaimedOracles.length > 0) {
+    lines.push(`- **Unclaimed Oracles (no @oracle test):** ${verdict.unclaimedOracles.map((o) => `\`${o}\``).join(', ')}`);
+  }
+  if (verdict.oraclesVerified.length > 0) {
+    lines.push(`- **Verified:** ${verdict.oraclesVerified.map((o) => `\`${o}\``).join(', ')}`);
+  }
+  if (verdict.soakResult) {
+    lines.push(`- **Soak Detail:** ${verdict.soakResult.passedRuns}/${verdict.soakResult.requiredRuns} clean runs`);
+  }
   if (verdict.prUrl) {
     lines.push(`- **PR:** ${verdict.prUrl}`);
+  }
+  if (Array.isArray(verdict.gateOptions) && verdict.gateOptions.length > 0) {
+    lines.push('', 'GATE_OPTIONS:');
+    for (const o of verdict.gateOptions) {
+      lines.push(`${o.index}. ${o.label}${o.command ? ` — \`${o.command}\`` : ''}${o.recommended ? ' (recommended)' : ''}`);
+    }
   }
   return lines.join('\n');
 }

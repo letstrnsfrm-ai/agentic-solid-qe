@@ -8,7 +8,10 @@ import {
   auditSpecAssertionBlocking,
   auditSpecAssertionQuality,
   auditSpecTestIsolation,
+  findMatchingClose,
 } from './audit-assertion-quality.mjs';
+import fs from 'node:fs';
+import path from 'node:path';
 import { auditSpecAssertionWeakening } from './audit-assertion-diff.mjs';
 
 export { auditSpecAssertionBlocking, auditSpecAssertionQuality, auditSpecTestIsolation };
@@ -326,9 +329,18 @@ export function auditSpecDeterminism(specRel, rawContent) {
   const codeOnly = blankCommentsPreserveLines(String(rawContent || ''));
   const advisories = [];
 
-  const runtimeSkips = [
-    ...codeOnly.matchAll(/\btest\.skip\s*\(\s*(?!['"`\s)])/g),
-  ].length;
+  // Reasoned guards (`test.skip(cond, 'reason')`, or `@guard-reason:` / `DEFECT-` markers) are documented
+  // environment/defect gates, not silent determinism debt.
+  const rawLines = String(rawContent || '').split('\n');
+  const runtimeSkips = [...codeOnly.matchAll(/\btest\.skip\s*\(\s*(?!['"`\s)])/g)].filter((m) => {
+    const open = m.index + m[0].indexOf('(');
+    const close = findMatchingClose(codeOnly, open);
+    const args = close > open ? codeOnly.slice(open + 1, close) : '';
+    if (/,\s*(['"`])[^'"`\n]{3,}\1\s*$/.test(args)) return false;
+    const lineNo = codeOnly.slice(0, m.index).split('\n').length - 1;
+    const ctx = `${rawLines[lineNo - 1] || ''}\n${rawLines[lineNo] || ''}`;
+    return !/@guard-reason\s*:|DEFECT-/i.test(ctx);
+  }).length;
   if (runtimeSkips >= 3) {
     advisories.push(
       `[Determinism Advisory] ${specRel} contains ${runtimeSkips} runtime \`test.skip(condition, ...)\` guards. Seed deterministic preconditions via API fixtures (StateSeeder) instead of skipping on shared-environment drift.`
@@ -465,3 +477,13 @@ export function auditSpecLiveDataResilience(specRel, rawContent) {
   return warnings;
 }
 
+
+/** Single-app repos (tests/<module>/ folders only) are not multi-squad: gate the Shared Promotion Advisory on this. */
+export function detectMultiSquadLayout(rootDir) {
+  try {
+    const domainsDir = path.join(rootDir, 'src', 'domains');
+    return fs.existsSync(domainsDir) && fs.readdirSync(domainsDir, { withFileTypes: true }).filter((e) => e.isDirectory()).length >= 2;
+  } catch {
+    return false;
+  }
+}

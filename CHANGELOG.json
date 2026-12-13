@@ -1,7 +1,22 @@
 {
   "schemaVersion": "1.0.0",
-  "latestVersion": "0.58.0",
+  "latestVersion": "0.59.0",
   "releases": [
+    {
+      "version": "0.59.0",
+      "date": "2026-12-13",
+      "highlights": [
+        "fix(dark-factory): goal heal runner now calls heal-drift with verifyAffected/fallbackError, reads ARIA error-context first and normalizes the real result contract (no more [object Object]); defects auto-file only for regression categories",
+        "feat(dark-factory): whole-tree Assertion/Tree Guard — frozen src/data|contracts|fixtures, no new specs during heal, page-object hollowing bans, new audit-solid-ignore blocked, byte-identical restore + unlink of new files",
+        "fix(dark-factory): oracle integrity — unclaimed oracles => needsCoverage, --grep scoped runs, oracles credited only when executed and passed on every repeat; per-spec per-repeat shadow soak ticks with shadowMinDistinctRuns",
+        "fix(dark-factory): PR publisher stages only run-touched files, verdict JSON written before publish; goal CLI requires --id/--all, defaults to guided, --mode overrides stale policy, .env BASE_URL, richer verdict Markdown, init scaffolds policy/ontology",
+        "fix(audit): @shadow accepted as CI tag (blocking CI uses --grep-invert @shadow); reasoned test.skip guards and single-app Shared Promotion advisories no longer noisy; learn defects link to existing DEFECT files",
+        "docs(dark-factory): docs/dark-factory.md operator manual; soak-ledger and goal-verdict JSON schemas"
+      ],
+      "nextActions": [
+        "Run `npx cortex upgrade` to sync v0.59.0."
+      ]
+    },
     {
       "version": "0.58.0",
       "date": "2026-12-12",

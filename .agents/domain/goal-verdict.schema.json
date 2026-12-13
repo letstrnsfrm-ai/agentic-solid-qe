@@ -1,0 +1,145 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/letstrnsfrm-ai/agentic-solid-qe/schemas/goal-verdict.schema.json",
+  "title": "Agentic-SOLID-QE Dark Factory Goal Verdict",
+  "type": "object",
+  "required": [
+    "schemaVersion",
+    "goalId",
+    "runId",
+    "status",
+    "oraclesVerified",
+    "soakResult"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "const": "1.0.0"
+    },
+    "goalId": {
+      "type": "string"
+    },
+    "runId": {
+      "type": "string"
+    },
+    "generatedAt": {
+      "type": "string"
+    },
+    "mode": {
+      "enum": [
+        "guided",
+        "dim",
+        "dark"
+      ]
+    },
+    "status": {
+      "enum": [
+        "passed",
+        "defect_found",
+        "quarantined",
+        "blocked_auth",
+        "budget_exceeded"
+      ]
+    },
+    "oraclesVerified": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "unclaimedOracles": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "specsCreated": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "specsHealed": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "specsPromoted": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "defectsFiled": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "filesTouched": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "soakResult": {
+      "type": "object",
+      "required": [
+        "ok",
+        "passedRuns",
+        "requiredRuns"
+      ],
+      "properties": {
+        "ok": {
+          "type": "boolean"
+        },
+        "passedRuns": {
+          "type": "integer"
+        },
+        "requiredRuns": {
+          "type": "integer"
+        }
+      }
+    },
+    "tokenUsed": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "autoMergeEligible": {
+      "type": "boolean"
+    },
+    "branchName": {
+      "type": "string"
+    },
+    "prUrl": {
+      "type": "string"
+    },
+    "summary": {
+      "type": "string"
+    },
+    "gateOptions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "index",
+          "label"
+        ],
+        "properties": {
+          "index": {
+            "type": "integer"
+          },
+          "label": {
+            "type": "string"
+          },
+          "command": {
+            "type": "string"
+          },
+          "recommended": {
+            "type": "boolean"
+          }
+        }
+      }
+    }
+  }
+}
