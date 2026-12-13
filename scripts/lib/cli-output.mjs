@@ -20,6 +20,7 @@ const MAX_MARKDOWN_BYTES = 1024 * 1024;
 export const TOKEN_BUDGETS = Object.freeze({
   agentsMd: 600,
   copilotInstructions: 600,
+  readmeMd: 1500,
   skillMd: 500,
   referenceMd: 800,
   overrideMd: 800,
