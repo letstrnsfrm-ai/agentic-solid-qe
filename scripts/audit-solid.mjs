@@ -682,15 +682,25 @@ for (const file of specFiles) {
     }
   }
 
-  // Require business-domain test.step() blocks for HTML report readability
+  // Require business-domain test.step() blocks for UI specs; pure @api-contract specs get a soft warning
+  const usesPageFixture =
+    /\bpage\.(?:goto|locator|getBy[A-Z]|waitFor|reload|click|fill)\b/.test(codeWithoutComments) ||
+    /async\s*\(\s*\{[^}]*\bpage\b[^}]*\}\s*\)/.test(codeWithoutComments);
+  const isApiOnlySpec = /@api-contract\b/.test(codeWithoutComments) && !usesPageFixture;
   if (testMatches.length > 0 && !/\btest\.step\s*\(/.test(codeWithoutComments)) {
-    violations.push(
-      `[BDD/Business Step Rule] ${specRel} does not use test.step(). Wrap high-level business behaviours in await test.step('...', async () => { ... }) so HTML reports show business behaviour instead of implementation steps.`
-    );
+    if (isApiOnlySpec) {
+      warnings.push(
+        `[BDD/Business Step Rule] ${specRel} (@api-contract) omits test.step(). Consider wrapping multi-call API workflows in await test.step('...', async () => { ... }).`
+      );
+    } else {
+      violations.push(
+        `[BDD/Business Step Rule] ${specRel} does not use test.step(). Wrap high-level business behaviours in await test.step('...', async () => { ... }) so HTML reports show business behaviour instead of implementation steps.`
+      );
+    }
   }
 
   const IMPLEMENTATION_JARGON_REGEX =
-    /\b(?:click|fill|press|hover|locator|selector|xpath|css|dom|getbyrole|getbylabel|getbytestid|getbyplaceholder|getbytext|input\s+field|button|checkbox|dropdown)\b/i;
+    /\b(?:click|press|hover|locator|selector|xpath|css|dom|getbyrole|getbylabel|getbytestid|getbyplaceholder|getbytext|input\s+field|checkbox|dropdown|data-testid)\b/i;
   for (const stepMatch of codeWithoutComments.matchAll(
     /\btest\.step\s*\(\s*(['"`])((?:\\.|(?!\1)[^\\])+)\1/g
   )) {

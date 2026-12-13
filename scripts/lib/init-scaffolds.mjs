@@ -321,13 +321,71 @@ function hasFreshAuthState(authFile: string): boolean {
   }
 }
 
+async function isCachedSessionValid(
+  page: import('@playwright/test').Page,
+  authFile: string
+): Promise<boolean> {
+  if (!hasFreshAuthState(authFile)) return false;
+  if (process.env.AUTH_SKIP_LIVE_CHECK === '1') return true;
+  const verifyUrl = process.env.AUTH_VERIFY_URL;
+  const browser = page.context().browser();
+  if (!browser) return true;
+  const probeCtx = await browser.newContext({
+    storageState: authFile,
+    baseURL: process.env.BASE_URL,
+  });
+  try {
+    if (verifyUrl) {
+      const headers: Record<string, string> = {};
+      const tokenKey = process.env.AUTH_TOKEN_KEY;
+      const data = JSON.parse(fs.readFileSync(authFile, 'utf8')) as {
+        cookies?: Array<{ name: string; value: string }>;
+        origins?: Array<{ localStorage?: Array<{ name: string; value: string }> }>;
+      };
+      if (tokenKey) {
+        const kv =
+          (data.cookies ?? []).find((c) => c.name === tokenKey && c.value) ??
+          (data.origins ?? []).flatMap((o) => o.localStorage ?? []).find((e) => e.name === tokenKey && e.value);
+        if (kv) headers.Authorization = \`Bearer \${kv.value}\`;
+      } else if (!Array.isArray(data.cookies) || data.cookies.length === 0) {
+        const candidates = (data.origins ?? [])
+          .flatMap((o) => o.localStorage ?? [])
+          .filter((e) => /^(access_token|auth_token|jwt|token)$/i.test(e.name) && e.value);
+        if (candidates.length === 1) headers.Authorization = \`Bearer \${candidates[0].value}\`;
+      }
+      const res = await probeCtx.request.get(verifyUrl, { headers, timeout: 5_000 });
+      return res.status() !== 401 && res.status() !== 403;
+    }
+    const landingPath = process.env.AUTH_LANDING_PATH;
+    if (!landingPath && process.env.AUTH_LIVE_CHECK !== '1') return true;
+    const probePage = await probeCtx.newPage();
+    const targetPath = landingPath ?? '/';
+    await probePage.goto(targetPath, { waitUntil: 'domcontentloaded', timeout: 8_000 });
+    const landedUrl = probePage.url();
+    const hasPasswordInput = await probePage
+      .locator('input[type="password"]')
+      .first()
+      .isVisible()
+      .catch(() => false);
+    if (hasPasswordInput) return false;
+    if (/\\/(login|signin|sign-in|auth)(\\/|\\?|$)/i.test(landedUrl) && !/\\/(login|signin|sign-in|auth)(\\/|\\?|$)/i.test(targetPath)) {
+      return false;
+    }
+    return true;
+  } catch {
+    return true;
+  } finally {
+    await probeCtx.close().catch(() => undefined);
+  }
+}
+
 async function mintPersonaState(
   page: import('@playwright/test').Page,
   authFile: string,
   username: string,
   password: string
 ): Promise<void> {
-  if (hasFreshAuthState(authFile)) return;
+  if (await isCachedSessionValid(page, authFile)) return;
   fs.mkdirSync(path.dirname(authFile), { recursive: true, mode: 0o700 });
   await page.goto(loginPath, { waitUntil: 'domcontentloaded' });
 

@@ -515,6 +515,10 @@ export function formatContextPack(pack, { maxTokens = 400 } = {}) {
   if (!pack.specInfo && !hasRichSpecs && pack.specs.length > 0) {
     sections.push({ priority: 2, text: `SPECS  | ${pack.specs.slice(0, 6).join(', ')}` });
   }
+  sections.push({
+    priority: 2,
+    text: `VERIFY | ${pack.specInfo ? `npm run verify:fast -- --specs ${pack.specInfo.rel}` : 'npm run verify:fast -- --specs <spec>'} (1-call typecheck+audit+run)`,
+  });
 
   return capToTokens(packSectionsProportionally(sections, maxTokens), maxTokens, 'narrow --route/--squad/--tape/--spec/--file/--entity/--action or raise --max-tokens');
 }
