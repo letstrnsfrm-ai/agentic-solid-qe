@@ -23,6 +23,7 @@ import { validateTapeObject } from './validate-tapes.mjs';
 import { summarizeTapeCompact } from './context-pack.mjs';
 import { applyOntologyBindings, tryConsumeOntologyFlag } from './lib/tape-ontology-bind.mjs';
 import { applySemanticInvariantClone } from './lib/tape-semantic-clone.mjs';
+import { runTapeDatasetSubcommand } from './lib/tape-dataset-cli.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const SAFE_SCENARIO_ID_RE = /^[a-z0-9][a-z0-9-]{1,80}$/;
@@ -661,6 +662,8 @@ if (isMain) {
           `${dryRun ? 'DRY-RUN' : 'PATCHED'} | ${res.relFile}\n${summarizeTapeCompact(res.tape)}`
         );
       }
+    } else if (sub === 'dataset') {
+      runTapeDatasetSubcommand(args.slice(1), process.cwd());
     } else {
       throw new Error(`Unknown subcommand '${sub}'. Run 'npx cortex tape --help'.`);
     }

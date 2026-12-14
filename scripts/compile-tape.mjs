@@ -38,6 +38,7 @@ import {
   wrapStepWithMutationReceipt,
 } from './lib/compile-oracle-helpers.mjs';
 import { mergeCompiledTestIntoSpec, resolveTargetSpecWithRollover } from './lib/compile-spec-appender.mjs';
+import { applyDatasetsToBuilderCode, ensureDatasetBuilderInRequirements, extractDatasetContext, renderCompiledTestSuiteBody, resolveDatasetExpression } from './lib/compile-dataset-helpers.mjs';
 import {
   FORBIDDEN_IDENTIFIERS,
   isSafeClassName,
@@ -203,10 +204,12 @@ function parseBuilderRef(refStr) {
   if (refStr.startsWith('capturedVariable:')) {
     const varName = refStr.slice('capturedVariable:'.length).trim();
     assertSafeJsIdentifier(varName, 'capturedVariable reference');
-    return {
-      isCapturedVar: true,
-      varName,
-    };
+    return { isCapturedVar: true, varName };
+  }
+  if (refStr.startsWith('dataset:')) {
+    const fieldName = refStr.slice('dataset:'.length).trim();
+    assertSafeJsIdentifier(fieldName, 'dataset field reference');
+    return { isDatasetField: true, fieldName };
   }
   const clean = refStr.trim();
   if (!isSafeMemberRef(clean)) {
@@ -637,7 +640,7 @@ export function compileSessionTape({
   const negativeAuth = isNegativeAuthTape(tape);
   function registerBuilderRef(refStr, roleHint = 'standard') {
     const parsed = parseBuilderRef(refStr);
-    if (!parsed || parsed.isCapturedVar) return;
+    if (!parsed || parsed.isCapturedVar || parsed.isDatasetField) return;
     if (!builderRequirements.has(parsed.builderClass)) {
       builderRequirements.set(parsed.builderClass, new Map());
     }
@@ -683,6 +686,9 @@ export function compileSessionTape({
     }
   }
 
+  const datasetCtx = extractDatasetContext(tape, scenarioId, parseBuilderRef);
+  ensureDatasetBuilderInRequirements(datasetCtx, builderRequirements);
+
   const builderImports = new Map(); // BuilderClass -> importAlias
   for (const [builderClass, methodMap] of builderRequirements.entries()) {
     assertSafeJsIdentifier(builderClass, 'Data Builder class');
@@ -719,38 +725,41 @@ export function compileSessionTape({
         }
       }
 
-      if (missingMethods.length > 0 || addedProps.length > 0) {
-        const injectedMethodsCode = missingMethods
-          .map((mName) => {
-            assertSafeJsIdentifier(mName, 'Data Builder method');
-            if (ORACLE_STRING_BUILDER_METHODS.has(mName)) return renderOracleBuilderMethod(mName, tape);
-            const props = methodMap.get(mName);
-            if (!props || props.size === 0) {
-              return `  static ${mName}(): Record<string, string> {\n    return { role: 'standard' };\n  }`;
-            }
-            const propLines = [...props.entries()]
-              .map(([k, v]) => `      ${assertSafeJsIdentifier(k, 'Data Builder property')}: ${serializeBuilderPropertyValue(v)},`)
-              .join('\n');
-            return `  static ${mName}() {\n    return {\n${propLines}\n    };\n  }`;
-          })
-          .join('\n\n');
+      const injectedMethodsCode = missingMethods
+        .map((mName) => {
+          assertSafeJsIdentifier(mName, 'Data Builder method');
+          if (ORACLE_STRING_BUILDER_METHODS.has(mName)) return renderOracleBuilderMethod(mName, tape);
+          const props = methodMap.get(mName);
+          if (!props || props.size === 0) {
+            return `  static ${mName}(): Record<string, string> {\n    return { role: 'standard' };\n  }`;
+          }
+          const propLines = [...props.entries()]
+            .map(([k, v]) => `      ${assertSafeJsIdentifier(k, 'Data Builder property')}: ${serializeBuilderPropertyValue(v)},`)
+            .join('\n');
+          return `  static ${mName}() {\n    return {\n${propLines}\n    };\n  }`;
+        })
+        .join('\n\n');
 
-        if (
-          (baseBuilderContent.includes('requireEnv(') || injectedMethodsCode.includes('requireEnv(')) &&
-          !/\bfunction\s+requireEnv\b/.test(baseBuilderContent)
-        ) {
-          baseBuilderContent = `${REQUIRE_ENV_HELPER_CODE}${baseBuilderContent}`;
-        }
-        const updatedContent = injectedMethodsCode
-          ? baseBuilderContent.replace(/\}\s*$/, () => `\n${injectedMethodsCode}\n}\n`)
-          : baseBuilderContent;
+      if (
+        (baseBuilderContent.includes('requireEnv(') || injectedMethodsCode.includes('requireEnv(')) &&
+        !/\bfunction\s+requireEnv\b/.test(baseBuilderContent)
+      ) {
+        baseBuilderContent = `${REQUIRE_ENV_HELPER_CODE}${baseBuilderContent}`;
+      }
+      const preDatasetContent = injectedMethodsCode
+        ? baseBuilderContent.replace(/\}\s*$/, () => `\n${injectedMethodsCode}\n}\n`)
+        : baseBuilderContent;
+      const dsPatch = applyDatasetsToBuilderCode(preDatasetContent, builderClass, datasetCtx);
+      const addedMembers = [...missingMethods, ...addedProps, ...(dsPatch.changed ? ['datasets'] : [])];
+
+      if (addedMembers.length > 0) {
         plannedOperations.push({
           layer: 'data-builder',
           action: 'extend-existing',
           className: builderClass,
           file: existing.relPath,
-          addedMembers: [...missingMethods, ...addedProps],
-          codeContent: updatedContent,
+          addedMembers,
+          codeContent: dsPatch.codeContent,
         });
       } else {
         plannedOperations.push({
@@ -784,20 +793,21 @@ export function compileSessionTape({
       const extraOracleMethods = buildExtraOracleBuilderMethods(tape, builderClass, new Set(methodMap.keys()));
       const allMethodsCode = [methodsCode, ...extraOracleMethods].filter(Boolean).join('\n\n');
       const needsRequireEnv = allMethodsCode.includes('requireEnv(');
-      const codeContent = `${needsRequireEnv ? REQUIRE_ENV_HELPER_CODE : ''}/**
+      const rawBuilderCode = `${needsRequireEnv ? REQUIRE_ENV_HELPER_CODE : ''}/**
  * Typed Data Builder (DIP) synthesized from Session Tape '${sanitizeCodeComment(scenarioId)}'.
  */
 export class ${builderClass} {
 ${allMethodsCode}
 }
 `;
+      const dsApplied = applyDatasetsToBuilderCode(rawBuilderCode, builderClass, datasetCtx);
       plannedOperations.push({
         layer: 'data-builder',
         action: 'create',
         className: builderClass,
         file: targetRel,
-        addedMembers: [...methodMap.keys()],
-        codeContent,
+        addedMembers: [...methodMap.keys(), ...(dsApplied.changed ? ['datasets'] : [])],
+        codeContent: dsApplied.codeContent,
       });
     }
   }
@@ -1722,7 +1732,9 @@ export { expect };
     const receiptVarsByStep = new Map();
     const oracleExtraImports = [];
     for (const step of tape.semanticSteps || []) {
-      const inputExpr = resolveStepInputExpr(step.inputDataRef, parseBuilderRef, assertSafeJsIdentifier).expr;
+      const parsedStepRef = step.inputDataRef ? parseBuilderRef(step.inputDataRef) : null;
+      const inputExpr = resolveDatasetExpression(step.inputDataRef, parsedStepRef, datasetCtx, { coerceToString: step.action !== 'apiCall' })
+        || resolveStepInputExpr(step.inputDataRef, parseBuilderRef, assertSafeJsIdentifier).expr;
 
       let stmt = '';
       const groupMatchKeys = new Set();
@@ -1929,9 +1941,10 @@ export { expect };
         typeof state.expectedValueRef === 'string' &&
         state.expectedValueRef.startsWith('/');
       const parsedExpected = isLiteralUrlPath ? null : parseBuilderRef(state.expectedValueRef);
-      const valExpr = parsedExpected?.isCapturedVar
-        ? parsedExpected.varName
-        : parsedExpected?.callExpression || '';
+      const valExpr =
+        resolveDatasetExpression(state.expectedValueRef, parsedExpected, datasetCtx, {
+          coerceToString: state.assertionType !== 'toHaveCount' && state.assertionType !== 'toMatchObject',
+        }) || (parsedExpected?.isCapturedVar ? parsedExpected.varName : parsedExpected?.callExpression || '');
 
       let assertStmt;
       if (state.assertionType === 'toHaveStatus') {
@@ -2170,7 +2183,7 @@ ${flowCallBlock}
     const usedFixtures = injectedFixtures.filter((f) => new RegExp(`\\b${f}\\b`).test(specBody));
     const finalFixtures = usedFixtures.length > 0 ? usedFixtures : injectedFixtures.slice(0, 1);
     const activeBuilderImportLines = [...builderImports.entries()]
-      .filter(([cls]) => new RegExp(`\\b${cls}\\b`).test(specBody))
+      .filter(([cls]) => new RegExp(`\\b${cls}\\b`).test(specBody) || datasetCtx?.builderClass === cls)
       .map(([cls, alias]) => `import { ${cls} } from '${alias}';`)
       .join('\n');
 
@@ -2179,12 +2192,11 @@ ${flowCallBlock}
       ? `  test.use({ storageState: ${JSON.stringify(authStorageState)} });\n\n`
       : '';
     const nodeImportsBlock = extraNodeImports.length > 0 ? extraNodeImports.join('\n') + '\n' : '';
+    const suiteBodyCode = renderCompiledTestSuiteBody({ tape, tagsSuffix, storageStatePreamble, finalFixtures, specBody, datasetCtx });
     const specCode = `${nodeImportsBlock}import { test, expect } from '${fixtureAlias}';
 ${activeBuilderImportLines ? activeBuilderImportLines + '\n' : ''}
 test.describe(${JSON.stringify(`${tape.title} [${tagsSuffix}] (Compiled from Session Tape: ${scenarioId})`)}, () => {
-${storageStatePreamble}  test(${JSON.stringify(`${tape.title} ${tagsSuffix}`)}, async ({ ${finalFixtures.join(', ')} }) => {
-${specBody}
-  });
+${suiteBodyCode}
 });
 `;
     if (intoSpec) {

@@ -467,3 +467,31 @@ export function auditSpecLiveDataResilience(specRel, rawContent) {
   }
   return warnings;
 }
+
+export const MAX_DATASET_MATRIX_ROWS = 25;
+
+export function auditBuilderDatasetMatrixSize(builderRel, rawContent, maxRows = MAX_DATASET_MATRIX_ROWS) {
+  const codeOnly = blankCommentsPreserveLines(String(rawContent || ''));
+  const m = codeOnly.match(/\bstatic\s+datasets\s*\([^)]*\)[^{]*\{/);
+  if (!m) return [];
+  const braceStart = codeOnly.indexOf('{', m.index);
+  let depth = 0;
+  let i = braceStart;
+  while (i < codeOnly.length) {
+    if (codeOnly[i] === '{') depth += 1;
+    else if (codeOnly[i] === '}') {
+      depth -= 1;
+      if (depth === 0) break;
+    }
+    i += 1;
+  }
+  const methodBody = codeOnly.slice(braceStart, i + 1);
+  const rowCount = (methodBody.match(/\bname\s*:\s*(['"`])/g) || []).length;
+  if (rowCount > maxRows) {
+    return [
+      `[Dataset Matrix Size Advisory] ${builderRel} defines ${rowCount} dataset rows in static datasets() (recommended <= ${maxRows}). Split large matrices into focused domain builders for balanced CI sharding.`,
+    ];
+  }
+  return [];
+}
+
