@@ -60,19 +60,21 @@ export function extractTestBlocks(rawContent) {
   return blocks;
 }
 
-function classifySingleTest(title, body) {
+function classifySingleTest(title, body, { isDatasetMatrix = false } = {}) {
   const combined = `${title}\n${body}`;
-  const crudWorkflow = CRUD_WORKFLOW_RE.test(body) || /\b(?:create|edit|update|delete|checkout|save|revert)\b/i.test(title);
+  const crudWorkflow =
+    CRUD_WORKFLOW_RE.test(body) || /\b(?:create|edit|update|delete|checkout|save|revert)\b/i.test(title);
   const negativeBoundary = NEGATIVE_BOUNDARY_RE.test(combined);
   const rbacAuthz = RBAC_AUTHZ_RE.test(combined);
   const nfr = NFR_RE.test(combined);
+  const dataDriven = isDatasetMatrix || /\bscenario\.data\b|\.\s*datasets\s*\(\s*\)/.test(body);
 
   const totalExpects = (body.match(/\bexpect(?:\.soft)?\s*\(/g) || []).length;
   const visExpects = (body.match(/\.toBe(?:Visible|Attached|Hidden)\s*\(/g) || []).length;
   const shallowVisibilityOnly =
-    totalExpects > 0 && visExpects === totalExpects && !crudWorkflow && !negativeBoundary && !rbacAuthz && !nfr;
+    totalExpects > 0 && visExpects === totalExpects && !crudWorkflow && !negativeBoundary && !rbacAuthz && !nfr && !dataDriven;
 
-  return { crudWorkflow, negativeBoundary, rbacAuthz, nfr, shallowVisibilityOnly };
+  return { crudWorkflow, negativeBoundary, rbacAuthz, nfr, dataDriven, shallowVisibilityOnly };
 }
 
 function scoreDimensions(counts, totalTests) {
@@ -93,7 +95,7 @@ function scoreDimensions(counts, totalTests) {
  * Analyzes `Array<{ file, rawContent?, content? }>` specs into per-module and suite-level enterprise test depth.
  */
 export function analyzeTestDepth(specsWithContent = []) {
-  const suiteCounts = { crudWorkflow: 0, negativeBoundary: 0, rbacAuthz: 0, nfr: 0, shallowVisibilityOnly: 0 };
+  const suiteCounts = { crudWorkflow: 0, negativeBoundary: 0, rbacAuthz: 0, nfr: 0, dataDriven: 0, shallowVisibilityOnly: 0 };
   let totalTests = 0;
   const byModule = new Map();
 
@@ -106,17 +108,19 @@ export function analyzeTestDepth(specsWithContent = []) {
         module: mod,
         specs: [],
         totalTests: 0,
-        counts: { crudWorkflow: 0, negativeBoundary: 0, rbacAuthz: 0, nfr: 0, shallowVisibilityOnly: 0 },
+        counts: { crudWorkflow: 0, negativeBoundary: 0, rbacAuthz: 0, nfr: 0, dataDriven: 0, shallowVisibilityOnly: 0 },
       });
     }
     const modRec = byModule.get(mod);
     modRec.specs.push(file);
 
-    const blocks = extractTestBlocks(spec.rawContent ?? spec.content ?? '');
+    const rawSrc = spec.rawContent ?? spec.content ?? '';
+    const isDatasetMatrix = /\bfor\s*\([^)]*\.datasets\s*\(\s*\)\s*\)/.test(stripCommentsSimple(rawSrc));
+    const blocks = extractTestBlocks(rawSrc);
     for (const blk of blocks) {
       totalTests += 1;
       modRec.totalTests += 1;
-      const cls = classifySingleTest(blk.title, blk.body);
+      const cls = classifySingleTest(blk.title, blk.body, { isDatasetMatrix });
       for (const key of Object.keys(suiteCounts)) {
         if (cls[key]) {
           suiteCounts[key] += 1;

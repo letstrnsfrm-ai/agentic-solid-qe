@@ -19,7 +19,7 @@
 | `npx cortex learn safety\|watch\|note\|ingest\|hypotheses\|feedback\|status` | Human-in-the-loop domain learning: tiered safety policies, Playwright watch/HAR distillation, OpenAPI/PRD ingest, hypotheses interview & Day-2 contradiction capture. |
 | `npx cortex goal init\|validate\|list\|plan\|sync-ontology` | Declarative goal spec manager & planner for autonomous dark-factory QE execution. |
 | `npx cortex promote [--dry-run\|--apply] [--record <spec> --pass\|--fail]` | Shadow suite (`@shadow`) soak-ledger tracker and promotion gate into the blocking suite. |
-| `npx cortex tape list\|show\|clone\|patch [--set-data] [--bind-entity\|--bind-action\|--bind-transition\|--bind-invariant]` | Inspects, clones, patches, and ontology-binds v1 Session Tapes and Data Builders without reading raw JSON. |
+| `npx cortex tape list\|show\|clone\|patch\|dataset [list\|add\|remove]` | Inspects, clones, patches, ontology-binds, and manages data-driven `datasets` matrices (`--set`, `--tags`, `--from-csv`/`--from-json`) on v1 Session Tapes without reading raw JSON. |
 | `npx cortex explore start\|act\|batch\|capture\|checkpoint\|actor\|finish` | High-speed `agent-browser` runner with CDP resume, proxy/TLS env support, secret redaction, and `--compile --verify --emit-seeder`. |
 | `npx cortex compile <id> [--squad <sq>] [--apply] [--compact]` | Deterministic Session-Tape-to-SOLID TypeScript compiler. |
 | `npx cortex triage [--scaffold-defect "<title>"\|--dispute "<claim>"\|--from-anomalies <file>]` | First-class failure triage, runtime anomaly/domain contradiction capture & secret-redacted `defects/DEFECT-*.md` scaffolder (defaults to dry-run live triage). |

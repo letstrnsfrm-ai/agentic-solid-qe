@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { assertSafeTargetHttpUrl } from './report-cloud.mjs';
 import { loadOntology, validateTapeOntologyBindings } from './lib/ontology.mjs';
 import { EXTRA_CHAOS_KEYS, indexDataBuilders, validateChaosAndLatencyContracts, validateTapeBuilderRefs } from './lib/tape-ref-validator.mjs';
-import { isSafeInputDataRef, validateGovernedLocatorContract, validateSpaStepExtensions } from './lib/tape-spa-validator.mjs';
+import { isSafeInputDataRef, parseDatasetRef, validateGovernedLocatorContract, validateSpaStepExtensions, validateTapeDatasets } from './lib/tape-spa-validator.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -84,7 +84,7 @@ const MAX_TAPE_FILE_BYTES = 1024 * 1024; // 1 MB cap
 
 export function hasForbiddenIdentifierSegment(rawExpr) {
   if (typeof rawExpr !== 'string') return true;
-  const cleaned = rawExpr.replace(/^capturedVariable:/, '').replace(/\(\)/g, '');
+  const cleaned = rawExpr.replace(/^(?:capturedVariable|dataset):/, '').replace(/\(\)/g, '');
   return cleaned.split('.').some((seg) => FORBIDDEN_IDENTIFIERS.has(seg));
 }
 
@@ -543,36 +543,7 @@ export function validateTapeObject(tape, file = 'session-tape.json', { expectedS
     }
   }
 
-  if (tape.datasets !== undefined) {
-    if (!Array.isArray(tape.datasets)) {
-      errors.push(`[${file}] datasets must be an array.`);
-    } else {
-      const validDatasetKeys = new Set(['name', 'values']);
-      for (const ds of tape.datasets) {
-        if (!ds || typeof ds !== 'object' || Array.isArray(ds)) {
-          errors.push(`[${file}] datasets entry must be a non-null object.`);
-          continue;
-        }
-        checkUnknownKeys(ds, validDatasetKeys, `[${file} datasets]`, errors);
-        if (typeof ds.name !== 'string' || !ds.name.trim() || ds.name.length > 120) {
-          errors.push(`[${file}] datasets.name must be a non-empty string <= 120 chars.`);
-        }
-        if (!ds.values || typeof ds.values !== 'object' || Array.isArray(ds.values)) {
-          errors.push(`[${file}] datasets.values must be a non-null object.`);
-        } else {
-          for (const key of Object.getOwnPropertyNames(ds.values)) {
-            if (FORBIDDEN_IDENTIFIERS.has(key) || !/^[A-Za-z_][A-Za-z0-9_]*$/.test(key)) {
-              errors.push(`[${file}] Unsafe datasets.values key '${key}'.`);
-            }
-            const val = ds.values[key];
-            if (typeof val !== 'string' && typeof val !== 'number' && typeof val !== 'boolean') {
-              errors.push(`[${file}] datasets.values['${key}'] must be a primitive string, number, or boolean.`);
-            }
-          }
-        }
-      }
-    }
-  }
+  validateTapeDatasets(tape, file, checkUnknownKeys, errors);
 
   const rawTapeText = JSON.stringify(tape);
   if (
@@ -703,7 +674,8 @@ export function validateTapeObject(tape, file = 'session-tape.json', { expectedS
         !state.expectedValueRef.startsWith('//') &&
         !state.expectedValueRef.includes('..') &&
         !hasQuerySecretParam(state.expectedValueRef);
-      if (typeof state.expectedValueRef !== 'string' || (!isCapturedVarRef && !isSafeUrlPathRef && !isSafeMemberRef(state.expectedValueRef))) {
+      const isDatasetFieldRef = Boolean(parseDatasetRef(state.expectedValueRef));
+      if (typeof state.expectedValueRef !== 'string' || (!isCapturedVarRef && !isDatasetFieldRef && !isSafeUrlPathRef && !isSafeMemberRef(state.expectedValueRef))) {
         errors.push(`[${file}] Invalid expectedStates.expectedValueRef '${state.expectedValueRef}'.`);
       }
     }

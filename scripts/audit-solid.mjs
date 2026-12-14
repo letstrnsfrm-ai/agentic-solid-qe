@@ -12,7 +12,7 @@ import { estimateTokens, TOKEN_BUDGETS } from './lib/cli-output.mjs';
 import { auditOverrides } from './lib/audit-overrides.mjs';
 import { auditScriptsRatchet } from './lib/audit-scripts-ratchet.mjs';
 import { auditOntologyGate } from './lib/ontology.mjs';
-import { auditPitOfSuccess, detectMultiSquadLayout, extractSpecMagicStringLiterals, isStatelessHelperComponent, specCreatesOrMutatesData } from './lib/audit-solid-rules.mjs';
+import { auditBuilderDatasetMatrixSize, auditPitOfSuccess, detectMultiSquadLayout, extractSpecMagicStringLiterals, isStatelessHelperComponent, specCreatesOrMutatesData } from './lib/audit-solid-rules.mjs';
 import { loadAuditConfig, runAuditSuppressions } from './lib/audit-solid-suppressions.mjs';
 import { auditLocatorStrength } from './lib/audit-locator-advisory.mjs';
 import { auditPlaywrightPractices } from './lib/audit-playwright-practices.mjs';
@@ -588,12 +588,14 @@ if (fs.existsSync(srcDomainsDir)) {
 }
 
 for (const bFile of allBuilderFiles) {
-  const bLines = fs.readFileSync(bFile, 'utf8').split('\n').length;
+  const bContent = fs.readFileSync(bFile, 'utf8');
+  const bLines = bContent.split('\n').length;
   if (bLines > MAX_BUILDER_LINES) {
     violations.push(
       `[Builder Scaling Cap] ${rel(bFile)} has ${bLines} lines (max ${MAX_BUILDER_LINES}). Split into domain-specific *.builder.ts modules.`
     );
   }
+  warnings.push(...auditBuilderDatasetMatrixSize(rel(bFile), bContent));
 }
 
 // 5. Audit Specs (OCP/ISP Fixture injection + Scoped DIP Data Builder & URL rules + 1000+ Test CI Shardability)

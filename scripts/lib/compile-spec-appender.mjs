@@ -84,14 +84,16 @@ export function mergeCompiledTestIntoSpec(existingSpecSource, newStandaloneSpecS
     .map((l) => l.trim())
     .filter((l) => !existingImports.has(l) && !l.includes(`from '@fixtures/`));
 
-  // 2. Extract the `test('...', async (...) => { ... });` block from incoming spec
+  // 2. Extract the parameterized `for (const scenario of ...)` loop or `test(...)` block from incoming spec
+  const loopStart = incoming.search(/^\s*for\s*\(\s*const\s+scenario\s+of\b/m);
   const testStart = incoming.search(/^\s*test\s*\(/m);
-  if (testStart === -1) {
+  const blockStart = loopStart !== -1 && (testStart === -1 || loopStart < testStart) ? loopStart : testStart;
+  if (blockStart === -1) {
     return { content: existing, appended: false, reason: 'no-test-block-found' };
   }
-  let testBlock = incoming.slice(testStart).trim();
+  let testBlock = incoming.slice(blockStart).trim();
   // Strip trailing `});` belonging to outer `test.describe(...)` if present
-  if (/\btest\.describe\s*\(/.test(incoming.slice(0, testStart)) && /\n\}\);\s*$/.test(testBlock)) {
+  if (/\btest\.describe\s*\(/.test(incoming.slice(0, blockStart)) && /\n\}\);\s*$/.test(testBlock)) {
     testBlock = testBlock.replace(/\n\}\);\s*$/, '').trimEnd();
   }
 

@@ -137,6 +137,13 @@ export function summarizeTapeCompact(tape) {
       lines.push(`  - ${target}: ${assertion}${valRef ? `(${valRef})` : ''}`);
     }
   }
+  const datasets = Array.isArray(tape.datasets) ? tape.datasets : [];
+  if (datasets.length > 0) {
+    const preview = datasets.slice(0, 5).map((d) => d?.name || '?').join(', ');
+    const more = datasets.length > 5 ? ` (+${datasets.length - 5} more)` : '';
+    const keys = [...new Set(datasets.flatMap((d) => Object.keys(d?.values || {})))].slice(0, 8);
+    lines.push(`DATASETS (${datasets.length}): ${preview}${more} | keys=[${keys.join(', ')}]`);
+  }
   return lines.join('\n');
 }
 
