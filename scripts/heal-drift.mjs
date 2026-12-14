@@ -14,6 +14,7 @@ import { classifyOracleDrift, isOracleDriftCategory, buildOracleDriftGateOptions
 import { runBatchDriftHeal, formatCompactBatchHealResult } from './lib/heal-batch-cluster.mjs';
 import { evaluateAssertionPreservation } from './lib/dark-factory/autonomy-governor.mjs';
 import { runFastVerify } from './verify-fast.mjs';
+import { captureHealEvolveHook } from './lib/evolve/distiller.mjs';
 
 const MAX_FILE_BYTES = 1024 * 1024;
 const HIGH_CONFIDENCE_THRESHOLD = 0.65;
@@ -1187,6 +1188,7 @@ if (isMain) {
       if (args.includes('--json')) console.log(JSON.stringify(res, null, 2));
       else if (isCompactMode(args)) console.log(formatCompactHealResult(res));
       else console.log(`\n🩹 Cortex Drift-Healer (${res.status}):\n\n${JSON.stringify(res, null, 2)}`);
+      captureHealEvolveHook(process.cwd(), res);
       if (res.status === 'blocked-shared-blast-radius' || res.status === 'rolled-back-regression') process.exit(1);
     })
     .catch((err) => { console.error(`❌ heal error: ${err.message}`); process.exit(1); });

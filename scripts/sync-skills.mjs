@@ -73,6 +73,7 @@ const subcommandDelegateMap = {
   auth: 'auth-vault.mjs',
   ontology: 'lib/ontology.mjs',
   learn: 'lib/learn-cli.mjs',
+  evolve: 'lib/evolve-cli.mjs',
   reuse: 'lib/reuse-cli.mjs',
   goal: 'lib/dark-factory/goal-cli.mjs',
   promote: 'lib/dark-factory/promote-cli.mjs',
@@ -92,9 +93,7 @@ if (rawArgs[0] && Object.hasOwn(subcommandDelegateMap, rawArgs[0])) {
 }
 
 if (rawArgs.includes('--help') || rawArgs.includes('-h') || rawArgs[0] === 'help') {
-  console.log(`
-🧠 Cortex / ASQE — Agentic-SOLID-QE Unified CLI (cortex | asqe | agentic-solid-qe)
-
+  console.log(`🧠 Cortex / ASQE — Agentic-SOLID-QE Unified CLI (cortex | asqe | agentic-solid-qe)
 Usage:
   cortex orchestrate [--loop]  Run Master Orchestrator Diagnostic or Smart Auto-Drain Loop (--loop) (alias: cortex status)
   cortex verify [--fast]       Run parallel two-tier verification gate (incremental tsc + domain:graph + audit + tapes + tests)
@@ -111,6 +110,7 @@ Usage:
   cortex migrate <legacy-path> [--name <skill-id>] [--squad <squad>] [--apply]
   cortex wave [options]        2,000-test Squad Wave Factory, Wave-0 Seeders/Flows & HTML Parity Dashboard
   cortex learn <cmd>           Human-in-the-loop domain learning, hypotheses interview, exploration safety & overrides
+  cortex evolve <cmd>          Two-tier recursive self-improvement (status | reflect | record | apply | rollback | prune | proposals)
   cortex graph                 Compile 3-Tier Federated Brain (.agents/domain/domain-graph.json)
   cortex map [--serve|--out]   Generate or live-serve Executive Business Coverage & System Map (reports/system-map.html)
   cortex context [options]     Build single-call <=400-token Context Pack (--route/--squad/--tape/--spec/--file)
@@ -1233,8 +1233,8 @@ const coreEnginePaths = [
   '.agents/domain/safety-policy.schema.json',
   '.agents/domain/goals.schema.json',
   '.agents/domain/autonomy-policy.schema.json',
-  '.agents/domain/soak-ledger.schema.json',
-  '.agents/domain/goal-verdict.schema.json',
+  '.agents/domain/soak-ledger.schema.json', '.agents/domain/goal-verdict.schema.json',
+  '.agents/domain/evolve-ledger.schema.json',
   'AGENTS.md',
   '.github/copilot-instructions.md',
   '.github/prompts',
@@ -1304,8 +1304,8 @@ const ALLOWED_PRUNE_PREFIXES = [
   '.agents/domain/safety-policy.schema.json',
   '.agents/domain/goals.schema.json',
   '.agents/domain/autonomy-policy.schema.json',
-  '.agents/domain/soak-ledger.schema.json',
-  '.agents/domain/goal-verdict.schema.json',
+  '.agents/domain/soak-ledger.schema.json', '.agents/domain/goal-verdict.schema.json',
+  '.agents/domain/evolve-ledger.schema.json',
 ];
 const prunedFiles = [];
 for (const [oldRel, oldHash] of Object.entries(previousManifest.files)) {

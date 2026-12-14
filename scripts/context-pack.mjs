@@ -433,7 +433,7 @@ export function buildContextPack(
     .map((f) => path.relative(rootDir, f).replace(/\\/g, '/'))
     .sort((a, b) => scoreRelevance(b) - scoreRelevance(a) || a.localeCompare(b));
 
-  const overrides = collectOverrides(rootDir, { route, squad, skill, keywords: lowerKeywords });
+  const overrides = collectOverrides(rootDir, { route, squad, skill, keywords: lowerKeywords, recordHits: true });
   const reusePlan = computeReusePlan(rootDir, {
     route: route || ontologySlice?.entity?.routes?.[0] || '',
     squad,

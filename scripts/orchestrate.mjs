@@ -41,6 +41,7 @@ import {
   saveLastGateOptions,
 } from './lib/gate-options-compact.mjs';
 import { formatCompactTokenTelemetry, recordCliTokenUsage, summarizeCliTokenUsage } from './lib/token-telemetry.mjs';
+import { captureOrchestrateEvolveHook, formatCompactEvolveHint } from './lib/evolve/distiller.mjs';
 import { discoverLegacyTests, MIGRATION_MANIFEST_REL_PATH } from './legacy-test-migrator.mjs';
 import {
   selectNextWaveBatch,
@@ -684,8 +685,7 @@ export function formatCompactBlueprint(bp, { allOptions = false, rootDir = '' } 
   if (Array.isArray(opts) && opts.length > 0) {
     lines.push(formatCompactGateOptions(opts, { allOptions }));
   }
-  const tokLine = rootDir ? formatCompactTokenTelemetry(summarizeCliTokenUsage(rootDir)) : '';
-  if (tokLine) lines.push(tokLine);
+  for (const extra of rootDir ? [formatCompactTokenTelemetry(summarizeCliTokenUsage(rootDir)), formatCompactEvolveHint(rootDir)] : []) if (extra) lines.push(extra);
   return lines.join('\n');
 }
 
@@ -2715,6 +2715,7 @@ Usage:
         : formatBlueprintMarkdown(blueprint);
     console.log(rendered);
     recordCliTokenUsage(rootDir, { command: 'orchestrate', subcommand: useCompact ? 'compact' : 'full', stdoutText: rendered, durationMs: Date.now() - t0 });
+    captureOrchestrateEvolveHook(rootDir, { rendered, useCompact });
 
     if (runNext) {
       if (!blueprint.nextAction.autoRunnable) {

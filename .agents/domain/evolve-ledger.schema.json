@@ -1,0 +1,66 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/letstrnsfrm-ai/agentic-solid-qe/schemas/evolve-ledger.schema.json",
+  "title": "Agentic-SOLID-QE Recursive Self-Improvement Ledger",
+  "type": "object",
+  "required": ["schemaVersion", "updatedAt", "rules", "proposals"],
+  "properties": {
+    "schemaVersion": { "type": "string", "const": "1.0.0" },
+    "updatedAt": { "type": "string" },
+    "lastHealth": {
+      "type": ["object", "null"],
+      "properties": {
+        "ts": { "type": "string" },
+        "source": { "type": "string" },
+        "passed": { "type": "boolean" },
+        "failureCount": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "rules": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "tier", "status", "signature", "targetPath", "ruleText"],
+        "properties": {
+          "id": { "type": "string" },
+          "tier": { "type": "integer", "enum": [1, 2] },
+          "status": { "type": "string", "enum": ["applied", "pending", "rolled-back", "pruned", "retired"] },
+          "signature": { "type": "string" },
+          "kind": { "type": "string" },
+          "targetPath": { "type": "string" },
+          "topic": { "type": "string" },
+          "scopes": { "type": "array", "items": { "type": "string" } },
+          "ruleText": { "type": "string" },
+          "occurrences": { "type": "integer", "minimum": 1 },
+          "hitCount": { "type": "integer", "minimum": 0 },
+          "appliedAt": { "type": "string" },
+          "lastVerified": { "type": "string" },
+          "ttlDays": { "type": "integer", "minimum": 1 },
+          "rollbackReason": { "type": "string" },
+          "retiredByVersion": { "type": ["string", "null"] }
+        }
+      }
+    },
+    "proposals": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "tier", "targetKind", "targetPath", "status", "bundlePath", "signature"],
+        "properties": {
+          "id": { "type": "string" },
+          "tier": { "type": "integer", "enum": [1, 2] },
+          "targetKind": { "type": "string", "enum": ["shared-helper", "core-skill", "core-script"] },
+          "targetPath": { "type": "string" },
+          "status": { "type": "string", "enum": ["pending", "approved", "retired"] },
+          "bundlePath": { "type": "string" },
+          "metaPath": { "type": "string" },
+          "signature": { "type": "string" },
+          "occurrences": { "type": "integer", "minimum": 1 },
+          "estimatedDeltaTokens": { "type": "integer", "minimum": 0 },
+          "createdAt": { "type": "string" },
+          "retiredByVersion": { "type": ["string", "null"] }
+        }
+      }
+    }
+  }
+}

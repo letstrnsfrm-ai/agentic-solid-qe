@@ -22,11 +22,12 @@ description: Autonomous single entry point for Agentic-SOLID-QE. Human gives dir
    - **Dark Factory:** `npx cortex goal <init|validate|plan|run>` & `promote` (`--publish-pr`).
 
 ## 2. Lazy References (Read ONLY When Needed)
-- `references/spec-first-reuse.md` — 3-tier Reuse Ladder.
+- `references/spec-first-reuse.md` — Reuse Ladder.
 - `references/master-orchestration-playbook.md` — Stage 0–4 & SOLID.
 - `references/human-gates-and-reporting.md` — Gates & Blueprint.
-- `references/autonomous-mode.md` — Autopilot & intervals.
-- `references/dark-factory.md` — Goals, Autonomy Policy, `@shadow` & `--publish-pr`.
-- `references/onboarding-and-upgrade.md` — `init`, `sync` & legacy.
-- `references/subagent-isolation.md` — Subagents & tiering.
+- `references/autonomous-mode.md` — Autopilot.
+- `references/dark-factory.md` — Goals, `@shadow` & `--publish-pr`.
+- `references/onboarding-and-upgrade.md` — `init` & `sync`.
+- `references/subagent-isolation.md` — Subagents.
+- `references/recursive-self-improvement.md` — `cortex evolve`.
 
