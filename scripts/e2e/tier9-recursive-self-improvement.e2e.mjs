@@ -103,8 +103,24 @@ test('Tier 9 E2E: full recursive self-improvement lifecycle (record -> hint -> r
     const hintAfter = formatCompactEvolveHint(root);
     assert.match(hintAfter, /1 proposal\(s\) -> npx cortex evolve proposals/);
 
-    // 8. Subsequent verify regression auto-rolls back the newly applied Tier-1 override
-    const hookRes = runLoopEndEvolveHook(root, { source: 'verify', passed: false, failureCount: 1 });
+    // 8a. Unrelated verify failure (e.g., flaky /admin page) must NOT roll back the /checkout rule
+    const unrelatedRes = runLoopEndEvolveHook(root, {
+      source: 'verify',
+      passed: false,
+      failureCount: 1,
+      failureText: 'Timeout on /admin dashboard',
+    });
+    assert.deepEqual(unrelatedRes.health.rolledBackIds, []);
+    assert.ok(fs.existsSync(path.join(root, rule.targetPath)));
+
+    // 8b. Attributed /checkout regression DOES auto-roll back the unsettled Tier-1 override
+    const hookRes = runLoopEndEvolveHook(root, {
+      source: 'verify',
+      passed: false,
+      failureCount: 2,
+      routes: ['/checkout'],
+      failureText: 'Failed on /checkout submit CTA',
+    });
     assert.equal(hookRes.health.regressed, true);
     assert.deepEqual(hookRes.health.rolledBackIds, [rule.id]);
     assert.equal(fs.existsSync(path.join(root, rule.targetPath)), false);

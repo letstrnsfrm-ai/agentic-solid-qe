@@ -306,17 +306,49 @@ export function distillFrictionSignals(
   };
 }
 
+const REQUIRED_SETTLE_RUNS = 2;
+const COMPACT_TOKEN_BUDGET = 400;
+
+function isRuleAttributedToFailure(rule, { failureText = '', signatures = [], routes = [], targets = [] } = {}) {
+  if (rule.signature && signatures.includes(rule.signature)) return true;
+  const normTarget = String(rule.targetPath || '').toLowerCase();
+  if (normTarget && targets.some((t) => String(t || '').toLowerCase().includes(normTarget))) return true;
+  const scopes = Array.isArray(rule.scopes) ? rule.scopes : [];
+  if (routes.some((rt) => rt && scopes.includes(`route:${String(rt).toLowerCase()}`))) return true;
+  const hay = String(failureText || '').toLowerCase();
+  if (!hay) return false;
+  if (normTarget && hay.includes(normTarget)) return true;
+  if (rule.topic && hay.includes(String(rule.topic).toLowerCase())) return true;
+  for (const sc of scopes) {
+    if (sc.startsWith('route:') && hay.includes(sc.slice(6))) return true;
+    if (sc.startsWith('skill:') && hay.includes(sc.slice(6))) return true;
+  }
+  return false;
+}
+
 /**
- * Evaluates post-run verify/heal health and auto-rolls back any Tier-1 rules
- * applied since the last healthy baseline if the current run regressed.
+ * Evaluates post-run verify/heal health:
+ * - On passing runs: increments `healthyRunsSinceApply` only for exercised (`hitCount > 0`) unsettled rules
+ *   and marks them `settled` after `REQUIRED_SETTLE_RUNS` healthy runs.
+ * - On regressing runs: auto-rolls back only unsettled Tier-1 rules attributed to the failure
+ *   (matching signature, route/skill scope, targetPath, or topic) so unrelated flaky runs do not thrash good rules.
  */
 export function evaluatePostRunHealth(
   rootDir = process.cwd(),
-  { source = 'verify', passed = true, failureCount = 0, dryRun = false } = {}
+  {
+    source = 'verify',
+    passed = true,
+    failureCount = 0,
+    failureText = '',
+    signatures = [],
+    routes = [],
+    targets = [],
+    dryRun = false,
+  } = {}
 ) {
   const loaded = loadEvolveLedger(rootDir);
   if (!loaded.exists || loaded.parseError) {
-    return { ok: true, regressed: false, rolledBackIds: [] };
+    return { ok: true, regressed: false, rolledBackIds: [], settledIds: [] };
   }
   const ledger = loaded.ledger;
   const prev = ledger.lastHealth;
@@ -325,122 +357,46 @@ export function evaluatePostRunHealth(
   const regressed = !passed && (!prev || prev.passed === true || failureCount > prevFailures);
 
   const rolledBackIds = [];
+  const settledIds = [];
   if (regressed) {
-    const baselineTs = prev?.ts ? Date.parse(prev.ts) : 0;
-    const recentAutoRules = ledger.rules.filter((r) => {
-      if (r.status !== 'applied' || r.tier !== 1) return false;
-      const appliedMs = Date.parse(r.appliedAt || '');
-      return Number.isFinite(appliedMs) && appliedMs >= baselineTs;
-    });
-    for (const r of recentAutoRules) {
+    const candidates = ledger.rules.filter(
+      (r) => r.status === 'applied' && r.tier === 1 && !r.settled
+    );
+    for (const r of candidates) {
+      if (!isRuleAttributedToFailure(r, { failureText, signatures, routes, targets })) continue;
       const rb = rollbackRuleById(rootDir, r.id, {
         reason: `auto-rollback-regression:${source}`,
         dryRun,
       });
       if (rb.ok) rolledBackIds.push(r.id);
     }
+  } else if (passed) {
+    let changed = false;
+    for (const r of ledger.rules) {
+      if (r.status !== 'applied' || r.tier !== 1 || r.settled) continue;
+      if ((Number(r.hitCount) || 0) <= 0) continue;
+      r.healthyRunsSinceApply = (Number(r.healthyRunsSinceApply) || 0) + 1;
+      changed = true;
+      if (r.healthyRunsSinceApply >= REQUIRED_SETTLE_RUNS) {
+        r.settled = true;
+        settledIds.push(r.id);
+      }
+    }
+    if (changed) saveEvolveLedger(rootDir, ledger, { dryRun });
   }
 
   const refreshed = loadEvolveLedger(rootDir).ledger;
   refreshed.lastHealth = { ts: now, source, passed: Boolean(passed), failureCount: Number(failureCount) || 0 };
   saveEvolveLedger(rootDir, refreshed, { dryRun });
 
-  return { ok: true, regressed, rolledBackIds };
+  return { ok: true, regressed, rolledBackIds, settledIds };
 }
 
-/**
- * Safe, non-throwing loop-end hook for verify-fast / heal-drift / orchestrate.
- */
-export function runLoopEndEvolveHook(
-  rootDir = process.cwd(),
-  { source = 'verify', passed = true, failureCount = 0, frictionSignals = [] } = {}
-) {
-  if (process.env.CORTEX_EVOLVE_TELEMETRY === '0') return null;
-  try {
-    for (const sig of frictionSignals) {
-      recordFrictionSignal(rootDir, { source, ...sig });
-    }
-    const health = evaluatePostRunHealth(rootDir, { source, passed, failureCount });
-    return { health, recorded: frictionSignals.length };
-  } catch {
-    return null;
-  }
-}
-
-/**
- * 1-call loop-end hook for `scripts/heal-drift.mjs`.
- */
-export function captureHealEvolveHook(rootDir = process.cwd(), res = {}) {
-  if (!res || typeof res !== 'object') return null;
-  const status = String(res.status || '');
-  const passed = status === 'healed' || status === 'dry-run' || status === 'batch-healed';
-  const frictionSignals = [];
-  if (status === 'rolled-back-regression' || status === 'blocked-shared-blast-radius' || status === 'healed') {
-    const cls = res.classification || res.rootCause?.category || status;
-    const summary = res.rootCause?.summary || res.message || `Heal outcome '${status}' (${cls})`;
-    frictionSignals.push({
-      kind: status === 'rolled-back-regression' ? 'heal-retry' : 'locator-drift',
-      skill: '03-drift-healer',
-      summary,
-    });
-  }
-  return runLoopEndEvolveHook(rootDir, {
-    source: 'heal',
-    passed,
-    failureCount: passed ? 0 : 1,
-    frictionSignals,
-  });
-}
-
-/**
- * 1-call loop-end hook for `scripts/orchestrate.mjs`.
- */
-export function captureOrchestrateEvolveHook(rootDir = process.cwd(), { rendered = '', useCompact = false } = {}) {
-  const frictionSignals = [];
-  const tok = estimateTokens(rendered);
-  if (useCompact && tok > 650) {
-    frictionSignals.push({
-      kind: 'token-spike',
-      skill: 'agentic-solid-qe',
-      suggestedLayer: 'core-script',
-      target: 'scripts/orchestrate.mjs',
-      summary: `Compact orchestrate output spiked to ~${tok} tokens (budget <= 650)`,
-    });
-  }
-  if (frictionSignals.length === 0) return null;
-  return runLoopEndEvolveHook(rootDir, {
-    source: 'orchestrate',
-    passed: true,
-    failureCount: 0,
-    frictionSignals,
-  });
-}
-
-/**
- * Formats a compact 1-line EVOLVE status hint for `orchestrate --compact`.
- * Returns empty string when there are no actionable proposals, eligible friction clusters, or stale rules.
- */
-export function formatCompactEvolveHint(rootDir = process.cwd()) {
-  try {
-    const signals = readFrictionSignals(rootDir);
-    const clusters = clusterFrictionSignals(signals);
-    const eligible = clusters.filter((c) => c.hasHumanCorrection || c.occurrences >= DEFAULT_MIN_OCCURRENCES);
-    const loaded = loadEvolveLedger(rootDir);
-    const ledger = loaded.ledger;
-    const handledSigs = new Set([
-      ...ledger.rules.filter((r) => r.status !== 'pending').map((r) => r.signature),
-      ...ledger.proposals.map((p) => p.signature),
-    ]);
-    const readyToReflect = eligible.filter((c) => !handledSigs.has(c.signature)).length;
-    const pendingProposals = ledger.proposals.filter((p) => p.status === 'pending').length;
-    const pendingRules = ledger.rules.filter((r) => r.status === 'pending').length;
-    if (readyToReflect === 0 && pendingProposals === 0 && pendingRules === 0) return '';
-    const parts = [];
-    if (readyToReflect > 0) parts.push(`${readyToReflect} ready -> npx cortex evolve reflect`);
-    if (pendingProposals > 0) parts.push(`${pendingProposals} proposal(s) -> npx cortex evolve proposals`);
-    if (pendingRules > 0) parts.push(`${pendingRules} pending rule(s) -> npx cortex evolve status`);
-    return `EVOLVE | ${parts.join(' | ')}`;
-  } catch {
-    return '';
-  }
-}
+export {
+  COMPACT_TOKEN_BUDGET,
+  captureHealEvolveHook,
+  captureOrchestrateEvolveHook,
+  captureVerifyEvolveHook,
+  formatCompactEvolveHint,
+  runLoopEndEvolveHook,
+} from './hooks.mjs';

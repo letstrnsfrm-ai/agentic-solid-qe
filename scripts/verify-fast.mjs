@@ -20,7 +20,7 @@ import {
   summarizeNodeTestRun,
   summarizePlaywrightRun,
 } from './lib/cli-output.mjs';
-import { runLoopEndEvolveHook } from './lib/evolve/distiller.mjs';
+import { captureVerifyEvolveHook } from './lib/evolve/distiller.mjs';
 import {
   NFR_GREP_PATTERN,
   buildPlaywrightArgs,
@@ -524,10 +524,7 @@ if (isMain) {
         printed = res.failedStage?.output || '';
       }
       recordCliTokenUsage(process.cwd(), { command: 'verify', subcommand: res.mode, stdoutText: printed, durationMs: res.totalMs, outcome: res.ok ? 'ok' : 'fail' });
-      const frictionSignals = !res.ok && res.failedStage
-        ? [{ kind: res.failedStage.name === 'audit' ? 'audit-violation' : 'cli-error', summary: `${res.failedStage.name}: ${(res.failedStage.output || '').split(/\r?\n/)[0] || 'verify failed'}` }]
-        : [];
-      runLoopEndEvolveHook(process.cwd(), { source: 'verify', passed: res.ok, failureCount: res.ok ? 0 : 1, frictionSignals });
+      captureVerifyEvolveHook(process.cwd(), res);
       process.exit(res.ok ? 0 : 1);
     })
     .catch((err) => {

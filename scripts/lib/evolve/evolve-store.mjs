@@ -99,10 +99,10 @@ export function upsertProposalRecord(ledger, record) {
  */
 export function recordRuleHit(
   rootDir = process.cwd(),
-  { ruleId = '', signature = '', route = '', skill = '', targetPaths = [] } = {}
+  { ruleId = '', signature = '', route = '', skill = '', targetPaths = [], forceWrite = false } = {}
 ) {
   const loaded = loadEvolveLedger(rootDir);
-  if (!loaded.exists || loaded.parseError) return { updated: 0 };
+  if (!loaded.exists || loaded.parseError) return { updated: 0, written: false };
   const today = new Date().toISOString().slice(0, 10);
   const targetSet = new Set(
     (Array.isArray(targetPaths) ? targetPaths : []).map((p) => String(p || '').replace(/\\/g, '/').replace(/^\.\//, ''))
@@ -118,13 +118,15 @@ export function recordRuleHit(
     const matchSkill = skill && scopes.includes(`skill:${skill.toLowerCase()}`);
     const matchPath = r.targetPath && targetSet.has(String(r.targetPath).replace(/\\/g, '/').replace(/^\.\//, ''));
     if (matchId || matchSig || matchRoute || matchSkill || matchPath) {
-      r.hitCount = (Number(r.hitCount) || 0) + 1;
+      const prevHits = Number(r.hitCount) || 0;
+      if (!forceWrite && prevHits > 0 && r.lastVerified === today) continue;
+      r.hitCount = prevHits + 1;
       r.lastVerified = today;
       updated += 1;
     }
   }
   if (updated > 0) saveEvolveLedger(rootDir, loaded.ledger);
-  return { updated };
+  return { updated, written: updated > 0 };
 }
 
 /**

@@ -9,10 +9,11 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { detectSecretViolation } from '../domain-learning/secret-guard.mjs';
+import { FORBIDDEN_PROTO_KEYS, detectSecretViolation } from '../domain-learning/secret-guard.mjs';
 
 export const FRICTION_LEDGER_REL = '.exploratory/telemetry/friction-signals.jsonl';
-const MAX_LEDGER_BYTES = 2 * 1024 * 1024;
+export const MAX_LEDGER_BYTES = 2 * 1024 * 1024;
+const ROTATE_KEEP_LINES = 500;
 
 export const VALID_SOURCES = new Set(['verify', 'heal', 'audit', 'orchestrate', 'human', 'evolve']);
 export const VALID_KINDS = new Set([
@@ -50,6 +51,7 @@ export function sanitizeFrictionText(raw, { redactUrls = false, maxLen = 240 } =
   if (redactUrls) {
     cleaned = cleaned
       .replace(/https?:\/\/[^\s'"`)\]}]+/gi, (match) => {
+        if (/^https?:\/\/<app-host>(?:\/|$)/i.test(match)) return match;
         try {
           const u = new URL(match);
           const normPath = u.pathname.replace(/\/[0-9a-f-]{8,}\b/gi, '/:id').replace(/\/\d+\b/g, '/:id');
@@ -64,6 +66,66 @@ export function sanitizeFrictionText(raw, { redactUrls = false, maxLen = 240 } =
   if (!cleaned) return '';
   if (detectSecretViolation(cleaned)) return '[REDACTED_SENSITIVE_SIGNAL]';
   return cleaned.slice(0, maxLen);
+}
+
+/**
+ * Sanitizes optional caller-supplied metadata (flat primitives only, prototype-safe, secret/URL scrubbed).
+ */
+export function sanitizeFrictionMeta(meta) {
+  if (!meta || typeof meta !== 'object' || Array.isArray(meta)) return null;
+  const out = {};
+  let count = 0;
+  for (const key of Object.getOwnPropertyNames(meta)) {
+    if (count >= 8) break;
+    if (FORBIDDEN_PROTO_KEYS.has(key)) continue;
+    const cleanKey = String(key).replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 32);
+    if (!cleanKey) continue;
+    const val = meta[key];
+    if (typeof val === 'number' && Number.isFinite(val)) {
+      out[cleanKey] = val;
+      count += 1;
+    } else if (typeof val === 'boolean') {
+      out[cleanKey] = val;
+      count += 1;
+    } else if (typeof val === 'string') {
+      const cleanVal = sanitizeFrictionText(val, { redactUrls: true, maxLen: 120 });
+      if (cleanVal) {
+        out[cleanKey] = cleanVal;
+        count += 1;
+      }
+    }
+  }
+  return count > 0 ? out : null;
+}
+
+/**
+ * Tail-rotates the JSONL ledger when it exceeds `maxBytes` so telemetry never dies silently.
+ */
+export function rotateLedgerIfOversized(fullPath, { maxBytes = MAX_LEDGER_BYTES, keepLines = ROTATE_KEEP_LINES } = {}) {
+  if (!fs.existsSync(fullPath)) return false;
+  const st = fs.lstatSync(fullPath);
+  if (st.isSymbolicLink() || !st.isFile() || st.size <= maxBytes) return false;
+  const tailWindow = Math.min(st.size, Math.max(64 * 1024, Math.floor(maxBytes / 2)));
+  const fd = fs.openSync(fullPath, 'r');
+  try {
+    const buf = Buffer.allocUnsafe(tailWindow);
+    fs.readSync(fd, buf, 0, tailWindow, st.size - tailWindow);
+    const lines = buf.toString('utf8').split(/\r?\n/).filter(Boolean);
+    // Drop first line if we sliced mid-line
+    const safeLines = st.size > tailWindow && lines.length > 1 ? lines.slice(1) : lines;
+    const kept = safeLines.slice(-keepLines).filter((l) => {
+      try {
+        const obj = JSON.parse(l);
+        return Boolean(obj && typeof obj === 'object' && obj.signature);
+      } catch {
+        return false;
+      }
+    });
+    fs.writeFileSync(fullPath, kept.length > 0 ? kept.join('\n') + '\n' : '', 'utf8');
+    return true;
+  } finally {
+    fs.closeSync(fd);
+  }
 }
 
 export function buildFrictionSignature({ kind = 'cli-error', skill = '', route = '', target = '', summary = '' } = {}) {
@@ -113,7 +175,7 @@ export function recordFrictionSignal(
   if (process.env.CORTEX_EVOLVE_TELEMETRY === '0') return null;
   const full = resolveLedgerPath(rootDir);
   if (!full) return null;
-  const cleanSummary = sanitizeFrictionText(summary, { maxLen: 240 });
+  const cleanSummary = sanitizeFrictionText(summary, { redactUrls: true, maxLen: 240 });
   if (!cleanSummary) return null;
 
   const cleanSource = VALID_SOURCES.has(source) ? source : 'orchestrate';
@@ -124,7 +186,8 @@ export function recordFrictionSignal(
   const cleanSkill = String(skill || '').replace(/[^a-z0-9_-]/gi, '').slice(0, 48);
   const cleanRoute = route && String(route).startsWith('/') ? String(route).slice(0, 96) : '';
   const cleanTarget = String(target || '').replace(/\\/g, '/').replace(/^\.\//, '').slice(0, 120);
-  const cleanRuleHint = sanitizeFrictionText(ruleHint, { maxLen: 220 });
+  const cleanRuleHint = sanitizeFrictionText(ruleHint, { redactUrls: true, maxLen: 220 });
+  const cleanMeta = sanitizeFrictionMeta(meta);
   const sig =
     String(signature || '').replace(/[^a-z0-9_-]/gi, '').slice(0, 48) ||
     buildFrictionSignature({
@@ -138,7 +201,8 @@ export function recordFrictionSignal(
   try {
     if (fs.existsSync(full)) {
       const st = fs.lstatSync(full);
-      if (st.isSymbolicLink() || st.size > MAX_LEDGER_BYTES) return null;
+      if (st.isSymbolicLink()) return null;
+      if (st.size > MAX_LEDGER_BYTES) rotateLedgerIfOversized(full);
     }
     fs.mkdirSync(path.dirname(full), { recursive: true });
     const entry = {
@@ -152,7 +216,7 @@ export function recordFrictionSignal(
       ...(cleanSkill ? { skill: cleanSkill } : {}),
       ...(cleanRoute ? { route: cleanRoute } : {}),
       ...(cleanTarget ? { target: cleanTarget } : {}),
-      ...(meta && typeof meta === 'object' ? { meta } : {}),
+      ...(cleanMeta ? { meta: cleanMeta } : {}),
     };
     fs.appendFileSync(full, JSON.stringify(entry) + '\n', 'utf8');
     return entry;
@@ -166,7 +230,8 @@ export function readFrictionSignals(rootDir = process.cwd(), { limit = 500 } = {
   if (!full || !fs.existsSync(full)) return [];
   try {
     const st = fs.lstatSync(full);
-    if (st.isSymbolicLink() || !st.isFile() || st.size > MAX_LEDGER_BYTES) return [];
+    if (st.isSymbolicLink() || !st.isFile()) return [];
+    if (st.size > MAX_LEDGER_BYTES) rotateLedgerIfOversized(full);
     const lines = fs.readFileSync(full, 'utf8').split(/\r?\n/).filter(Boolean).slice(-limit);
     const out = [];
     for (const line of lines) {
