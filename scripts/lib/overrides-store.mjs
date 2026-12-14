@@ -13,6 +13,7 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
+import { recordRuleHit } from './evolve/evolve-store.mjs';
 
 const MAX_OVERRIDE_BYTES = 1024 * 1024;
 export const VALID_SCOPE_PREFIXES = Object.freeze(['global', 'skill:', 'squad:', 'route:']);
@@ -111,7 +112,7 @@ export function isValidScopeToken(scopeToken) {
  */
 export function collectOverrides(
   rootDir = process.cwd(),
-  { route = '', squad = '', skill = '', keywords = [] } = {}
+  { route = '', squad = '', skill = '', keywords = [], recordHits = false } = {}
 ) {
   const overridesDir = path.join(rootDir, '.agents/overrides');
   if (!fs.existsSync(overridesDir)) return [];
@@ -167,9 +168,17 @@ export function collectOverrides(
     }
   }
 
-  return matched
+  const ordered = matched
     .sort((a, b) => b._score - a._score || a.rel.localeCompare(b.rel))
     .map(({ _score, ...rest }) => rest);
+
+  if (recordHits && ordered.length > 0 && process.env.CORTEX_EVOLVE_TELEMETRY !== '0') {
+    try {
+      recordRuleHit(rootDir, { route: normRoute, skill: normSkill, targetPaths: ordered.map((o) => o.rel) });
+    } catch { /* non-blocking */ }
+  }
+
+  return ordered;
 }
 
 /**

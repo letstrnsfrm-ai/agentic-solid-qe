@@ -14,6 +14,7 @@ import path from 'node:path';
 import zlib from 'node:zlib';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { reconcileAfterUpgrade } from './lib/evolve/evolve-store.mjs';
 
 const DEFAULT_REPO_SLUG = 'letstrnsfrm-ai/agentic-solid-qe';
 const SAFE_REPO_SLUG_RE = /^[A-Za-z0-9][A-Za-z0-9_.-]*\/[A-Za-z0-9][A-Za-z0-9_.-]*$/;
@@ -1011,6 +1012,14 @@ Options:
     squadName,
     expectedSha,
   });
+  if (syncStatus === 0 && !dryRun) {
+    try {
+      const recon = reconcileAfterUpgrade(targetRoot, { newVersion: targetVer });
+      if (recon.retiredProposals.length > 0 || recon.retiredRules.length > 0) {
+        console.log(`🧬 Reconciled evolve ledger: retired ${recon.retiredProposals.length} proposal(s), ${recon.retiredRules.length} rule(s).`);
+      }
+    } catch { /* non-blocking */ }
+  }
   process.exit(syncStatus);
 }
 

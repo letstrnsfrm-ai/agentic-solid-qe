@@ -20,6 +20,7 @@ import {
   summarizeNodeTestRun,
   summarizePlaywrightRun,
 } from './lib/cli-output.mjs';
+import { captureVerifyEvolveHook } from './lib/evolve/distiller.mjs';
 import {
   NFR_GREP_PATTERN,
   buildPlaywrightArgs,
@@ -523,6 +524,7 @@ if (isMain) {
         printed = res.failedStage?.output || '';
       }
       recordCliTokenUsage(process.cwd(), { command: 'verify', subcommand: res.mode, stdoutText: printed, durationMs: res.totalMs, outcome: res.ok ? 'ok' : 'fail' });
+      captureVerifyEvolveHook(process.cwd(), res);
       process.exit(res.ok ? 0 : 1);
     })
     .catch((err) => {
