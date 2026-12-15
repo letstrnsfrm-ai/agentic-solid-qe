@@ -1801,7 +1801,8 @@ export { expect };
         groupMatchKeys.add(stepPageFixture);
         groupMatchKeys.add(`${stepPageFixture}.${stepCompProp}`);
         const locRef = `${stepPageFixture}.${stepCompProp}.${step.__compiledLocatorProp}`;
-        const forceArg = step.locatorContract?.force ? '{ force: true }' : '';
+        const isForced = Boolean(step.locatorContract?.force || step.force);
+        const forceArg = isForced ? '{ force: true }' : '';
         const spaCompiled = compileSpaStepAction(step, {
           locRef,
           inputExpr,
@@ -1810,7 +1811,9 @@ export { expect };
           capturedVarsDeclared,
           assertSafeJsIdentifier,
         });
-        const forceComment = forceArg ? ' // @force-reason: compiled from session tape locatorContract.force' : '';
+        const forceRole = String(step.locatorContract?.role || '').toLowerCase();
+        const forceReason = step.locatorContract?.forceReason || (forceRole === 'radio' || forceRole === 'checkbox' || step.action === 'check' || step.action === 'uncheck' ? `custom-styled ${forceRole || 'toggle'} control overlaid by label` : 'compiled from session tape locatorContract.force');
+        const forceComment = forceArg ? ` // @force-reason: ${forceReason}` : '';
         if (spaCompiled) {
           stmt = spaCompiled.stmt;
         } else if (step.action === 'fill') {
@@ -1834,8 +1837,8 @@ export { expect };
         }
         if (step.opensPopup) {
           if (!injectedFixtures.includes('page')) injectedFixtures.push('page');
-          const rawCall = stmt.replace(/^await\s+/, '').replace(/;$/, '');
-          stmt = `const [popupPage] = await Promise.all([\n  page.waitForEvent('popup'),\n  ${rawCall},\n]);\nawait popupPage.waitForLoadState();\nvoid popupPage;`;
+          const rawCall = stmt.replace(/\s*\/\/\s*@force-reason:.*$/, '').replace(/^await\s+/, '').replace(/;$/, '');
+          stmt = `const [popupPage] = await Promise.all([\n  page.waitForEvent('popup'),\n  ${rawCall},${forceComment}\n]);\nawait popupPage.waitForLoadState();\nvoid popupPage;`;
         }
         if (step.dialogAction === 'accept' || step.dialogAction === 'dismiss') {
           if (!injectedFixtures.includes('page')) injectedFixtures.push('page');

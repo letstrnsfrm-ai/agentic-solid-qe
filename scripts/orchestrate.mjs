@@ -43,12 +43,9 @@ import {
 import { formatCompactTokenTelemetry, recordCliTokenUsage, summarizeCliTokenUsage } from './lib/token-telemetry.mjs';
 import { captureOrchestrateEvolveHook, formatCompactEvolveHint } from './lib/evolve/distiller.mjs';
 import { discoverLegacyTests, MIGRATION_MANIFEST_REL_PATH } from './legacy-test-migrator.mjs';
-import {
-  selectNextWaveBatch,
-  executeWaveBatch,
-  generateMigrationDashboard,
-} from './migration-wave-factory.mjs';
+import { selectNextWaveBatch, executeWaveBatch, generateMigrationDashboard } from './migration-wave-factory.mjs';
 import { runFastVerify } from './verify-fast.mjs';
+import { formatFinalVerifyFailureCompact } from './lib/verify-preflight.mjs';
 import {
   AUTONOMOUS_LEDGER_REL_PATH,
   loadAutonomousSession,
@@ -671,11 +668,12 @@ export function computeBlueprintFingerprint(bp) {
   ].join('|');
 }
 
-export function formatCompactBlueprint(bp, { allOptions = false, rootDir = '' } = {}) {
+export function formatCompactBlueprint(bp, { allOptions = false, rootDir = '', finalVerify = null } = {}) {
   const h = bp.healthSnapshot;
+  const failsLabel = h.failingTestArtifacts > 0 ? String(h.failingTestArtifacts) : (finalVerify && !finalVerify.ok ? `verify-fail(${finalVerify.failedStage?.stage || 'unknown'})` : '0');
   const lines = [
     `CORTEX | ${bp.targetApp.appName} (${bp.targetApp.baseUrl || 'unconfigured'}) | ${bp.maturityStage}`,
-    `HEALTH | shards:${h.domainShards} (uncovered:${h.uncoveredShards}, stale:${h.staleShards}) | tapes:${h.recordedTapes} (uncompiled:${h.uncompiledTapes}) | specs:${h.automatedSpecs} | ${formatCompactNfrHealth(h)} | legacy:${h.legacySkillsAndPrompts}r/${h.legacyCodeTestsPending}t | fails:${h.failingTestArtifacts} | ci:${h.ciConfigured ? 'ok' : 'missing'}`,
+    `HEALTH | shards:${h.domainShards} (uncovered:${h.uncoveredShards}, stale:${h.staleShards}) | tapes:${h.recordedTapes} (uncompiled:${h.uncompiledTapes}) | specs:${h.automatedSpecs} | ${formatCompactNfrHealth(h)} | legacy:${h.legacySkillsAndPrompts}r/${h.legacyCodeTestsPending}t | fails:${failsLabel} | ci:${h.ciConfigured ? 'ok' : 'missing'}`,
     ...(bp.darkFactory?.active ? [`DARK   | goals:${bp.darkFactory.goalCount} | shadow:${bp.darkFactory.shadowSpecs} (ready:${bp.darkFactory.readyShadowCount}, quarantined:${bp.darkFactory.quarantinedShadowSpecs})${bp.darkFactory.hint ? ` -> ${bp.darkFactory.hint}` : ''}`] : []),
     `NEXT   | /${bp.nextAction.skill} -> ${bp.nextAction.command} [auto:${bp.nextAction.autoRunnable ? 'yes' : 'no'}]`,
     `WHY    | ${bp.nextAction.why}`,
@@ -1410,10 +1408,12 @@ export async function runOrchestratorLoop(
   summary.tokenUsed = Math.min(MAX_CLOUD_TOKEN_USED, estimateLoopTokenUsed(summary) + stepContextTokens);
 
   if (!quiet) {
-    console.log(formatCompactBlueprint(finalBlueprint));
+    console.log(formatCompactBlueprint(finalBlueprint, { finalVerify }));
     console.log(
-      `LOOP   | steps:${stepsExecuted.length} | stopped:${stoppedReason} | mutatedSpecs:${mutatedSpecs.size} | finalVerify:${finalVerify ? (finalVerify.ok ? 'pass' : 'fail') : 'skipped'} | total:${summary.totalMs}ms`
+      `LOOP   | steps:${stepsExecuted.length} | stopped:${stoppedReason} | mutatedSpecs:${mutatedSpecs.size} | finalVerify:${finalVerify ? (finalVerify.ok ? 'pass' : `fail:${finalVerify.failedStage?.stage || 'unknown'}`) : 'skipped'} | total:${summary.totalMs}ms`
     );
+    const verifyFailLines = formatFinalVerifyFailureCompact(finalVerify);
+    if (verifyFailLines) console.log(verifyFailLines);
   }
 
   return summary;

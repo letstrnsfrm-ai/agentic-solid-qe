@@ -1091,8 +1091,7 @@ function configurePlaywrightConfig() {
 const REQUIRED_GITIGNORE_ENTRIES = [
   'node_modules/',
   'test-results/',
-  'playwright-report/',
-  'blob-report/',
+  'playwright-report/', 'blob-report/', 'reports/.coverage-state.json',
   '.playwright-cli/',
   '.agent-browser/',
   '.playwright/',

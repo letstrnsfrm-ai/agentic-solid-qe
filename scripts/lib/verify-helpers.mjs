@@ -257,6 +257,7 @@ export function parseVerifyArgs(args = []) {
   const withEngine = list.includes('--with-engine');
   const withNfr = list.includes('--with-nfr');
   const skipMap = list.includes('--skip-map') || fast;
+  const noWriteReports = list.includes('--no-write-reports') || list.includes('--read-only');
   const jsonOut = list.includes('--json');
   const compactOut = !jsonOut && isCompactMode(list);
 
@@ -327,6 +328,7 @@ export function parseVerifyArgs(args = []) {
     withEngine,
     withNfr,
     skipMap,
+    noWriteReports,
     jsonOut,
     compactOut,
     specs,
@@ -342,7 +344,10 @@ export function formatVerifyUsage() {
 ⚡ Cortex Parallel Two-Tier Verify Gate (npx cortex verify)
 
 Usage:
-  npx cortex verify [--fast] [--specs tests/a.spec.ts,tests/b.spec.ts] [--affected] [--no-affected] [--base <git-ref>] [--max-affected <N>] [--skip-tests] [--with-engine] [--with-nfr] [--repeat <N>] [--skip-map] [--workers N] [--compact|--verbose|--json]
+  npx cortex verify [--fast] [--specs tests/a.spec.ts,tests/b.spec.ts] [--affected] [--no-affected] [--base <git-ref>] [--max-affected <N>] [--skip-tests] [--with-engine] [--with-nfr] [--repeat <N>] [--skip-map] [--no-write-reports|--read-only] [--workers N] [--compact|--verbose|--json]
+
+Env Preflight:
+  Keys in .env.example with empty or placeholder values (e.g. KEY=, <replace_me>) are required in .env or process.env; keys with concrete defaults are optional.
 `;
 }
 

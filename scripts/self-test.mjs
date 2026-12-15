@@ -6882,12 +6882,12 @@ test('verify-fast: respects playwright.config.ts workers by default and only pas
     const prevPwWorkers = process.env.PW_WORKERS;
     delete process.env.PW_WORKERS;
     try {
-      const resDefault = await runFastVerify({ rootDir: tmpDir, fast: false, skipMap: true, quiet: true });
+      const resDefault = await runFastVerify({ rootDir: tmpDir, fast: false, skipMap: true, quiet: true, extraEnv: { TEST_PASSWORD: 'stub-pw' } });
       assert.equal(resDefault.ok, true, JSON.stringify(resDefault.failedStage));
       const defaultArgs = fs.readFileSync(argsLog, 'utf8');
       assert.ok(!defaultArgs.includes('--workers='), `Expected no --workers flag by default, got: ${defaultArgs}`);
 
-      const resExplicit = await runFastVerify({ rootDir: tmpDir, fast: false, skipMap: true, workers: 2, quiet: true });
+      const resExplicit = await runFastVerify({ rootDir: tmpDir, fast: false, skipMap: true, workers: 2, quiet: true, extraEnv: { TEST_PASSWORD: 'stub-pw' } });
       assert.equal(resExplicit.ok, true, JSON.stringify(resExplicit.failedStage));
       const explicitArgs = fs.readFileSync(argsLog, 'utf8');
       assert.ok(explicitArgs.includes('--workers=2'), `Expected --workers=2 when explicit, got: ${explicitArgs}`);
@@ -7083,8 +7083,8 @@ test.describe('Billing Ledger Suite', () => {
     assert.ok(model.trend.length >= 2, 'Should record coverage growth across waves');
 
     const html = fs.readFileSync(mapPath, 'utf8');
-    assert.ok(html.includes('Business View'), 'HTML must render Business Stakeholder lens button');
-    assert.ok(html.includes('Engineering Lens'), 'HTML must render Engineering Lens toggle');
+    assert.ok(html.includes('data-top-tab="overview"') && html.includes('data-top-tab="triage"'), 'HTML must render Overview and Defects & Gaps tabs');
+    assert.ok(html.includes('data-top-tab="architecture"'), 'HTML must render Architecture tab');
     assert.ok(html.includes('@media print'), 'HTML must include Print / Executive PDF stylesheet');
     assert.ok(html.includes('Post wire payment and verify paid status'), 'HTML must include plain-English test.step()');
   } finally {

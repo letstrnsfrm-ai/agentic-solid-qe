@@ -57,6 +57,7 @@ function normRelPath(p) {
 export function loadAuditConfig(rootDir) {
   const allowLiterals = new Set();
   const allowedCssPrefixes = [];
+  const allowedBusinessTerms = [];
   const suppressions = [];
   const violations = [];
   const warnings = [];
@@ -64,7 +65,7 @@ export function loadAuditConfig(rootDir) {
 
   let maxActionTimeoutMs = 15_000;
   if (!fs.existsSync(configPath)) {
-    return { allowLiterals, allowedCssPrefixes, maxActionTimeoutMs, suppressions, violations, warnings };
+    return { allowLiterals, allowedCssPrefixes, allowedBusinessTerms, maxActionTimeoutMs, suppressions, violations, warnings };
   }
 
   let parsed;
@@ -74,12 +75,12 @@ export function loadAuditConfig(rootDir) {
     violations.push(
       `[Audit Config Error] Failed to parse ${AUDIT_CONFIG_FILENAME}: ${err.message}`
     );
-    return { allowLiterals, allowedCssPrefixes, maxActionTimeoutMs, suppressions, violations, warnings };
+    return { allowLiterals, allowedCssPrefixes, allowedBusinessTerms, maxActionTimeoutMs, suppressions, violations, warnings };
   }
 
   if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
     violations.push(`[Audit Config Error] ${AUDIT_CONFIG_FILENAME} must contain a JSON object.`);
-    return { allowLiterals, allowedCssPrefixes, maxActionTimeoutMs, suppressions, violations, warnings };
+    return { allowLiterals, allowedCssPrefixes, allowedBusinessTerms, maxActionTimeoutMs, suppressions, violations, warnings };
   }
 
   if (parsed.allowLiterals !== undefined) {
@@ -106,6 +107,20 @@ export function loadAuditConfig(rootDir) {
         if (typeof raw === 'string' && raw.trim().length > 0) {
           const clean = raw.trim();
           allowedCssPrefixes.push(clean.startsWith('.') ? clean : `.${clean}`);
+        }
+      }
+    }
+  }
+
+  if (parsed.allowedBusinessTerms !== undefined) {
+    if (!Array.isArray(parsed.allowedBusinessTerms)) {
+      violations.push(
+        `[Audit Config Error] ${AUDIT_CONFIG_FILENAME} 'allowedBusinessTerms' must be an array of strings (e.g. ["Shadow DOM"]).`
+      );
+    } else {
+      for (const raw of parsed.allowedBusinessTerms) {
+        if (typeof raw === 'string' && raw.trim().length > 0) {
+          allowedBusinessTerms.push(raw.trim());
         }
       }
     }
@@ -162,7 +177,7 @@ export function loadAuditConfig(rootDir) {
     }
   }
 
-  return { allowLiterals, allowedCssPrefixes, maxActionTimeoutMs, suppressions, violations, warnings };
+  return { allowLiterals, allowedCssPrefixes, allowedBusinessTerms, maxActionTimeoutMs, suppressions, violations, warnings };
 }
 
 /**

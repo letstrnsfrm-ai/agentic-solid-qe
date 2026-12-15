@@ -88,11 +88,42 @@ function cleanBusinessTitle(rawTitle) {
     .trim();
 }
 
+const BUILTIN_ALLOWED_BUSINESS_TERMS = ['Shadow DOM'];
+
+function escapeRegexLiteral(s) {
+  return String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+/**
+ * Removes built-in allowed technical domain phrases (e.g. "Shadow DOM") and
+ * optional repo-level `.audit-solid.json` `allowedBusinessTerms` before running
+ * the UI-mechanics jargon check.
+ */
+export function stripAllowedBusinessTerms(text, allowedBusinessTerms = [], { onConfigTermMatch = null } = {}) {
+  let out = String(text || '');
+  for (const raw of BUILTIN_ALLOWED_BUSINESS_TERMS) {
+    const pattern = escapeRegexLiteral(raw).replace(/\s+/g, '\\s+');
+    out = out.replace(new RegExp(`\\b${pattern}\\b`, 'gi'), ' ');
+  }
+  const configured = Array.isArray(allowedBusinessTerms) ? allowedBusinessTerms : [];
+  for (const raw of configured) {
+    const term = String(raw || '').trim();
+    if (!term) continue;
+    const pattern = escapeRegexLiteral(term).replace(/\s+/g, '\\s+');
+    const re = new RegExp(`\\b${pattern}\\b`, 'gi');
+    if (re.test(out)) {
+      if (typeof onConfigTermMatch === 'function') onConfigTermMatch(term);
+      out = out.replace(re, ' ');
+    }
+  }
+  return out;
+}
+
 /**
  * Audits `test('...')` and `test.describe('...')` titles for UI-mechanics jargon
  * and opaque ID-only titles (`test 1`, `TC-123`).
  */
-export function auditSpecBusinessTitles(specRel, rawContent) {
+export function auditSpecBusinessTitles(specRel, rawContent, { allowedBusinessTerms = [], suppressed = null } = {}) {
   const normRel = String(specRel || '').replace(/\\/g, '/');
   if (/\.setup\.ts$|\.teardown\.ts$/.test(normRel)) return [];
   const codeOnly = blankCommentsPreserveLines(String(rawContent || ''));
@@ -106,13 +137,27 @@ export function auditSpecBusinessTitles(specRel, rawContent) {
     const cleaned = cleanBusinessTitle(rawTitle);
     const line = lineAt(codeOnly, m.index);
 
-    const jargonMatch = cleaned.match(IMPLEMENTATION_JARGON_RE);
+    const matchedConfigTerms = [];
+    const strippedBuiltinOnly = stripAllowedBusinessTerms(cleaned, []);
+    const strippedAll = stripAllowedBusinessTerms(cleaned, allowedBusinessTerms, {
+      onConfigTermMatch: (t) => matchedConfigTerms.push(t),
+    });
+    const jargonMatch = strippedAll.match(IMPLEMENTATION_JARGON_RE);
     if (jargonMatch) {
       const kind = isDescribe ? 'test.describe' : 'test';
       violations.push(
         `[Business Language Rule] ${normRel}:${line} uses UI implementation jargon ('${jargonMatch[0]}') in ${kind}(${JSON.stringify(rawTitle)}). | Fix: Rewrite the title in business-facing language describing user intent or outcome so anyone can understand it.`
       );
       continue;
+    }
+    if (Array.isArray(suppressed) && matchedConfigTerms.length > 0 && IMPLEMENTATION_JARGON_RE.test(strippedBuiltinOnly)) {
+      suppressed.push({
+        rule: 'Business Language Rule',
+        file: normRel,
+        line,
+        source: '.audit-solid.json',
+        reason: `allowedBusinessTerms: ${matchedConfigTerms.join(', ')}`,
+      });
     }
 
     if (!isDescribe) {

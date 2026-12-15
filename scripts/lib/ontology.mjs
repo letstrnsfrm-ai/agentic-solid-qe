@@ -158,13 +158,13 @@ Usage:
   } else {
     const os = compiled.summary;
     console.log(
-      `ONTOL  | domain=${compiled.domain} | entities=${os.coveredEntities}/${os.entities} actions=${os.coveredActions}/${os.actions} transitions=${os.coveredTransitions}/${os.transitions} invariants=${os.coveredInvariants}/${os.invariants}`
+      `ONTOL  | domain=${compiled.domain} | entities=${os.coveredEntities}/${os.entities} actions=${os.coveredActions}/${os.actions} transitions=${os.coveredTransitions}/${os.transitions} invariants=${os.coveredInvariants}/${os.invariants} depthGaps=${os.depthGaps ?? 0}`
     );
     for (const g of compiled.coverage.gaps.slice(0, 10)) {
       console.log(`GAP    | [${g.priority.toUpperCase()}] (${g.kind}) ${g.target} — ${g.summary}`);
     }
     if (compiled.coverage.gaps.length === 0) {
-      console.log('GAPS   | None — all modeled entities, transitions, and invariants are covered.');
+      console.log('GAPS   | None — all modeled entities, transitions, invariants, and charter depths are covered.');
     }
   }
 }

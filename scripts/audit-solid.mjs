@@ -16,7 +16,7 @@ import { auditBuilderDatasetMatrixSize, auditPitOfSuccess, detectMultiSquadLayou
 import { loadAuditConfig, runAuditSuppressions } from './lib/audit-solid-suppressions.mjs';
 import { auditLocatorStrength } from './lib/audit-locator-advisory.mjs';
 import { auditPlaywrightPractices } from './lib/audit-playwright-practices.mjs';
-import { auditDuplicatesAndSharedModules, auditFileNaming, auditSpecBusinessTitles } from './lib/audit-duplicates-and-naming.mjs';
+import { auditDuplicatesAndSharedModules, auditFileNaming, auditSpecBusinessTitles, stripAllowedBusinessTerms } from './lib/audit-duplicates-and-naming.mjs';
 import { emitAuditResult, filterFindingsByFiles, getGitChangedFiles, parseAuditCliArgs } from './lib/audit-cli-format.mjs';
 import { buildImpactGraph, inferSquadFromPath, stripComments } from './impact-graph.mjs';
 
@@ -621,7 +621,8 @@ for (const file of specFiles) {
     );
   }
 
-  violations.push(...auditSpecBusinessTitles(specRel, content));
+  auditConfig._termSuppressions = auditConfig._termSuppressions || [];
+  violations.push(...auditSpecBusinessTitles(specRel, content, { allowedBusinessTerms: auditConfig.allowedBusinessTerms, suppressed: auditConfig._termSuppressions }));
 
   if (
     testMatches.length > 0 &&
@@ -707,7 +708,7 @@ for (const file of specFiles) {
     /\btest\.step\s*\(\s*(['"`])((?:\\.|(?!\1)[^\\])+)\1/g
   )) {
     const stepTitle = stepMatch[2].trim();
-    const jargonMatch = stepTitle.match(IMPLEMENTATION_JARGON_REGEX);
+    const jargonMatch = stripAllowedBusinessTerms(stepTitle, auditConfig.allowedBusinessTerms).match(IMPLEMENTATION_JARGON_REGEX);
     if (jargonMatch) {
       violations.push(
         `[Business Language Rule] ${specRel} uses UI implementation jargon ('${jargonMatch[0]}') in test.step(${JSON.stringify(stepTitle)}). Describe high-level business behaviour instead of UI mechanics.`
@@ -1094,7 +1095,7 @@ const ontologySummaryNote = auditOntologyGate(ROOT, { violations, warnings });
 auditPitOfSuccess({ root: ROOT, fs, path, stripComments, specFiles, apiFilesCount: apiClientFiles.length, seederFilesCount: seederFiles.length, totalShards: globalShardFiles.length + squadShardFiles.length, violations, warnings });
 const changedFilesSet = getGitChangedFiles(ROOT);
 const allTestTsFiles = walkFiles(path.join(ROOT, 'tests'), '.ts');
-violations.push(...auditPlaywrightPractices(ROOT, { srcFiles: allSrcTsFiles, specFiles, maxActionTimeoutMs: auditConfig.maxActionTimeoutMs }));
+violations.push(...auditPlaywrightPractices(ROOT, { srcFiles: allSrcTsFiles, specFiles, maxActionTimeoutMs: auditConfig.maxActionTimeoutMs, warnings }));
 violations.push(...auditFileNaming(ROOT, [...allSrcTsFiles, ...allTestTsFiles]));
 const dupRes = auditDuplicatesAndSharedModules(ROOT, { srcFiles: allSrcTsFiles, specFiles, changedFilesSet });
 violations.push(...dupRes.violations);
@@ -1106,4 +1107,4 @@ violations = scopeSet ? filterFindingsByFiles(supRes.violations, scopeSet) : sup
 const finalWarnings = scopeSet ? filterFindingsByFiles(supRes.warnings, scopeSet) : supRes.warnings;
 const totalShards = globalShardFiles.length + squadShardFiles.length;
 const summaryText = `✅ SOLID & Federated Brain Audit Passed (${skillFiles.length} skills < ${MAX_SKILL_TOKENS} tokens, 1 root hub + ${squadHubFiles.length} domain hub(s) + ${totalShards} shard(s) <= ${MAX_DOMAIN_LINES} lines, ${componentFiles.length} components <= ${MAX_COMPONENT_LINES} lines, ${pageFiles.length} pages, ${specFiles.length} specs verified against ${globalBuilderLiterals.size} global Data Builder literals${ontologySummaryNote}).`;
-emitAuditResult({ violations, warnings: finalWarnings, suppressed: supRes.suppressed, summaryText, cliOpts });
+emitAuditResult({ violations, warnings: finalWarnings, suppressed: [...supRes.suppressed, ...(auditConfig._termSuppressions || [])], summaryText, cliOpts });
