@@ -44,7 +44,7 @@ function lineAt(text, index) {
 export function analyzePlaywrightFile(
   relPath,
   rawContent,
-  { maxActionTimeoutMs = DEFAULT_MAX_ACTION_TIMEOUT_MS } = {}
+  { maxActionTimeoutMs = DEFAULT_MAX_ACTION_TIMEOUT_MS, warnings = null } = {}
 ) {
   const normRel = String(relPath || '').replace(/\\/g, '/');
   if (/\.setup\.ts$|\.teardown\.ts$/.test(normRel)) return [];
@@ -105,12 +105,20 @@ export function analyzePlaywrightFile(
   }
 
   const forceReasonRe = /@force-reason\s*:\s*\S.{4,}/i;
+  const genericForceReasonRe = /@force-reason\s*:\s*compiled from session tape locatorContract\.force\b/i;
   const forceTrueRe = /\{[^{}\r\n]*\bforce\s*:\s*true\b[^{}\r\n]*\}/g;
   while ((m = forceTrueRe.exec(codeOnly)) !== null) {
     const line = lineAt(codeOnly, m.index);
     const curLine = rawLines[line - 1] || '';
     const prevLine = line > 1 ? rawLines[line - 2] || '' : '';
-    if (forceReasonRe.test(curLine) || forceReasonRe.test(prevLine)) continue;
+    if (forceReasonRe.test(curLine) || forceReasonRe.test(prevLine)) {
+      if (Array.isArray(warnings) && (genericForceReasonRe.test(curLine) || genericForceReasonRe.test(prevLine))) {
+        warnings.push(
+          `[Playwright Advisory] ${normRel}:${line} uses generic compiled \`@force-reason\` fallback. | Fix: Replace with a specific domain justification (e.g. custom-styled radio/overlay) or remove \`{ force: true }\`.`
+        );
+      }
+      continue;
+    }
     violations.push(
       `[Playwright Anti-Pattern] ${normRel}:${line} passes \`{ force: true }\`, bypassing Playwright actionability checks. | Fix: Dismiss blocking overlays/spinners or scroll into view instead of forcing clicks/fills (or document with \`// @force-reason: <reason>\`).`
     );
@@ -139,7 +147,7 @@ export function analyzePlaywrightFile(
  */
 export function auditPlaywrightPractices(
   rootDir,
-  { srcFiles = [], specFiles = [], maxActionTimeoutMs = DEFAULT_MAX_ACTION_TIMEOUT_MS } = {}
+  { srcFiles = [], specFiles = [], maxActionTimeoutMs = DEFAULT_MAX_ACTION_TIMEOUT_MS, warnings = null } = {}
 ) {
   const violations = [];
   const seen = new Set();
@@ -150,7 +158,7 @@ export function auditPlaywrightPractices(
     try {
       const raw = fs.readFileSync(absPath, 'utf8');
       const rel = path.relative(rootDir, absPath).replace(/\\/g, '/');
-      violations.push(...analyzePlaywrightFile(rel, raw, { maxActionTimeoutMs }));
+      violations.push(...analyzePlaywrightFile(rel, raw, { maxActionTimeoutMs, warnings }));
     } catch {
       /* read failures are reported by audit-solid.mjs */
     }

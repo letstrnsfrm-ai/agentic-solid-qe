@@ -345,6 +345,9 @@ export function formatVerifyUsage() {
 
 Usage:
   npx cortex verify [--fast] [--specs tests/a.spec.ts,tests/b.spec.ts] [--affected] [--no-affected] [--base <git-ref>] [--max-affected <N>] [--skip-tests] [--with-engine] [--with-nfr] [--repeat <N>] [--skip-map] [--no-write-reports|--read-only] [--workers N] [--compact|--verbose|--json]
+
+Env Preflight:
+  Keys in .env.example with empty or placeholder values (e.g. KEY=, <replace_me>) are required in .env or process.env; keys with concrete defaults are optional.
 `;
 }
 

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import vm from 'node:vm';
 import {
   checkEnvPreflight,
   extractStaticStageOutput,
@@ -111,20 +112,35 @@ test('#145: Business Language Rule allows Shadow DOM and .audit-solid.json allow
     const cfg = loadAuditConfig(tmp);
     assert.deepEqual(cfg.allowedBusinessTerms, ['CSS Grid']);
     const gridSpec = `test('Dashboard CSS Grid layout adapts on tablet', async () => {});`;
+    const suppressed = [];
     assert.deepEqual(
-      auditSpecBusinessTitles('tests/grid.spec.ts', gridSpec, { allowedBusinessTerms: cfg.allowedBusinessTerms }),
+      auditSpecBusinessTitles('tests/grid.spec.ts', gridSpec, { allowedBusinessTerms: cfg.allowedBusinessTerms, suppressed }),
       []
     );
+    assert.equal(suppressed.length, 1, 'Configured allowedBusinessTerms suppression must be recorded');
+    assert.equal(suppressed[0].rule, 'Business Language Rule');
+    assert.match(suppressed[0].reason, /CSS Grid/);
     assert.equal(stripAllowedBusinessTerms('Shadow DOM & CSS Grid', cfg.allowedBusinessTerms).trim(), '&');
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
   }
 
-  // Compiled forced radio click with @force-reason passes Playwright anti-pattern audit
+  // Compiled forced radio click with specific @force-reason passes with 0 advisories
   const forcedRadioSpec = `
     await page.getByRole('radio', { name: 'Express' }).click({ force: true }); // @force-reason: custom-styled radio control overlaid by label
   `;
-  assert.deepEqual(analyzePlaywrightFile('tests/radio.spec.ts', forcedRadioSpec), []);
+  const radioWarnings = [];
+  assert.deepEqual(analyzePlaywrightFile('tests/radio.spec.ts', forcedRadioSpec, { warnings: radioWarnings }), []);
+  assert.equal(radioWarnings.length, 0);
+
+  // Generic compiled @force-reason fallback passes hard gate but surfaces an advisory warning
+  const genericForcedSpec = `
+    await page.getByRole('button', { name: 'Save' }).click({ force: true }); // @force-reason: compiled from session tape locatorContract.force
+  `;
+  const genericWarnings = [];
+  assert.deepEqual(analyzePlaywrightFile('tests/generic.spec.ts', genericForcedSpec, { warnings: genericWarnings }), []);
+  assert.equal(genericWarnings.length, 1);
+  assert.match(genericWarnings[0], /\[Playwright Advisory\].*generic compiled/);
 });
 
 // ---------------------------------------------------------------------------
@@ -290,6 +306,73 @@ test('#149/#150/#151: system-map.html has 3-tab triage nav, zero raw NUL bytes, 
     assert.ok(titles.includes('Checkout preserves layout integrity'), `Expected resolved Checkout title in ${JSON.stringify(titles)}`);
     assert.ok(titles.includes('Catalog preserves layout integrity'), `Expected resolved Catalog title in ${JSON.stringify(titles)}`);
     assert.ok(titles.every((t) => !t.includes('${')), `No raw template syntax allowed in titles: ${JSON.stringify(titles)}`);
+
+    // Nit 2: Execute inline dashboard JS in a lightweight DOM harness and verify live render output
+    const makeEl = (id = '') => {
+      const listeners = {};
+      const classes = new Set();
+      const attrs = {};
+      return {
+        id,
+        dataset: {},
+        style: {},
+        textContent: '',
+        innerHTML: '',
+        className: '',
+        classList: {
+          add: (...c) => c.forEach((x) => classes.add(x)),
+          remove: (...c) => c.forEach((x) => classes.delete(x)),
+          toggle: (x, force) => (force === undefined ? (classes.has(x) ? classes.delete(x) : classes.add(x)) : force ? classes.add(x) : classes.delete(x)),
+          contains: (x) => classes.has(x),
+        },
+        setAttribute: (k, v) => { attrs[k] = String(v); },
+        getAttribute: (k) => attrs[k] ?? null,
+        addEventListener: (ev, fn) => { (listeners[ev] ||= []).push(fn); },
+        click: () => { for (const fn of listeners.click || []) fn({ target: {} }); },
+        querySelectorAll: () => [],
+      };
+    };
+    const elements = new Map();
+    const getEl = (id) => {
+      if (!elements.has(id)) elements.set(id, makeEl(id));
+      return elements.get(id);
+    };
+    const doc = {
+      documentElement: makeEl('html'),
+      getElementById: getEl,
+      querySelectorAll: () => [],
+      addEventListener: () => {},
+    };
+    const sandbox = {
+      document: doc,
+      window: { matchMedia: () => ({ matches: false }), print: () => {} },
+      localStorage: { getItem: () => null, setItem: () => {} },
+      Date,
+      Math,
+      Map,
+      Set,
+      Array,
+      Object,
+      String,
+      Number,
+      Boolean,
+      RegExp,
+      JSON,
+      console,
+    };
+    assert.doesNotThrow(() => vm.runInNewContext(scriptMatch[1], sandbox), 'Inline dashboard JS must execute cleanly at runtime');
+    assert.match(getEl('verdict-banner').innerHTML, /Release Ready|Needs Review|Blocked/);
+    const kpiCount = (getEl('overview-kpis').innerHTML.match(/class="kpi /g) || []).length;
+    assert.equal(kpiCount, 4, `Expected exactly 4 core KPIs in Overview, got ${kpiCount}`);
+    assert.match(getEl('domain-matrix').innerHTML, /matrix-row/);
+    assert.ok(!getEl('domain-matrix').innerHTML.includes('${'), 'Rendered domain matrix must not contain raw ${...}');
+
+    // Invoke openDomainDrawer for first domain and verify layer-grouped drill-down
+    const firstDomId = model.domains[0]?.id;
+    assert.ok(firstDomId, 'Expected at least 1 domain in model');
+    vm.runInNewContext(`openDomainDrawer(${JSON.stringify(firstDomId)});`, sandbox);
+    assert.equal(getEl('domain-drawer').classList.contains('open'), true, 'Drawer must open on domain drill-down');
+    assert.match(getEl('drawer-body').innerHTML, /UI Journeys|API &amp; Contracts/);
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
   }
