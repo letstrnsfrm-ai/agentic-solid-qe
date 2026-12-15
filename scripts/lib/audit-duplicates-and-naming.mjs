@@ -88,11 +88,34 @@ function cleanBusinessTitle(rawTitle) {
     .trim();
 }
 
+const BUILTIN_ALLOWED_BUSINESS_TERMS = ['Shadow DOM'];
+
+function escapeRegexLiteral(s) {
+  return String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+/**
+ * Removes built-in allowed technical domain phrases (e.g. "Shadow DOM") and
+ * optional repo-level `.audit-solid.json` `allowedBusinessTerms` before running
+ * the UI-mechanics jargon check.
+ */
+export function stripAllowedBusinessTerms(text, allowedBusinessTerms = []) {
+  let out = String(text || '');
+  const terms = [...BUILTIN_ALLOWED_BUSINESS_TERMS, ...(Array.isArray(allowedBusinessTerms) ? allowedBusinessTerms : [])];
+  for (const raw of terms) {
+    const term = String(raw || '').trim();
+    if (!term) continue;
+    const pattern = escapeRegexLiteral(term).replace(/\s+/g, '\\s+');
+    out = out.replace(new RegExp(`\\b${pattern}\\b`, 'gi'), ' ');
+  }
+  return out;
+}
+
 /**
  * Audits `test('...')` and `test.describe('...')` titles for UI-mechanics jargon
  * and opaque ID-only titles (`test 1`, `TC-123`).
  */
-export function auditSpecBusinessTitles(specRel, rawContent) {
+export function auditSpecBusinessTitles(specRel, rawContent, { allowedBusinessTerms = [] } = {}) {
   const normRel = String(specRel || '').replace(/\\/g, '/');
   if (/\.setup\.ts$|\.teardown\.ts$/.test(normRel)) return [];
   const codeOnly = blankCommentsPreserveLines(String(rawContent || ''));
@@ -106,7 +129,7 @@ export function auditSpecBusinessTitles(specRel, rawContent) {
     const cleaned = cleanBusinessTitle(rawTitle);
     const line = lineAt(codeOnly, m.index);
 
-    const jargonMatch = cleaned.match(IMPLEMENTATION_JARGON_RE);
+    const jargonMatch = stripAllowedBusinessTerms(cleaned, allowedBusinessTerms).match(IMPLEMENTATION_JARGON_RE);
     if (jargonMatch) {
       const kind = isDescribe ? 'test.describe' : 'test';
       violations.push(

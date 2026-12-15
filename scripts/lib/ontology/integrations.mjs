@@ -73,10 +73,11 @@ export function appendOntologyGateOptions(coverage, stageOptions, whyParts, root
   const topGaps = Array.isArray(ontCov?.topGaps) ? ontCov.topGaps : [];
   if (topGaps.length > 0) {
     const topGap = topGaps[0];
-    const safeTarget = String(topGap.target || 'gap').replace(/[^a-zA-Z0-9_>:-]/g, '');
+    const safeTarget = String(topGap.target || 'gap').replace(/[^a-zA-Z0-9_>:(),-]/g, '');
     const safeEntity = String(topGap.entity || 'domain').replace(/[^a-zA-Z0-9_-]/g, '');
     const priority = String(topGap.priority || 'p1').toUpperCase();
-    const safeSlug = `${safeEntity}-${topGap.kind === 'invariant' ? safeTarget : 'transition'}`
+    const charterName = topGap.kind === 'depth' && topGap.charter ? topGap.charter : 'boundary-analysis';
+    const safeSlug = `${safeEntity}-${topGap.kind === 'invariant' ? safeTarget : topGap.kind === 'depth' ? charterName : 'transition'}`
       .toLowerCase()
       .replace(/[^a-z0-9-]+/g, '-')
       .replace(/^-+|-+$/g, '')
@@ -93,7 +94,7 @@ export function appendOntologyGateOptions(coverage, stageOptions, whyParts, root
 
     if (plan?.tier === 'SPEC_REUSE') {
       const cmd = plan.bestTape
-        ? `npx cortex orchestrate --tape clone ${plan.bestTape.scenarioId} ${safeSlug} --charter boundary-analysis --tags @p1,@regression`
+        ? `npx cortex orchestrate --tape clone ${plan.bestTape.scenarioId} ${safeSlug} --charter ${charterName} --tags @p1,@regression`
         : `npx cortex orchestrate --context --entity ${safeEntity}`;
       const via = plan.bestTape ? `clone tape '${plan.bestTape.scenarioId}'` : `extend ${plan.bestSpec?.rel}`;
       stageOptions.push({

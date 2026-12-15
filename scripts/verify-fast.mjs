@@ -35,6 +35,7 @@ import {
   summarizeRepeatRuns,
 } from './lib/verify-helpers.mjs';
 import { deduplicatePlaywrightFailureText } from './lib/verify-failure-dedup.mjs';
+import { checkEnvPreflight, extractStaticStageOutput } from './lib/verify-preflight.mjs';
 import { recordCliTokenUsage } from './lib/token-telemetry.mjs';
 import {
   formatStabilitySummaryLine,
@@ -61,6 +62,7 @@ export async function runFastVerify({
   withNfr = false,
   repeat = 1,
   skipMap = fast,
+  noWriteReports = false,
   workers = null,
   quiet = false,
   compact = false,
@@ -68,7 +70,8 @@ export async function runFastVerify({
   grep = '',
 } = {}) {
   const tStart = performance.now();
-  const pwEnv = extraEnv && typeof extraEnv === 'object' ? { ...process.env, ...extraEnv } : process.env;
+  const baseEnv = extraEnv && typeof extraEnv === 'object' ? { ...process.env, ...extraEnv } : process.env;
+  const pwEnv = noWriteReports ? { ...baseEnv, ASQE_SKIP_SYSTEM_MAP: '1', CORTEX_NO_WRITE_REPORTS: '1' } : baseEnv;
   const repeatCount = parseRepeatCount(repeat);
   const safeSpecs = sanitizeSpecList(specs, rootDir);
   const explicitWorkers = resolveExplicitWorkers(workers);
@@ -122,7 +125,7 @@ export async function runFastVerify({
   const domainGraphPromise = Promise.resolve().then(() => {
     const t0 = performance.now();
     try {
-      const graph = buildDomainGraph({ rootDir, writeToDisk: true, skipMap });
+      const graph = buildDomainGraph({ rootDir, writeToDisk: !noWriteReports, skipMap: skipMap || noWriteReports });
       return {
         name: 'domainGraph',
         status: 0,
@@ -170,15 +173,14 @@ export async function runFastVerify({
     };
     if (r.status !== 0 && !failedStage) {
       const combined = [r.stderr, r.stdout].filter(Boolean).join('\n').trim();
-      const errIdx = combined.indexOf('❌');
-      const output = errIdx >= 0 ? combined.slice(errIdx, errIdx + 2000) : combined.slice(-2000);
+      const output = extractStaticStageOutput(r.name, combined, { compact });
       failedStage = { stage: r.name, status: r.status, output };
     }
   }
 
   if (failedStage) {
     if (!quiet) {
-      const msg = compact ? capLines(failedStage.output, { maxLines: 25 }) : failedStage.output;
+      const msg = compact && failedStage.stage !== 'auditSolid' ? capLines(failedStage.output, { maxLines: 25 }) : failedStage.output;
       console.error(`❌ verify failed at static stage '${failedStage.stage}':\n${msg}`);
     }
     return {
@@ -297,10 +299,7 @@ export async function runFastVerify({
           workerArgs,
           captureTests,
         });
-        const regRes = await spawnAsync(pwBin.command, regArgs, {
-          cwd: rootDir,
-          inherit: !captureTests,
-        });
+        const regRes = await spawnAsync(pwBin.command, regArgs, { cwd: rootDir, env: pwEnv, inherit: !captureTests });
         const regSummary = captureTests ? summarizePlaywrightRun(regRes.stdout, regRes.stderr) : null;
         stages.affectedRegressionTests = {
           status: regRes.status,
@@ -335,10 +334,7 @@ export async function runFastVerify({
         workerArgs,
         captureTests,
       });
-      const nfrRes = await spawnAsync(pwBin.command, nfrArgs, {
-        cwd: rootDir,
-        inherit: !captureTests,
-      });
+      const nfrRes = await spawnAsync(pwBin.command, nfrArgs, { cwd: rootDir, env: pwEnv, inherit: !captureTests });
       const nfrSummary = captureTests ? summarizePlaywrightRun(nfrRes.stdout, nfrRes.stderr) : null;
       stages.nfrTests = {
         status: nfrRes.status,
@@ -389,6 +385,13 @@ export async function runFastVerify({
   };
 
   if (shouldRunAnyPlaywright) {
+    const tEnv = performance.now();
+    const envCheck = checkEnvPreflight(rootDir, { env: pwEnv });
+    stages.envPreflight = { status: envCheck.ok ? 0 : 1, durationMs: Math.round(performance.now() - tEnv), ...(envCheck.skipped ? { skipped: true } : {}) };
+    if (!envCheck.ok) {
+      if (!quiet) console.error(envCheck.message);
+      return { ok: false, mode: fast ? 'fast' : 'full', failedStage: { stage: 'envPreflight', status: 1, output: envCheck.message }, stages, impact, warnings, totalMs: Math.round(performance.now() - tStart) };
+    }
     if (repeatCount === 1) {
       const passRes = await runPlaywrightPass(true);
       stability = collectRunStability();
@@ -504,6 +507,7 @@ if (isMain) {
     withNfr: parsed.withNfr,
     repeat: parsed.repeat,
     skipMap: parsed.skipMap,
+    noWriteReports: parsed.noWriteReports,
     workers: parsed.workers,
     quiet: parsed.jsonOut,
     compact: parsed.compactOut,
@@ -523,8 +527,10 @@ if (isMain) {
       } else {
         printed = res.failedStage?.output || '';
       }
-      recordCliTokenUsage(process.cwd(), { command: 'verify', subcommand: res.mode, stdoutText: printed, durationMs: res.totalMs, outcome: res.ok ? 'ok' : 'fail' });
-      captureVerifyEvolveHook(process.cwd(), res);
+      if (!parsed.noWriteReports) {
+        recordCliTokenUsage(process.cwd(), { command: 'verify', subcommand: res.mode, stdoutText: printed, durationMs: res.totalMs, outcome: res.ok ? 'ok' : 'fail' });
+        captureVerifyEvolveHook(process.cwd(), res);
+      }
       process.exit(res.ok ? 0 : 1);
     })
     .catch((err) => {

@@ -211,7 +211,11 @@ export default class SystemMapReporter {
   }
 
   onEnd(result) {
-    if (process.env.PW_BLOB_REPORT === '1' || process.env.ASQE_SKIP_SYSTEM_MAP === '1') {
+    if (
+      process.env.PW_BLOB_REPORT === '1' ||
+      process.env.ASQE_SKIP_SYSTEM_MAP === '1' ||
+      process.env.CORTEX_NO_WRITE_REPORTS === '1'
+    ) {
       return;
     }
     try {

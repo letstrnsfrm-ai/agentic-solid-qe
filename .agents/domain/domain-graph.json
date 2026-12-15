@@ -22,6 +22,7 @@
       "coveredTransitions": 7,
       "coveredInvariants": 4,
       "uncoveredP0Invariants": 0,
+      "depthGaps": 2,
       "hasRuntimeState": false,
       "verifiedEntities": 0,
       "unverifiedEntities": 4,
@@ -149,6 +150,7 @@
       "coveredTransitions": 7,
       "coveredInvariants": 4,
       "uncoveredP0Invariants": 0,
+      "depthGaps": 2,
       "hasRuntimeState": false,
       "verifiedEntities": 0,
       "unverifiedEntities": 4,
@@ -259,6 +261,27 @@
         "unverified": 4,
         "failing": 0
       },
+      "depth": {
+        "shallowEntities": [
+          {
+            "entity": "User",
+            "depthScore": 67,
+            "missingDimensions": [
+              "terminal-state"
+            ]
+          },
+          {
+            "entity": "Order",
+            "depthScore": 0,
+            "missingDimensions": [
+              "negative",
+              "boundary",
+              "terminal-state"
+            ]
+          }
+        ],
+        "totalGaps": 2
+      },
       "gaps": [
         {
           "kind": "invariant",
@@ -287,6 +310,32 @@
           "target": "Cart:populated->empty",
           "entity": "Cart",
           "summary": "Uncovered state transition 'Cart:populated->empty' via action 'removeItemFromCart'"
+        },
+        {
+          "kind": "depth",
+          "priority": "p2",
+          "target": "User:depth(terminal-state)",
+          "entity": "User",
+          "charter": "state-transition",
+          "depthScore": 67,
+          "missingDimensions": [
+            "terminal-state"
+          ],
+          "summary": "Shallow charter depth on User (67%): missing terminal-state coverage"
+        },
+        {
+          "kind": "depth",
+          "priority": "p1",
+          "target": "Order:depth(negative,boundary,terminal-state)",
+          "entity": "Order",
+          "charter": "error-handling",
+          "depthScore": 0,
+          "missingDimensions": [
+            "negative",
+            "boundary",
+            "terminal-state"
+          ],
+          "summary": "Happy-path-only charter depth on Order (0%): missing negative, boundary, terminal-state coverage"
         }
       ]
     },
@@ -333,7 +382,20 @@
             "tests/e2e-checkout.spec.ts",
             "tests/auth-and-inventory.spec.ts"
           ],
-          "executionStatus": "unverified"
+          "executionStatus": "unverified",
+          "charterDepth": {
+            "hasNegative": true,
+            "hasBoundary": true,
+            "hasTerminalState": false,
+            "requiresTerminalState": true,
+            "terminalStates": [
+              "locked_out"
+            ],
+            "missingDimensions": [
+              "terminal-state"
+            ],
+            "depthScore": 67
+          }
         },
         "Product": {
           "id": "Product",
@@ -369,7 +431,16 @@
             "tests/e2e-checkout.spec.ts",
             "tests/auth-and-inventory.spec.ts"
           ],
-          "executionStatus": "unverified"
+          "executionStatus": "unverified",
+          "charterDepth": {
+            "hasNegative": true,
+            "hasBoundary": true,
+            "hasTerminalState": false,
+            "requiresTerminalState": false,
+            "terminalStates": [],
+            "missingDimensions": [],
+            "depthScore": 100
+          }
         },
         "Cart": {
           "id": "Cart",
@@ -413,7 +484,16 @@
             "tests/e2e-checkout.spec.ts",
             "tests/auth-and-inventory.spec.ts"
           ],
-          "executionStatus": "unverified"
+          "executionStatus": "unverified",
+          "charterDepth": {
+            "hasNegative": true,
+            "hasBoundary": true,
+            "hasTerminalState": false,
+            "requiresTerminalState": false,
+            "terminalStates": [],
+            "missingDimensions": [],
+            "depthScore": 100
+          }
         },
         "Order": {
           "id": "Order",
@@ -456,7 +536,22 @@
           "specs": [
             "tests/e2e-checkout.spec.ts"
           ],
-          "executionStatus": "unverified"
+          "executionStatus": "unverified",
+          "charterDepth": {
+            "hasNegative": false,
+            "hasBoundary": false,
+            "hasTerminalState": false,
+            "requiresTerminalState": true,
+            "terminalStates": [
+              "completed"
+            ],
+            "missingDimensions": [
+              "negative",
+              "boundary",
+              "terminal-state"
+            ],
+            "depthScore": 0
+          }
         }
       },
       "byAction": {

@@ -5,11 +5,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { ONTOLOGY_REL_PATH, collectSrcClassNames, loadOntology, walkFiles } from './core.mjs';
-import {
-  classifyRecordExecution,
-  indexSpecExecutionStatus,
-  readRuntimeCoverageState,
-} from '../coverage-matrix.mjs';
+import { computeEntityDepthGaps } from './depth-gaps.mjs';
+import { classifyRecordExecution, indexSpecExecutionStatus, readRuntimeCoverageState } from '../coverage-matrix.mjs';
 
 function addUnique(arr, val) {
   if (val && !arr.includes(val)) arr.push(val);
@@ -75,18 +72,9 @@ export function compileOntologyIndex(rootDir = process.cwd(), loadedOntology = n
       )
       .map((sp) => sp.file);
     tapes.push({
-      scenarioId,
-      file: relTape,
-      persona: tape.persona?.role || '',
-      ontology: tape.ontology || null,
-      matchedSpecs,
-      components: [
-        ...new Set(
-          (Array.isArray(tape.semanticSteps) ? tape.semanticSteps : [])
-            .map((s) => s?.componentCandidate)
-            .filter(Boolean)
-        ),
-      ],
+      scenarioId, file: relTape, persona: tape.persona?.role || '', ontology: tape.ontology || null,
+      charter: String(tape.charter || tape.metadata?.charter || ''), tags: Array.isArray(tape.tags) ? tape.tags : [], negativeCase: Boolean(tape.negativeCase),
+      matchedSpecs, components: [...new Set((Array.isArray(tape.semanticSteps) ? tape.semanticSteps : []).map((s) => s?.componentCandidate).filter(Boolean))],
     });
   }
 
@@ -298,6 +286,7 @@ export function compileOntologyIndex(rootDir = process.cwd(), loadedOntology = n
     .sort((a, b) => (severityRank[a.severity] ?? 9) - (severityRank[b.severity] ?? 9))
     .map((i) => ({ id: i.id, severity: i.severity, entity: i.entity, action: i.action, description: i.description }));
 
+  const { depthGaps, shallowEntities } = computeEntityDepthGaps(entityRecords, tapes, specs);
   const gaps = [
     ...uncoveredInvariants.map((i) => ({
       kind: 'invariant',
@@ -322,6 +311,7 @@ export function compileOntologyIndex(rootDir = process.cwd(), loadedOntology = n
         entity: byAction[actId]?.targetEntity || null,
         summary: `Uncovered domain action '${actId}'`,
       })),
+    ...depthGaps,
   ];
 
   const summary = {
@@ -337,6 +327,7 @@ export function compileOntologyIndex(rootDir = process.cwd(), loadedOntology = n
     coveredTransitions: transitionEntries.length - uncoveredTransitions.length,
     coveredInvariants: invariantRecords.length - uncoveredInvariants.length,
     uncoveredP0Invariants: uncoveredInvariants.filter((i) => i.severity === 'p0').length,
+    depthGaps: depthGaps.length,
     hasRuntimeState: specStatusMap.size > 0,
     verifiedEntities: entityExec.verified,
     unverifiedEntities: entityExec.unverified,
@@ -363,6 +354,7 @@ export function compileOntologyIndex(rootDir = process.cwd(), loadedOntology = n
       actions: { total: actionRecords.length, covered: summary.coveredActions, uncovered: uncoveredActions, ...actionExec },
       transitions: { total: transitionEntries.length, covered: summary.coveredTransitions, uncovered: uncoveredTransitions, ...transitionExec },
       invariants: { total: invariantRecords.length, covered: summary.coveredInvariants, uncovered: uncoveredInvariants, ...invariantExec },
+      depth: { shallowEntities, totalGaps: depthGaps.length },
       gaps,
     },
     semanticIndex: { byEntity, byAction, byComponent, byApi, byRoute, byInvariant },

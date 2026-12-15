@@ -16,7 +16,7 @@ import { auditBuilderDatasetMatrixSize, auditPitOfSuccess, detectMultiSquadLayou
 import { loadAuditConfig, runAuditSuppressions } from './lib/audit-solid-suppressions.mjs';
 import { auditLocatorStrength } from './lib/audit-locator-advisory.mjs';
 import { auditPlaywrightPractices } from './lib/audit-playwright-practices.mjs';
-import { auditDuplicatesAndSharedModules, auditFileNaming, auditSpecBusinessTitles } from './lib/audit-duplicates-and-naming.mjs';
+import { auditDuplicatesAndSharedModules, auditFileNaming, auditSpecBusinessTitles, stripAllowedBusinessTerms } from './lib/audit-duplicates-and-naming.mjs';
 import { emitAuditResult, filterFindingsByFiles, getGitChangedFiles, parseAuditCliArgs } from './lib/audit-cli-format.mjs';
 import { buildImpactGraph, inferSquadFromPath, stripComments } from './impact-graph.mjs';
 
@@ -621,7 +621,7 @@ for (const file of specFiles) {
     );
   }
 
-  violations.push(...auditSpecBusinessTitles(specRel, content));
+  violations.push(...auditSpecBusinessTitles(specRel, content, { allowedBusinessTerms: auditConfig.allowedBusinessTerms }));
 
   if (
     testMatches.length > 0 &&
@@ -707,7 +707,7 @@ for (const file of specFiles) {
     /\btest\.step\s*\(\s*(['"`])((?:\\.|(?!\1)[^\\])+)\1/g
   )) {
     const stepTitle = stepMatch[2].trim();
-    const jargonMatch = stepTitle.match(IMPLEMENTATION_JARGON_REGEX);
+    const jargonMatch = stripAllowedBusinessTerms(stepTitle, auditConfig.allowedBusinessTerms).match(IMPLEMENTATION_JARGON_REGEX);
     if (jargonMatch) {
       violations.push(
         `[Business Language Rule] ${specRel} uses UI implementation jargon ('${jargonMatch[0]}') in test.step(${JSON.stringify(stepTitle)}). Describe high-level business behaviour instead of UI mechanics.`

@@ -5,7 +5,7 @@
   "legacyBaselines": {
     "scripts/analyze-coverage.mjs": 719,
     "scripts/audit-solid.mjs": 1111,
-    "scripts/build-system-map.mjs": 2004,
+    "scripts/build-system-map.mjs": 1315,
     "scripts/compile-tape.mjs": 2417,
     "scripts/context-pack.mjs": 570,
     "scripts/dotnet-enterprise-analyzer.mjs": 719,
