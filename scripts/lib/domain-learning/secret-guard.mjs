@@ -20,7 +20,7 @@ export const FORBIDDEN_PROTO_KEYS = new Set([
 
 const SECRET_TEXT_RULES = [
   { name: 'Bearer token', regex: /\bBearer\s+[A-Za-z0-9._-]{8,}/ },
-  { name: 'Basic auth header', regex: /\bBasic\s+[A-Za-z0-9+/=]{8,}/ },
+  { name: 'Basic auth header', regex: /\bAuthorization\s*:\s*Basic\s+[A-Za-z0-9+/]{12,}={0,2}/i },
   { name: 'JWT token', regex: /\beyJ[A-Za-z0-9_-]{4,}\.[A-Za-z0-9_-]{4,}(?:\.[A-Za-z0-9_-]{2,})?/ },
   { name: 'GitHub token', regex: /\b(?:gh[pousr]_[A-Za-z0-9_]{8,}|github_pat_[A-Za-z0-9_]{8,})/ },
   { name: 'GitLab token', regex: /\bglpat-[A-Za-z0-9_-]{8,}/ },
@@ -29,7 +29,19 @@ const SECRET_TEXT_RULES = [
   { name: 'OpenAI/Anthropic API key', regex: /\bsk-(?:ant-|proj-)?[A-Za-z0-9_-]{16,}/ },
   { name: 'Google API key', regex: /\bAIza[0-9A-Za-z_-]{30,}/ },
   { name: 'Stripe secret/key', regex: /\b(?:sk|pk|rk)_(?:live|test)_[A-Za-z0-9]{8,}/ },
-  { name: 'Cookie header', regex: /\b(?:Set-)?Cookie:\s*[^\r\n]{6,}/i },
+  {
+    name: 'Cookie header',
+    regex: /\b(?:Set-)?Cookie:\s*[A-Za-z0-9_.-]+=([^\r\n;\s]{4,})/i,
+    allowToken: (match) => {
+      const val = String(match[1] || '');
+      return (
+        val.startsWith('[REDACTED') ||
+        val.startsWith('<') ||
+        val.startsWith('${') ||
+        val.includes('...')
+      );
+    },
+  },
   { name: 'PEM private key', regex: /-----BEGIN (?:RSA |EC |OPENSSH |DSA )?PRIVATE KEY-----/ },
   { name: 'Database URI credentials', regex: /\b(?:postgres(?:ql)?|mysql|mongodb(?:\+srv)?|redis):\/\/[^:\s/]+:[^@\s/]+@/i },
   {

@@ -210,9 +210,11 @@ test('M4: discovery-auth-helpers enforces secure cookie transport, expiry, and C
 
 test('M6: secret-guard detects enterprise keys and pr-publisher blocks secret-bearing diffs', async () => {
   assert.ok(detectSecretViolation('Authorization: Basic dXNlcjpwYXNz'));
+  assert.equal(detectSecretViolation('Basic authentication is supported for legacy APIs.'), null);
   assert.ok(detectSecretViolation('sk-ant-api03-abcdefghijklmnop1234'));
   assert.ok(detectSecretViolation('client_secret=super_secret_value'));
   assert.ok(detectSecretViolation('Cookie: sessionid=abcdef123456'));
+  assert.equal(detectSecretViolation('Cookie: sessionid=<placeholder>'), null);
   assert.equal(
     redactSecretsInText('token sk-ant-api03-abcdefghijklmnop1234 here'),
     'token [REDACTED] here'
@@ -248,6 +250,30 @@ test('M6: secret-guard detects enterprise keys and pr-publisher blocks secret-be
     });
     assert.equal(res.ok, false);
     assert.match(res.reason, /Security Error:.*potential/i);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('Review nits: ..vault dir accepted and domainless cookie falls back to primary origin host', () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'asqe-sec-nits-'));
+  try {
+    const sample = JSON.stringify({
+      cookies: [{ name: 'local_sid', value: 'abc123', secure: false }],
+      origins: [{ origin: 'http://localhost:3000', localStorage: [] }],
+    });
+    fs.mkdirSync(path.join(tmpDir, '.auth'), { recursive: true });
+    fs.writeFileSync(path.join(tmpDir, '.auth/std.json'), sample, 'utf8');
+    const pushed = pushAuthState({
+      personaId: 'std',
+      vaultUri: 'file://..vault',
+      secretMaterial: 'a-strong-passphrase-1234',
+      cwd: tmpDir,
+    });
+    assert.equal(pushed.backend, 'file');
+    fs.copyFileSync(path.join(tmpDir, '.auth/std.json'), path.join(tmpDir, '.auth/standard.json'));
+    const hdr = loadDiscoveryCookieHeader(tmpDir, 'localhost', { protocol: 'http:' });
+    assert.equal(hdr, 'local_sid=abc123');
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }

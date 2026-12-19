@@ -50,12 +50,20 @@ export function loadDiscoveryCookieHeader(rootDir, targetHostname, { protocol = 
       const st = fs.lstatSync(absAuth);
       if (st.isSymbolicLink() || !st.isFile() || st.size > MAX_AUTH_FILE_BYTES) continue;
       const parsedAuth = JSON.parse(fs.readFileSync(absAuth, 'utf8'));
+      let primaryOriginHost = '';
+      if (parsedAuth?.origins?.[0]?.origin) {
+        try {
+          primaryOriginHost = new URL(parsedAuth.origins[0].origin).hostname;
+        } catch {
+          primaryOriginHost = '';
+        }
+      }
       const cookies = Array.isArray(parsedAuth?.cookies) ? parsedAuth.cookies : [];
       const matching = cookies.filter((c) => {
         if (!c || !SAFE_COOKIE_NAME_RE.test(String(c.name || '')) || c.value === undefined) return false;
         if (typeof c.expires === 'number' && c.expires > 0 && c.expires < nowSeconds) return false;
         if (c.secure && !isHttps && !isLoopbackHost(host)) return false;
-        return matchesCookieDomainStrict(c.domain, host);
+        return matchesCookieDomainStrict(c.domain || primaryOriginHost, host);
       });
       if (matching.length > 0) {
         const serialized = matching

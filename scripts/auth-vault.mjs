@@ -65,7 +65,7 @@ function assertConfinedDirPath(rootDir, candidatePath, label) {
   const resolvedRoot = path.resolve(rootDir);
   const resolvedTarget = path.resolve(candidatePath);
   const rel = path.relative(resolvedRoot, resolvedTarget);
-  if (rel.startsWith('..') || path.isAbsolute(rel)) {
+  if (rel === '..' || rel.startsWith(`..${path.sep}`) || path.isAbsolute(rel)) {
     throw new Error(`Security Error: ${label} escapes workspace root ('${candidatePath}').`);
   }
   let cur = resolvedTarget;
@@ -85,7 +85,7 @@ function assertConfinedDirPath(rootDir, candidatePath, label) {
     }
     if (fs.existsSync(existing)) {
       const realRel = path.relative(realRoot, fs.realpathSync(existing));
-      if (realRel.startsWith('..') || path.isAbsolute(realRel)) {
+      if (realRel === '..' || realRel.startsWith(`..${path.sep}`) || path.isAbsolute(realRel)) {
         throw new Error(`Security Error: ${label} realpath escapes workspace root.`);
       }
     }
@@ -134,7 +134,7 @@ export function deriveVaultKey(secretMaterial, salt, { enforceMinLength = false 
     );
   }
   if (!salt || typeof salt !== 'string' || !salt.trim()) {
-    throw new Error('Security Error: Missing required per-envelope salt for vault key derivation.');
+    throw new Error('Security Error: Missing required per-envelope salt for vault key derivation. Re-push with `npx cortex auth push` to migrate legacy envelopes.');
   }
   const saltBuf = Buffer.from(salt, 'base64');
   if (saltBuf.length < 16) {

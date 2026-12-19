@@ -322,7 +322,7 @@ jobs:
           ALLOWED_TARGET_HOSTS: ${{ vars.ALLOWED_TARGET_HOSTS }}
         run: |
           node -e '
-            const targetUrl = (process.env.INPUT_TARGET_URL || "").trim();
+            const targetUrl = (process.env.INPUT_TARGET_URL || process.env.CONFIGURED_BASE_URL || "").trim();
             if (targetUrl) {
               if (/[\x00-\x1f\x7f\\]/.test(targetUrl) || /^https?:\/(?!\/)/i.test(targetUrl)) {
                 console.error("❌ Security Error: Malformed target_url.");
