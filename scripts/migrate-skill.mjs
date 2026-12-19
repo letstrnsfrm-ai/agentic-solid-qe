@@ -299,7 +299,7 @@ function runWorkspaceDiscovery() {
       if (CORE_SKILL_IDS.has(entry.name)) continue;
       const skillMd = path.join(skillsDir, entry.name, 'SKILL.md');
       if (!fs.existsSync(skillMd)) continue;
-      const tokens = estimateTokens(fs.readFileSync(skillMd, 'utf8'));
+      const tokens = estimateTokens(readTextSafe(skillMd));
       const hasClaudeWrapper = fs.existsSync(
         path.join(scanRoot, '.claude/commands', `${entry.name}.md`)
       );
@@ -365,7 +365,7 @@ function runWorkspaceDiscovery() {
   const discoveredLegacySkills = candidateSources.map((item) => {
     const isDir = fs.lstatSync(item.absPath).isDirectory();
     const docPath = isDir ? path.join(item.absPath, 'SKILL.md') : item.absPath;
-    const raw = fs.existsSync(docPath) ? fs.readFileSync(docPath, 'utf8') : '';
+    const raw = fs.existsSync(docPath) ? readTextSafe(docPath) : '';
     const tokens = estimateTokens(raw);
     const rawBaseName =
       !isDir && path.basename(item.absPath).toLowerCase() === 'skill.md'
@@ -373,14 +373,15 @@ function runWorkspaceDiscovery() {
         : path.basename(item.absPath);
     const suggestedId = item.fixedId || slugifyId(rawBaseName, nextPrefix());
     const sourceRel = relFromScan(item.absPath);
+    const quotedSource = `'${String(sourceRel).replace(/'/g, "'\\''")}'`;
     return {
       sourcePath: sourceRel,
       kind: item.kind,
       estimatedTokens: tokens,
       exceeds500TokenBudget: tokens > MAX_SKILL_TOKENS,
       suggestedSkillId: suggestedId,
-      dryRunCommand: `npm run migrate:skill -- ${sourceRel} --name ${suggestedId}`,
-      applyCommand: `npm run migrate:skill -- ${sourceRel} --name ${suggestedId} --apply`,
+      dryRunCommand: `npm run migrate:skill -- ${quotedSource} --name ${suggestedId}`,
+      applyCommand: `npm run migrate:skill -- ${quotedSource} --name ${suggestedId} --apply`,
     };
   });
 
@@ -424,7 +425,7 @@ function runWorkspaceDiscovery() {
   const domainMemoryPath = path.join(scanRoot, '.agents/domain/domain-memory.md');
   const hasDomainMemory = fs.existsSync(domainMemoryPath);
   const domainMemoryLines = hasDomainMemory
-    ? fs.readFileSync(domainMemoryPath, 'utf8').split('\n').length
+    ? readTextSafe(domainMemoryPath).split('\n').length
     : 0;
 
   const existingManifest = loadMigrationManifest(ROOT);
@@ -788,11 +789,12 @@ for (const sp of candidateScriptPaths) {
 
 // 3. Classify each script & scan for hardcoded URLs/secrets/UI anti-patterns
 const HARDCODED_SECRET_ASSIGN_REGEX =
-  /((?:['"`]?(?:password|passwd|pwd|secret|client[_-]?secret|api[_-]?key|access[_-]?token|auth[_-]?token|private[_-]?key|token)['"`]?)\s*[:=]\s*)(['"`])(?!\$\{|\$[A-Z_][A-Z0-9_]*\2|\$[0-9]+\2|<REDACTED|<ENV:)((?:(?!\2)[^\r\n]){4,})\2/gi;
+  /((?:['"`]?(?:[A-Z0-9_]*[_-])?(?:password|passwd|pwd|pass|secret|client[_-]?secret|api[_-]?key|access[_-]?token|auth[_-]?token|private[_-]?key|stripe[_-]?key|token)['"`]?)\s*[:=]\s*)(?:(['"`])(?!\$\{|\$[A-Z_][A-Z0-9_]*\2|\$[0-9]+\2|<REDACTED|<ENV:)((?:(?!\2)[^\r\n]){4,})\2|(?!\$\{|\$[A-Z_][A-Z0-9_]*|\$[0-9]+|<REDACTED|<ENV:|process\.env|os\.environ)([^\s'"`,;}{]{6,}))/gi;
 const DB_CONN_URI_REGEX =
   /\b(?:postgres(?:ql)?|mysql|mongodb(?:\+srv)?|redis|rediss|mssql|amqp|amqps):\/\/[^/\s:@'"`]+:[^/\s@'"`]+@[^\s'"`]+/gi;
 const BASIC_AUTH_URL_REGEX =
   /\bhttps?:\/\/[^/\s:@'"`]+:[^/\s@'"`]+@[^\s'"`]+/gi;
+const AUTH_HEADER_REGEX = /\bAuthorization\s*:\s*['"`]?(?:Basic|Bearer)\s+[A-Za-z0-9+/=._-]{8,}['"`]?/gi;
 const KNOWN_TOKEN_LITERAL_REGEX =
   /(['"`])((?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|glpat-[A-Za-z0-9_-]{20,}|(?:sk|rk)_(?:live|test)_[A-Za-z0-9]{16,}|sk-[A-Za-z0-9_-]{20,}|(?:AKIA|ASIA)[0-9A-Z]{16}|AIza[0-9A-Za-z_-]{35}|xox[baprs]-[0-9A-Za-z-]{10,}|npm_[A-Za-z0-9]{36}|SG\.[A-Za-z0-9_-]{22}\.[A-Za-z0-9_-]{43}|(?:Bearer\s+)?eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}[^'"`]*|ChangeMe123!)\1/g;
 const BARE_TOKEN_REGEX =
@@ -802,22 +804,10 @@ const PRIVATE_KEY_BLOCK_REGEX =
 const BIDI_CONTROL_REGEX = /[\u202A-\u202E\u2066-\u2069]/g;
 
 function redactHardcodedSecrets(textBody, fileName = '') {
-  const envReplacement = fileName.endsWith('.sh')
-    ? '"${REDACTED_SECRET:?Set REDACTED_SECRET in env}"'
-    : fileName.endsWith('.py')
-      ? 'os.environ["REDACTED_SECRET"]'
-      : fileName.endsWith('.md') || fileName.endsWith('.mdc')
-        ? '"<REDACTED_VIA_ENV_OR_DATA_BUILDER>"'
-        : 'process.env.REDACTED_SECRET';
-  return textBody
-    .replace(BIDI_CONTROL_REGEX, '')
-    .replace(PRIVATE_KEY_BLOCK_REGEX, '<REDACTED_PRIVATE_KEY_USE_ENV_SECRET>')
-    .replace(DB_CONN_URI_REGEX, '<REDACTED_DATABASE_URI_USE_ENV_SECRET>')
-    .replace(BASIC_AUTH_URL_REGEX, '<REDACTED_BASIC_AUTH_URL_USE_ENV_SECRET>')
-    .replace(HARDCODED_SECRET_ASSIGN_REGEX, (_, prefix) => `${prefix}${envReplacement}`)
-    .replace(KNOWN_TOKEN_LITERAL_REGEX, () => envReplacement)
-    .replace(BARE_TOKEN_REGEX, '<REDACTED_SECRET_TOKEN>');
+  const envReplacement = fileName.endsWith('.sh') ? '"${REDACTED_SECRET:?Set REDACTED_SECRET in env}"' : fileName.endsWith('.py') ? 'os.environ["REDACTED_SECRET"]' : fileName.endsWith('.md') || fileName.endsWith('.mdc') ? '"<REDACTED_VIA_ENV_OR_DATA_BUILDER>"' : 'process.env.REDACTED_SECRET';
+  return String(textBody || '').replace(BIDI_CONTROL_REGEX, '').replace(PRIVATE_KEY_BLOCK_REGEX, '<REDACTED_PRIVATE_KEY_USE_ENV_SECRET>').replace(DB_CONN_URI_REGEX, '<REDACTED_DATABASE_URI_USE_ENV_SECRET>').replace(BASIC_AUTH_URL_REGEX, '<REDACTED_BASIC_AUTH_URL_USE_ENV_SECRET>').replace(AUTH_HEADER_REGEX, 'Authorization: <REDACTED_AUTH_HEADER>').replace(HARDCODED_SECRET_ASSIGN_REGEX, (_, prefix) => `${prefix}${envReplacement}`).replace(KNOWN_TOKEN_LITERAL_REGEX, () => envReplacement).replace(BARE_TOKEN_REGEX, '<REDACTED_SECRET_TOKEN>');
 }
+const redactUrl = (u) => redactHardcodedSecrets(u, 'legacy-reference.md').replace(/([?&](?:api[_-]?key|token|secret|sig|signature|key|password)=)[^&#]*/gi, '$1<REDACTED>');
 
 const analyzedScripts = [];
 for (const [absPath, originalRef] of resolvedScripts.entries()) {
@@ -826,9 +816,7 @@ for (const [absPath, originalRef] of resolvedScripts.entries()) {
     continue;
   }
   const content = readTextSafe(absPath);
-  const hardcodedUrls = [
-    ...new Set([...content.matchAll(/https?:\/\/[^\s'"`)]+/g)].map((m) => m[0])),
-  ];
+  const hardcodedUrls = [...new Set([...content.matchAll(/https?:\/\/[^\s'"`)]+/g)].map((m) => redactUrl(m[0])))];
   HARDCODED_SECRET_ASSIGN_REGEX.lastIndex = 0;
   const hasHardcodedSecrets =
     HARDCODED_SECRET_ASSIGN_REGEX.test(content) ||
@@ -934,12 +922,12 @@ const targetDomainShard = squadArg
 const originalTokens = estimateTokens(rawDoc);
 const titleMatch = rawDoc.match(/^#\s+(.+)$/m);
 const skillTitle = sanitizeSingleLineText(
-  titleMatch ? titleMatch[1] : '',
+  titleMatch ? redactHardcodedSecrets(titleMatch[1], 'legacy-reference.md') : '',
   `Skill: ${defaultSkillId}`
 );
 const descMatch = rawDoc.match(/description:\s*(.+)/i);
 const skillDescription = sanitizeSingleLineText(
-  descMatch ? descMatch[1] : '',
+  descMatch ? redactHardcodedSecrets(descMatch[1], 'legacy-reference.md') : '',
   `Onboarded team workflow for ${skillTitle}. Invoke /${defaultSkillId} to execute.`
 );
 const yamlSafeDescription = JSON.stringify(skillDescription);
@@ -1337,7 +1325,7 @@ function insertRowIntoDomainMemoryTable(memContent, label, ownerSquad, routes, s
   }
   const newRow = isFiveColumn
     ? `| ${cleanCell(label)} | \`${cleanCell(ownerSquad)}\` | ${cleanCell(routes)} | \`${cleanCell(shardPath)}\` | ${cleanCell(summary)} |`
-    : `| ${label} | ${routes} | \`${shardPath}\` | ${summary} |`;
+    : `| ${cleanCell(label)} | ${cleanCell(routes)} | \`${cleanCell(shardPath)}\` | ${cleanCell(summary)} |`;
 
   if (tableHeaderIdx === -1) {
     return `${memContent.trimEnd()}\n${newRow}\n`;

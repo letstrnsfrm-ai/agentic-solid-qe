@@ -22,6 +22,8 @@ import { assertExploreActionSafe, assertExploreStartSafe } from './lib/domain-le
 import { SPA_EXPLORE_ACTIONS, SPA_VALUE_ACTIONS, autoDistillExploreOntology, coalesceCompositeSpaSteps, normalizeExploreAction, remapStepIndices, synthesizeMeaningfulExpectedStates } from './lib/explore-spa-coalesce.mjs';
 import { resolveEntityBuilder } from './lib/builder-resolver.mjs';
 import { isReadOnlyRpcEndpoint } from './lib/oracle-synthesizer.mjs';
+import { formatSafeBrowserArgs } from './lib/audit-safety-helpers.mjs';
+import { redactSecretsInText } from './lib/domain-learning/secret-guard.mjs';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const ROOT = process.cwd();
@@ -946,21 +948,15 @@ function writePrivateJson(filePath, data) {
   assertNoSymlinkEscape(ROOT, filePath, 'explore state file');
   const dir = path.dirname(filePath);
   fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
-  try {
-    fs.chmodSync(dir, 0o700);
-  } catch {}
+  try { fs.chmodSync(dir, 0o700); } catch {}
   const tmpFile = `${filePath}.tmp.${process.pid}.${Date.now()}`;
-  fs.writeFileSync(tmpFile, JSON.stringify(data, null, 2) + '\n', {
-    encoding: 'utf8',
-    mode: 0o600,
-    flag: 'wx',
-  });
   try {
-    fs.chmodSync(tmpFile, 0o600);
-  } catch {
-    /* non-POSIX */
+    fs.writeFileSync(tmpFile, JSON.stringify(data, null, 2) + '\n', { encoding: 'utf8', mode: 0o600, flag: 'wx' });
+    try { fs.chmodSync(tmpFile, 0o600); } catch { /* non-POSIX */ }
+    fs.renameSync(tmpFile, filePath);
+  } finally {
+    try { if (fs.existsSync(tmpFile)) fs.unlinkSync(tmpFile); } catch {}
   }
-  fs.renameSync(tmpFile, filePath);
 }
 
 function readJsonOrNull(filePath) {
@@ -985,18 +981,16 @@ function runAgentBrowser(session, args, { allowFail = false, timeoutMs = 45_000 
     if (res.status === 0) break;
     const errText = `${res.stderr || ''} ${res.stdout || ''} ${res.error?.message || ''}`;
     const isTransient = /os error 11|Resource temporarily unavailable|EAGAIN|ETIMEDOUT/i.test(errText);
-    if (attempt < maxAttempts && isTransient) {
-      continue;
-    }
+    if (attempt < maxAttempts && isTransient) continue;
     break;
   }
   if (res.status !== 0 && !allowFail) {
-    throw new Error(`agent-browser failed (${args.join(' ')}): ${(res.stderr || res.stdout || res.error?.message || '').trim()}`);
+    throw new Error(`agent-browser failed (${formatSafeBrowserArgs(args)}): ${redactSecretsInText((res.stderr || res.stdout || res.error?.message || '').trim())}`);
   }
   return (res.stdout || '').trim();
 }
 
-export function runAgentBrowserAsync(session, args, { allowFail = false } = {}) {
+export function runAgentBrowserAsync(session, args, { allowFail = false, timeoutMs = 45_000 } = {}) {
   const safeSession = validateSafeId(session, 'session');
   const { command, prefixArgs } = resolveLocalBin('agent-browser');
   const fullArgs = [...prefixArgs, ...buildAgentBrowserNetworkFlags(), '--session', safeSession, ...args];
@@ -1004,22 +998,21 @@ export function runAgentBrowserAsync(session, args, { allowFail = false } = {}) 
     const child = spawn(command, fullArgs, { cwd: ROOT, env: buildAgentBrowserEnv(), stdio: ['ignore', 'pipe', 'pipe'], shell: false });
     let stdout = '';
     let stderr = '';
-    child.stdout?.on('data', (chunk) => {
-      stdout += chunk.toString('utf8');
-    });
-    child.stderr?.on('data', (chunk) => {
-      stderr += chunk.toString('utf8');
-    });
-    child.on('error', (err) => {
-      if (allowFail) resolve('');
-      else reject(err);
-    });
+    let settled = false;
+    const timer = timeoutMs > 0 ? setTimeout(() => {
+      if (settled) return;
+      settled = true;
+      try { child.kill('SIGKILL'); } catch {}
+      allowFail ? resolve('') : reject(new Error(`agent-browser timed out (${formatSafeBrowserArgs(args)}) after ${timeoutMs}ms`));
+    }, timeoutMs) : null;
+    child.stdout?.on('data', (chunk) => { stdout += chunk.toString('utf8'); });
+    child.stderr?.on('data', (chunk) => { stderr += chunk.toString('utf8'); });
+    child.on('error', (err) => { if (timer) clearTimeout(timer); if (!settled) { settled = true; allowFail ? resolve('') : reject(err); } });
     child.on('close', (code) => {
-      if (code !== 0 && !allowFail) {
-        reject(new Error(`agent-browser failed (${args.join(' ')}): ${(stderr || stdout || '').trim()}`));
-      } else {
-        resolve(stdout.trim());
-      }
+      if (timer) clearTimeout(timer);
+      if (settled) return;
+      settled = true;
+      code !== 0 && !allowFail ? reject(new Error(`agent-browser failed (${formatSafeBrowserArgs(args)}): ${redactSecretsInText((stderr || stdout || '').trim())}`)) : resolve(stdout.trim());
     });
   });
 }
@@ -1227,7 +1220,8 @@ async function cmdStart(args) {
     if (!fs.existsSync(ckFile)) {
       throw new Error(`Checkpoint not found: .exploratory/checkpoints/${safeCk}.json`);
     }
-    const ck = JSON.parse(fs.readFileSync(ckFile, 'utf8'));
+    const ck = readJsonOrNull(ckFile);
+    if (!ck) throw new Error(`Checkpoint not found: .exploratory/checkpoints/${safeCk}.json`);
     const ckUrl = ck.url ? assertSafeExploreUrl(ck.url, 'checkpoint URL') : null;
     currentUrl = rawUrl
       ? assertSafeExploreUrl(rawUrl, '--url')
@@ -1304,9 +1298,9 @@ async function cmdStart(args) {
     // into executing it. Traversal/symlink confinement still applies.
     const { allowed } = resolveFromSeedTarget(fromSeed);
     const safeSeed = resolveConfinedPath(ROOT, fromSeed, allowed, '--from-seed');
-    const seedRes = spawnSync(process.execPath, [safeSeed.absPath], { cwd: ROOT, encoding: 'utf8' });
+    const seedRes = spawnSync(process.execPath, [safeSeed.absPath], { cwd: ROOT, encoding: 'utf8', timeout: 60_000, maxBuffer: 2 * 1024 * 1024, shell: false });
     if (seedRes.status !== 0) {
-      throw new Error(`Seeder script failed (${safeSeed.relPath}): ${(seedRes.stderr || seedRes.stdout || '').trim()}`);
+      throw new Error(`Seeder script failed (${safeSeed.relPath}): ${redactSecretsInText((seedRes.stderr || seedRes.stdout || '').trim())}`);
     }
     try {
       const parsed = JSON.parse((seedRes.stdout || '{}').trim());
@@ -1505,7 +1499,8 @@ async function executeActions(actionTuples, { stepTitle, scope = '', json = fals
   let hadStateTransition = false;
 
   const ensureRefHydrated = (targetRef) => {
-    if (typeof targetRef === 'string' && /^@e\d+$/i.test(targetRef) && !refMap.has(targetRef)) {
+    const normRef = typeof targetRef === 'string' && /^@e\d+$/i.test(targetRef) ? targetRef.toLowerCase() : targetRef;
+    if (typeof normRef === 'string' && /^@e\d+$/.test(normRef) && !refMap.has(normRef)) {
       const freshSnap = runAgentBrowser(session, ['snapshot', '-i'], { allowFail: true });
       if (freshSnap) {
         state.lastSnapshot = freshSnap;
@@ -1546,7 +1541,9 @@ async function executeActions(actionTuples, { stepTitle, scope = '', json = fals
         expectedObj.expectedValueRef &&
         expectedObj.expectedValueRef !== 'true' &&
         expectedObj.expectedValueRef !== 'false' &&
-        expectedValue !== expectedObj.expectedValueRef
+        expectedValue !== expectedObj.expectedValueRef &&
+        !SENSITIVE_FIELD_RE.test(expectedObj.targetProperty || '') &&
+        !SENSITIVE_VALUE_RE.test(String(expectedValue).trim())
       ) {
         state.recordedBuilderValues[expectedObj.expectedValueRef] = String(expectedValue);
       }

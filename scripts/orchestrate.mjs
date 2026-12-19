@@ -25,6 +25,7 @@ import { prepareSmartExploreArgs } from './lib/spec-reuse-index.mjs';
 import { buildDomainGraph } from './build-domain-graph.mjs';
 import { compileSessionTape, finalizeBatchDomainRefresh } from './compile-tape.mjs';
 import { analyzeAndHealDrift, healDriftWithGuardrail } from './heal-drift.mjs';
+import { isSafeSpecPath } from './lib/audit-safety-helpers.mjs';
 import { estimateTokens, isCompactMode } from './lib/cli-output.mjs';
 import { filterDelegatedArgs } from './lib/cli-guardrails.mjs';
 import {
@@ -112,8 +113,10 @@ function detectLegacySkillArtifacts(rootDir) {
   ];
   for (const rel of rootCandidates) {
     const full = path.join(rootDir, rel);
-    if (fs.existsSync(full) && !fs.lstatSync(full).isSymbolicLink()) {
-      artifacts.push(rel);
+    try {
+      if (!fs.lstatSync(full).isSymbolicLink()) artifacts.push(rel);
+    } catch (err) {
+      if (err?.code !== 'ENOENT') throw err;
     }
   }
 
@@ -805,37 +808,6 @@ function assertNoSymlinkEscape(rootDir, targetPath, label = 'path') {
   return resolvedTarget;
 }
 
-async function readBoundedResponseText(res, maxBytes = MAX_DISCOVERY_HTML_BYTES) {
-  const contentLength = Number(res.headers?.get?.('content-length') || 0);
-  if (Number.isFinite(contentLength) && contentLength > maxBytes) {
-    throw new Error(`Security Error: Discovery HTML response exceeds ${maxBytes}-byte safety cap.`);
-  }
-  if (!res.body || typeof res.body.getReader !== 'function') {
-    const text = await res.text();
-    return text.slice(0, maxBytes);
-  }
-  const reader = res.body.getReader();
-  const decoder = new TextDecoder('utf-8');
-  let total = 0;
-  let out = '';
-  try {
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      total += value.byteLength;
-      if (total > maxBytes) {
-        await reader.cancel().catch(() => {});
-        break;
-      }
-      out += decoder.decode(value, { stream: true });
-    }
-    out += decoder.decode();
-  } finally {
-    reader.releaseLock();
-  }
-  return out;
-}
-
 /**
  * Discovers top-level routes from `baseUrl` (via HTML anchor parsing with agent-browser fallback)
  * and scaffolds `.agents/domain/shards/<feature>.md` + registers them in `domain-memory.md`.
@@ -985,6 +957,7 @@ export async function discoverAndSeedLiveShards(
     'domain-memory.md'
   );
   let memText = readTextSafe(domainMemoryPath);
+  const originalMemText = memText;
 
   for (const item of finalRoutes) {
     const safeTitle = sanitizeMarkdownInline(item.title, 80) || 'Feature';
@@ -1016,7 +989,7 @@ export async function discoverAndSeedLiveShards(
     }
   }
 
-  if (memText && fs.existsSync(domainMemoryPath)) {
+  if (memText && memText !== originalMemText && fs.existsSync(domainMemoryPath)) {
     fs.writeFileSync(domainMemoryPath, memText, 'utf8');
   }
   buildDomainGraph({ rootDir, writeToDisk: true });
@@ -1170,7 +1143,7 @@ export async function runOrchestratorLoop(
           })
         : analyzeAndHealDrift(rootDir, { apply: true });
       const affectedSpecs = [];
-      if (applied?.specPath && /^tests\/[a-zA-Z0-9_./-]+\.spec\.ts$/.test(applied.specPath)) {
+      if (applied?.specPath && isSafeSpecPath(applied.specPath)) {
         affectedSpecs.push(applied.specPath);
         mutatedSpecs.add(applied.specPath);
       }
@@ -1330,7 +1303,7 @@ export async function runOrchestratorLoop(
       });
       didMutate = true;
       for (const r of execution.results || []) {
-        if (r.targetSpec && /^tests\/[a-zA-Z0-9_./-]+\.spec\.ts$/.test(r.targetSpec)) {
+        if (r.targetSpec && isSafeSpecPath(r.targetSpec)) {
           mutatedSpecs.add(r.targetSpec);
         }
       }
@@ -1739,7 +1712,7 @@ export async function runAutonomousStep(
       vRes = { ok: false, reason: applied.status };
     } else {
       const affectedSpecs =
-        applied?.specPath && /^tests\/[a-zA-Z0-9_./-]+\.spec\.ts$/.test(applied.specPath) ? [applied.specPath] : [];
+        applied?.specPath && isSafeSpecPath(applied.specPath) ? [applied.specPath] : [];
       vRes = await runFastVerify({
         rootDir,
         fast: true,
@@ -2178,7 +2151,8 @@ export function executeSafeGateOption(rootDir, option) {
   }
 
   const scriptPath = path.join(__dirname, scriptRel);
-  const res = spawnSync(process.execPath, [scriptPath, ...restArgs], {
+  const safeArgs = filterDelegatedArgs(subcmd, restArgs);
+  const res = spawnSync(process.execPath, [scriptPath, ...safeArgs], {
     cwd: rootDir,
     encoding: 'utf8',
     shell: false,

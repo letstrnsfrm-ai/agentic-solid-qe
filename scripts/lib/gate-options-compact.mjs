@@ -63,6 +63,10 @@ export function loadPickedGateOption(rootDir, pickIndex) {
   if (!fs.existsSync(full)) {
     throw new Error(`No cached GATE_OPTIONS found at ${GATE_STORE_REL}. Run 'npx cortex orchestrate --compact' first.`);
   }
+  const st = fs.lstatSync(full);
+  if (st.isSymbolicLink() || !st.isFile() || st.size > 1024 * 1024) {
+    throw new Error(`Security Error: Refusing symlinked or oversized gate cache at ${GATE_STORE_REL}.`);
+  }
   const data = JSON.parse(fs.readFileSync(full, 'utf8'));
   const list = Array.isArray(data?.options) ? data.options : [];
   const chosen = list[idx - 1];
@@ -118,7 +122,7 @@ export function resolveDeterministicGateScript(subcmd, restArgs = []) {
     return DETERMINISTIC_SUBCMD_SCRIPTS[subcmd];
   }
   if (subcmd === 'orchestrate') {
-    const flags = restArgs.filter((a) => String(a).startsWith('--'));
+    const flags = restArgs.filter((a) => String(a).startsWith('--')).map((a) => String(a).split('=')[0]);
     if (flags.some((f) => FORBIDDEN_ORCHESTRATE_FLAGS.has(f))) return null;
     if (flags.some((f) => SAFE_ORCHESTRATE_FLAGS.has(f))) return 'orchestrate.mjs';
   }
