@@ -22,9 +22,37 @@ import path from 'node:path';
 import { summarizeTimeToFirstGreen } from './lib/effectiveness-metrics.mjs';
 
 const EVENTS = ['initStart', 'initDone', 'firstTestStart', 'firstGreen'];
-const args = process.argv.slice(2);
-const fileIdx = args.indexOf('--file');
-const file = fileIdx >= 0 ? args[fileIdx + 1] : '.exploratory/time-to-first-green.json';
+const USAGE = 'Usage: --mark <initStart|initDone|firstTestStart|firstGreen> | --report [--file <path>]';
+
+function parseArgs(argv) {
+  const parsed = { file: '.exploratory/time-to-first-green.json', mark: null, report: false };
+  for (let i = 0; i < argv.length; i += 1) {
+    const arg = argv[i];
+    if (arg === '--file' || arg.startsWith('--file=')) {
+      const value = arg === '--file' ? argv[i + 1] : arg.slice('--file='.length);
+      if (!value) return { error: '--file requires a path value' };
+      parsed.file = value;
+      if (arg === '--file') i += 1;
+    } else if (arg === '--mark' || arg.startsWith('--mark=')) {
+      const value = arg === '--mark' ? argv[i + 1] : arg.slice('--mark='.length);
+      if (!value) return { error: '--mark requires an event value' };
+      parsed.mark = value;
+      if (arg === '--mark') i += 1;
+    } else if (arg === '--report') {
+      parsed.report = true;
+    } else {
+      return { error: `unknown argument ${arg}` };
+    }
+  }
+  return parsed;
+}
+
+const args = parseArgs(process.argv.slice(2));
+if (args.error) {
+  console.error(`${args.error}\n${USAGE}`);
+  process.exit(2);
+}
+const { file } = args;
 
 function readEvents() {
   try {
@@ -34,9 +62,8 @@ function readEvents() {
   }
 }
 
-const markIdx = args.indexOf('--mark');
-if (markIdx >= 0) {
-  const event = args[markIdx + 1];
+if (args.mark !== null) {
+  const event = args.mark;
   if (!EVENTS.includes(event)) {
     console.error(`Unknown event "${event}". Expected one of: ${EVENTS.join(', ')}`);
     process.exit(2);
@@ -46,7 +73,7 @@ if (markIdx >= 0) {
   fs.mkdirSync(path.dirname(file), { recursive: true });
   fs.writeFileSync(file, JSON.stringify(events, null, 2) + '\n', 'utf8');
   console.log(`Recorded ${event} in ${file}`);
-} else if (args.includes('--report')) {
+} else if (args.report) {
   const summary = summarizeTimeToFirstGreen(readEvents());
   const fmt = (ms) => (ms === null ? 'n/a (not recorded)' : `${(ms / 1000).toFixed(1)}s`);
   console.log(`Init:              ${fmt(summary.initMs)}`);
@@ -54,6 +81,6 @@ if (markIdx >= 0) {
   console.log(`Time to first green: ${fmt(summary.totalMs)}`);
   for (const warning of summary.warnings) console.log(`- ${warning}`);
 } else {
-  console.error('Usage: --mark <initStart|initDone|firstTestStart|firstGreen> | --report [--file <path>]');
+  console.error(USAGE);
   process.exit(2);
 }

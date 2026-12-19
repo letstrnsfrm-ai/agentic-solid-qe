@@ -75,6 +75,7 @@ npx cortex orchestrate --loop --compact
 - **[Architecture & Enterprise](docs/ARCHITECTURE.md)** — Enforced SOLID/token/security guardrails, repo layout, and optional Cortex Cloud (`report`, VPC `runner`, encrypted `auth`).
 - **[OrangeHRM Case Study](case-studies/orangehrm/README.md)** — 100-test enterprise showcase, 3-run stability audit, and candid build report.
 - **[Mealie Controlled A/B Proof](case-studies/mealie-ab-benchmark/BENCHMARK-100-REPORT.md)** — Candid head-to-head vs. Steel-man Vanilla at [10 tests](case-studies/mealie-ab-benchmark/BENCHMARK-REPORT.md) and [111 tests](case-studies/mealie-ab-benchmark/BENCHMARK-100-REPORT.md).
+- **[Benchmarks & Effectiveness Evidence](docs/benchmarks.md)** — Published study numbers with methodology and honest boundaries (merged ≠ proven), plus defect-yield / false-green / time-to-first-green measurement.
 
 ## License
 

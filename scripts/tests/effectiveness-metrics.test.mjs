@@ -1,4 +1,10 @@
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
 import test from 'node:test';
 import {
   computeEffectiveness,
@@ -76,4 +82,44 @@ test('time-to-first-green reports missing and out-of-order markers', () => {
   assert.equal(s.totalMs, null);
   assert.ok(s.warnings.some((w) => w.includes('initDone not recorded')));
   assert.ok(s.warnings.some((w) => w.includes('before initStart')));
+});
+
+test('inconsistent counts warn but computed values are still reported', () => {
+  const m = computeEffectiveness({
+    runs: [{ tests: 10, passed: 8, failed: 5, skipped: 1, defectsFound: 0, falseGreens: 9 }],
+  });
+  assert.ok(m.warnings.some((w) => w.includes('exceeds tests (10)')));
+  assert.ok(m.warnings.some((w) => w.includes('false-green rate exceeds 100%')));
+  assert.ok(m.falseGreenRate > 1); // reported as computed, not clamped
+  assert.equal(m.passRate, 8 / 13);
+});
+
+const scriptsDir = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
+const runCli = (script, argv) =>
+  spawnSync(process.execPath, [path.join(scriptsDir, script), ...argv], { encoding: 'utf8' });
+
+test('effectiveness-report parses --title before the file and rejects missing values', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'asqe-eff-'));
+  try {
+    const runsFile = path.join(dir, 'runs.json');
+    fs.writeFileSync(runsFile, JSON.stringify({ runs: [{ tests: 2, passed: 2, failed: 0, skipped: 0, defectsFound: 0, falseGreens: 0 }] }));
+    const ok = runCli('effectiveness-report.mjs', ['--title', 'My study', runsFile]);
+    assert.equal(ok.status, 0, ok.stderr);
+    assert.match(ok.stdout, /^# My study$/m);
+    const missing = runCli('effectiveness-report.mjs', [runsFile, '--title']);
+    assert.equal(missing.status, 2);
+    assert.match(missing.stderr, /--title requires a value/);
+    assert.doesNotMatch(missing.stdout, /undefined/);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('time-to-first-green rejects --file/--mark without values with usage, not a crash', () => {
+  for (const argv of [['--file'], ['--mark'], ['--report', '--file'], ['--bogus']]) {
+    const res = runCli('time-to-first-green.mjs', argv);
+    assert.equal(res.status, 2, `${argv} -> ${res.stderr}`);
+    assert.match(res.stderr, /Usage:/);
+    assert.doesNotMatch(res.stderr, /TypeError|path\.dirname/);
+  }
 });

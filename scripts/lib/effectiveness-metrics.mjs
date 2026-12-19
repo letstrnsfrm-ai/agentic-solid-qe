@@ -48,6 +48,19 @@ export function computeEffectiveness(input = {}) {
   const parsed = runs.map((run, index) => {
     const counts = {};
     for (const field of COUNT_FIELDS) counts[field] = readCount(run, field, warnings, index);
+    // Consistency checks: warn and still report the computed values (never
+    // silently clamp), so bad input stays visible in the report.
+    const { tests, passed, failed, skipped, falseGreens } = counts;
+    if ([tests, passed, failed, skipped].every((v) => v !== null) && passed + failed + skipped > tests) {
+      warnings.push(
+        `run ${index}: passed + failed + skipped (${passed + failed + skipped}) exceeds tests (${tests}); counts are inconsistent`,
+      );
+    }
+    if (falseGreens !== null && passed !== null && falseGreens > passed) {
+      warnings.push(
+        `run ${index}: falseGreens (${falseGreens}) exceeds passed (${passed}); false-green rate exceeds 100%`,
+      );
+    }
     const executed =
       counts.passed === null || counts.failed === null ? null : counts.passed + counts.failed;
     return { ...counts, executed, passRate: ratio(counts.passed, executed) };
