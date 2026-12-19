@@ -10,8 +10,13 @@ node_modules/
 playwright-report/
 test-results/
 reports/
-.exploratory/screenshots/
+.exploratory/*
+!.exploratory/tapes/
+.agents/domain/autonomous-session.json
+.agents/domain/autonomous-decisions.md
 .playwright-cli/
 .agent-browser/
 .agents/legacy-backups/
+*.har
+*.zip
 *.log

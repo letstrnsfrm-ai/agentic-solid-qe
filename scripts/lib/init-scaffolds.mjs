@@ -417,13 +417,23 @@ async function mintPersonaState(
     await page.waitForLoadState('networkidle', { timeout: 5_000 }).catch(() => undefined);
   }
 
-  await page.context().storageState({ path: authFile });
+  const authDir = path.dirname(authFile);
+  fs.mkdirSync(authDir, { recursive: true, mode: 0o700 });
+  try { fs.chmodSync(authDir, 0o700); } catch { /* non-POSIX */ }
+  if (fs.lstatSync(authDir).isSymbolicLink()) throw new Error(\`Security Error: Refusing symlinked auth directory '\${authDir}'.\`);
+  if (fs.existsSync(authFile) && fs.lstatSync(authFile).isSymbolicLink()) throw new Error(\`Security Error: Refusing symlinked auth file '\${authFile}'.\`);
+  const state = await page.context().storageState();
+  const tmpFile = \`\${authFile}.tmp.\${process.pid}.\${Date.now()}\`;
   try {
-    fs.chmodSync(authFile, 0o600);
-  } catch {
-    /* ignore chmod no-op on non-POSIX filesystems */
+    fs.writeFileSync(tmpFile, JSON.stringify(state, null, 2) + '\\n', { encoding: 'utf8', mode: 0o600, flag: 'wx' });
+    try { fs.chmodSync(tmpFile, 0o600); } catch { /* non-POSIX */ }
+    fs.renameSync(tmpFile, authFile);
+  } finally {
+    try { if (fs.existsSync(tmpFile)) fs.unlinkSync(tmpFile); } catch { /* ignore */ }
   }
 }
+
+setup.use({ trace: 'off', video: 'off', screenshot: 'off' });
 
 /**
  * Global Persona Auth Setup (wired automatically by playwright.config.ts).

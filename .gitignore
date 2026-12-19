@@ -8,6 +8,7 @@ playwright/.cache/
 .agent-browser/
 .playwright/
 .auth/
+.cortex-vault/
 .exploratory/*
 !.exploratory/tapes/
 .agents/legacy-backups/

@@ -10,6 +10,7 @@
  *      `autoMergeEligible === true && policy.mergePolicy === 'auto_merge'`
  */
 import { spawnSync } from 'node:child_process';
+import { detectSecretViolation } from '../domain-learning/secret-guard.mjs';
 import { formatVerdictMarkdown } from './verdict.mjs';
 
 const SAFE_BRANCH_RE = /^[a-zA-Z0-9._/-]{2,120}$/;
@@ -132,7 +133,28 @@ export async function publishGoalPr({
 
   const commitTitle = `feat(dark-factory): ${verdict.goalId} (${verdict.oraclesVerified.length} oracles verified)`;
   const staged = execImpl('git', ['diff', '--cached', '--name-only'], { cwd: rootDir });
+  const prBody = formatVerdictMarkdown(verdict);
+  const bodySecretHit = detectSecretViolation(prBody);
+  if (bodySecretHit) {
+    return {
+      ok: false,
+      skipped: false,
+      branchName,
+      reason: `Security Error: Refusing to publish PR because verdict body contains potential ${bodySecretHit}.`,
+    };
+  }
   if (staged.status !== 0 || staged.stdout.trim()) {
+    const stagedDiff = execImpl('git', ['diff', '--cached'], { cwd: rootDir });
+    const diffSecretHit = stagedDiff.status === 0 ? detectSecretViolation(stagedDiff.stdout) : null;
+    if (diffSecretHit) {
+      execImpl('git', ['reset', 'HEAD', '--', ...safePaths], { cwd: rootDir });
+      return {
+        ok: false,
+        skipped: false,
+        branchName,
+        reason: `Security Error: Refusing to commit/push because staged diff contains potential ${diffSecretHit}.`,
+      };
+    }
     const commit = execImpl('git', ['commit', '-m', commitTitle], { cwd: rootDir });
     if (commit.status !== 0 && !/nothing to commit/i.test(`${commit.stdout}\n${commit.stderr}`)) {
       return { ok: false, skipped: false, branchName, reason: `git commit failed: ${(commit.stderr || commit.stdout).trim()}` };
@@ -152,7 +174,7 @@ export async function publishGoalPr({
     '--title',
     commitTitle,
     '--body',
-    formatVerdictMarkdown(verdict),
+    prBody,
     '--head',
     branchName,
   ];
