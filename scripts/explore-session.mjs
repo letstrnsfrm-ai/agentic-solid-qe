@@ -1300,7 +1300,7 @@ async function cmdStart(args) {
     const safeSeed = resolveConfinedPath(ROOT, fromSeed, allowed, '--from-seed');
     const seedRes = spawnSync(process.execPath, [safeSeed.absPath], { cwd: ROOT, encoding: 'utf8', timeout: 60_000, maxBuffer: 2 * 1024 * 1024, shell: false });
     if (seedRes.status !== 0) {
-      throw new Error(`Seeder script failed (${safeSeed.relPath}): ${(seedRes.stderr || seedRes.stdout || '').trim()}`);
+      throw new Error(`Seeder script failed (${safeSeed.relPath}): ${redactSecretsInText((seedRes.stderr || seedRes.stdout || '').trim())}`);
     }
     try {
       const parsed = JSON.parse((seedRes.stdout || '{}').trim());

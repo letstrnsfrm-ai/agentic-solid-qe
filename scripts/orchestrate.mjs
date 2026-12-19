@@ -25,6 +25,7 @@ import { prepareSmartExploreArgs } from './lib/spec-reuse-index.mjs';
 import { buildDomainGraph } from './build-domain-graph.mjs';
 import { compileSessionTape, finalizeBatchDomainRefresh } from './compile-tape.mjs';
 import { analyzeAndHealDrift, healDriftWithGuardrail } from './heal-drift.mjs';
+import { isSafeSpecPath } from './lib/audit-safety-helpers.mjs';
 import { estimateTokens, isCompactMode } from './lib/cli-output.mjs';
 import { filterDelegatedArgs } from './lib/cli-guardrails.mjs';
 import {
@@ -1142,7 +1143,7 @@ export async function runOrchestratorLoop(
           })
         : analyzeAndHealDrift(rootDir, { apply: true });
       const affectedSpecs = [];
-      if (applied?.specPath && /^tests\/(?!.*\.\.)[a-zA-Z0-9_./-]+\.spec\.ts$/.test(applied.specPath)) {
+      if (applied?.specPath && isSafeSpecPath(applied.specPath)) {
         affectedSpecs.push(applied.specPath);
         mutatedSpecs.add(applied.specPath);
       }
@@ -1302,7 +1303,7 @@ export async function runOrchestratorLoop(
       });
       didMutate = true;
       for (const r of execution.results || []) {
-        if (r.targetSpec && /^tests\/(?!.*\.\.)[a-zA-Z0-9_./-]+\.spec\.ts$/.test(r.targetSpec)) {
+        if (r.targetSpec && isSafeSpecPath(r.targetSpec)) {
           mutatedSpecs.add(r.targetSpec);
         }
       }
@@ -1711,7 +1712,7 @@ export async function runAutonomousStep(
       vRes = { ok: false, reason: applied.status };
     } else {
       const affectedSpecs =
-        applied?.specPath && /^tests\/(?!.*\.\.)[a-zA-Z0-9_./-]+\.spec\.ts$/.test(applied.specPath) ? [applied.specPath] : [];
+        applied?.specPath && isSafeSpecPath(applied.specPath) ? [applied.specPath] : [];
       vRes = await runFastVerify({
         rootDir,
         fast: true,

@@ -2047,13 +2047,12 @@ export function applyLegacyMigrationPlan(projectRoot, plan, legacySourceRoot = '
   const tapeDir = path.join(projectRoot, '.exploratory/tapes');
   const tapeRelPath = `.exploratory/tapes/${scenarioId}.json`;
   const tapeFullPath = assertNoSymlinkEscape(tapeDir, path.join(tapeDir, `${scenarioId}.json`), 'Session Tape');
+  const srcDir = path.join(projectRoot, 'src');
+  const validatedScaffolds = (plan.scaffoldedFiles || []).map((sf) => ({ sf, destPath: assertNoSymlinkEscape(srcDir, path.join(projectRoot, sf.path), sf.path) }));
   fs.mkdirSync(tapeDir, { recursive: true });
   fs.writeFileSync(tapeFullPath, JSON.stringify(plan.draftTape, null, 2) + '\n', 'utf8');
-
-  const srcDir = path.join(projectRoot, 'src');
   const writtenScaffoldFiles = [];
-  for (const sf of plan.scaffoldedFiles || []) {
-    const destPath = assertNoSymlinkEscape(srcDir, path.join(projectRoot, sf.path), sf.path);
+  for (const { sf, destPath } of validatedScaffolds) {
     if (!fs.existsSync(destPath) || options.force) { fs.mkdirSync(path.dirname(destPath), { recursive: true }); fs.writeFileSync(destPath, sf.content, 'utf8'); writtenScaffoldFiles.push(sf.path); }
   }
   const manifest = loadMigrationManifest(projectRoot) || { schemaVersion: '1.0.0', legacySourceRoot, stacks: [plan.legacyTest.language], updatedAt: new Date().toISOString(), items: {} };

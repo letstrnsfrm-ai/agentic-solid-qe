@@ -13,12 +13,16 @@ import {
   loadMigrationManifest,
 } from '../legacy-test-migrator.mjs';
 
-test('formatSafeBrowserArgs masks fill/type values and eval payloads', () => {
+test('formatSafeBrowserArgs masks fill/type values, eval payloads, and URL secrets', () => {
   assert.equal(formatSafeBrowserArgs(['fill', '@e2', 'SuperSecretPassword!']), 'fill @e2 [REDACTED]');
   assert.equal(formatSafeBrowserArgs(['type', '@e3', 'tok_live_12345']), 'type @e3 [REDACTED]');
   assert.equal(
     formatSafeBrowserArgs(['eval', '() => localStorage.getItem("jwt")']),
     'eval <eval>'
+  );
+  assert.equal(
+    formatSafeBrowserArgs(['open', 'https://user:pass@app.example.com/login?token=abc123&ok=1']),
+    'open https://[REDACTED]@app.example.com/login?token=[REDACTED]&ok=1'
   );
   assert.equal(formatSafeBrowserArgs(['click', '@e1']), 'click @e1');
 });
@@ -48,7 +52,7 @@ test('resolveDeterministicGateScript blocks --flag=value forbidden flags and loa
   }
 });
 
-test('loadMigrationManifest throws on corrupt JSON and applyLegacyMigrationPlan rejects escaping scenarioId/scaffold paths', () => {
+test('loadMigrationManifest throws on corrupt JSON and applyLegacyMigrationPlan rejects escaping scenarioId/scaffold paths without partial tape writes', () => {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'asqe-mig-sec-'));
   try {
     // ENOENT returns null cleanly
@@ -71,7 +75,7 @@ test('loadMigrationManifest throws on corrupt JSON and applyLegacyMigrationPlan 
       /Invalid scenarioId/i
     );
 
-    // Scaffold file outside src/ rejected
+    // Scaffold file outside src/ rejected with NO partial Session Tape written
     assert.throws(
       () =>
         applyLegacyMigrationPlan(tmpDir, {
@@ -81,6 +85,7 @@ test('loadMigrationManifest throws on corrupt JSON and applyLegacyMigrationPlan 
         }),
       /escapes|outside|symlink/i
     );
+    assert.equal(fs.existsSync(path.join(tmpDir, '.exploratory/tapes/valid-slug.json')), false);
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
