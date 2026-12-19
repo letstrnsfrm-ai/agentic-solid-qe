@@ -20,17 +20,33 @@ export const FORBIDDEN_PROTO_KEYS = new Set([
 
 const SECRET_TEXT_RULES = [
   { name: 'Bearer token', regex: /\bBearer\s+[A-Za-z0-9._-]{8,}/ },
+  { name: 'Basic auth header', regex: /\bAuthorization\s*:\s*Basic\s+[A-Za-z0-9+/]{12,}={0,2}/i },
   { name: 'JWT token', regex: /\beyJ[A-Za-z0-9_-]{4,}\.[A-Za-z0-9_-]{4,}(?:\.[A-Za-z0-9_-]{2,})?/ },
   { name: 'GitHub token', regex: /\b(?:gh[pousr]_[A-Za-z0-9_]{8,}|github_pat_[A-Za-z0-9_]{8,})/ },
   { name: 'GitLab token', regex: /\bglpat-[A-Za-z0-9_-]{8,}/ },
   { name: 'Slack token', regex: /\bxox[baprs]-[A-Za-z0-9-]{8,}/ },
   { name: 'AWS access key', regex: /\bAKIA[0-9A-Z]{16}\b/ },
+  { name: 'OpenAI/Anthropic API key', regex: /\bsk-(?:ant-|proj-)?[A-Za-z0-9_-]{16,}/ },
+  { name: 'Google API key', regex: /\bAIza[0-9A-Za-z_-]{30,}/ },
   { name: 'Stripe secret/key', regex: /\b(?:sk|pk|rk)_(?:live|test)_[A-Za-z0-9]{8,}/ },
+  {
+    name: 'Cookie header',
+    regex: /\b(?:Set-)?Cookie:\s*[A-Za-z0-9_.-]+=([^\r\n;\s]{4,})/i,
+    allowToken: (match) => {
+      const val = String(match[1] || '');
+      return (
+        val.startsWith('[REDACTED') ||
+        val.startsWith('<') ||
+        val.startsWith('${') ||
+        val.includes('...')
+      );
+    },
+  },
   { name: 'PEM private key', regex: /-----BEGIN (?:RSA |EC |OPENSSH |DSA )?PRIVATE KEY-----/ },
   { name: 'Database URI credentials', regex: /\b(?:postgres(?:ql)?|mysql|mongodb(?:\+srv)?|redis):\/\/[^:\s/]+:[^@\s/]+@/i },
   {
     name: 'Hardcoded credential assignment',
-    regex: /\b(password|passwd|passcode|secret|api[_-]?key|access[_-]?token|auth[_-]?token)\s*[:=]\s*(['"`]?)([^\s'"`,;}{]{4,})\2/i,
+    regex: /\b(password|passwd|passcode|secret|client[_-]?secret|webhook[_-]?secret|private[_-]?key|api[_-]?key|access[_-]?token|auth[_-]?token|refresh[_-]?token|id[_-]?token|bearer[_-]?token|session[_-]?token|csrf[_-]?token)\s*[:=]\s*(['"`]?)([^\s'"`,;}{]{4,})\2/i,
     allowToken: (match) => {
       const val = String(match[3] || '');
       return (
@@ -46,6 +62,29 @@ const SECRET_TEXT_RULES = [
     },
   },
 ];
+
+export function redactSecretsInText(text, extraSecrets = []) {
+  let out = String(text || '');
+  if (!out) return '';
+  for (const secret of Array.isArray(extraSecrets) ? extraSecrets : []) {
+    const s = String(secret || '');
+    if (s.length >= 6) {
+      out = out.split(s).join('[REDACTED]');
+    }
+  }
+  for (const rule of SECRET_TEXT_RULES) {
+    const globalRe = new RegExp(rule.regex.source, rule.regex.flags.includes('g') ? rule.regex.flags : `${rule.regex.flags}g`);
+    out = out.replace(globalRe, (...args) => {
+      if (typeof rule.allowToken === 'function' && rule.allowToken(args)) {
+        return args[0];
+      }
+      return rule.name === 'Hardcoded credential assignment'
+        ? `${args[1]}=[REDACTED]`
+        : '[REDACTED]';
+    });
+  }
+  return out;
+}
 
 export function detectSecretViolation(text) {
   const s = String(text || '');

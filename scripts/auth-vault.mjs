@@ -9,6 +9,7 @@
  */
 import crypto from 'node:crypto';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
@@ -47,7 +48,79 @@ export function parseTtlSeconds(ttlSpec) {
   return seconds;
 }
 
-export function deriveVaultKey(secretMaterial, salt) {
+const MIN_PASSPHRASE_LENGTH = 16;
+const SAFE_AWS_SECRET_ID_RE = /^[a-zA-Z0-9][a-zA-Z0-9/_+=.@-]{0,255}$/;
+
+function assertNotSymlink(targetPath, label) {
+  try {
+    if (fs.lstatSync(targetPath).isSymbolicLink()) {
+      throw new Error(`Security Error: Refusing symlinked ${label}: '${targetPath}'.`);
+    }
+  } catch (err) {
+    if (err?.code !== 'ENOENT') throw err;
+  }
+}
+
+function assertConfinedDirPath(rootDir, candidatePath, label) {
+  const resolvedRoot = path.resolve(rootDir);
+  const resolvedTarget = path.resolve(candidatePath);
+  const rel = path.relative(resolvedRoot, resolvedTarget);
+  if (rel === '..' || rel.startsWith(`..${path.sep}`) || path.isAbsolute(rel)) {
+    throw new Error(`Security Error: ${label} escapes workspace root ('${candidatePath}').`);
+  }
+  let cur = resolvedTarget;
+  while (cur !== resolvedRoot) {
+    assertNotSymlink(cur, label);
+    const parent = path.dirname(cur);
+    if (parent === cur) break;
+    cur = parent;
+  }
+  if (fs.existsSync(resolvedRoot)) {
+    const realRoot = fs.realpathSync(resolvedRoot);
+    let existing = resolvedTarget;
+    while (!fs.existsSync(existing) && existing !== resolvedRoot) {
+      const parent = path.dirname(existing);
+      if (parent === existing) break;
+      existing = parent;
+    }
+    if (fs.existsSync(existing)) {
+      const realRel = path.relative(realRoot, fs.realpathSync(existing));
+      if (realRel === '..' || realRel.startsWith(`..${path.sep}`) || path.isAbsolute(realRel)) {
+        throw new Error(`Security Error: ${label} realpath escapes workspace root.`);
+      }
+    }
+  }
+  return resolvedTarget;
+}
+
+function writeFileAtomicPrivate(filePath, content) {
+  const dir = path.dirname(filePath);
+  fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+  try {
+    fs.chmodSync(dir, 0o700);
+  } catch {
+    /* non-posix fs */
+  }
+  assertNotSymlink(filePath, 'output file');
+  const tmpFile = `${filePath}.tmp.${process.pid}.${Date.now()}`;
+  try {
+    fs.writeFileSync(tmpFile, content, { encoding: 'utf8', mode: 0o600, flag: 'wx' });
+    try {
+      fs.chmodSync(tmpFile, 0o600);
+    } catch {
+      /* non-posix fs */
+    }
+    fs.renameSync(tmpFile, filePath);
+  } finally {
+    try {
+      if (fs.existsSync(tmpFile)) fs.unlinkSync(tmpFile);
+    } catch {
+      /* ignore cleanup errors */
+    }
+  }
+}
+
+export function deriveVaultKey(secretMaterial, salt, { enforceMinLength = false } = {}) {
   const raw = String(secretMaterial || '').trim();
   if (!raw) {
     throw new Error('Missing vault encryption key. Set CORTEX_VAULT_KEY or pass --key-env <VAR>.');
@@ -55,7 +128,18 @@ export function deriveVaultKey(secretMaterial, salt) {
   if (/^[0-9a-fA-F]{64}$/.test(raw)) {
     return Buffer.from(raw, 'hex');
   }
-  const saltBuf = salt ? Buffer.from(salt, 'base64') : Buffer.from('cortex-auth-vault-v1', 'utf8');
+  if (enforceMinLength && raw.length < MIN_PASSPHRASE_LENGTH) {
+    throw new Error(
+      `Vault passphrase must be at least ${MIN_PASSPHRASE_LENGTH} characters (or a 64-character hex key).`
+    );
+  }
+  if (!salt || typeof salt !== 'string' || !salt.trim()) {
+    throw new Error('Security Error: Missing required per-envelope salt for vault key derivation. Re-push with `npx cortex auth push` to migrate legacy envelopes.');
+  }
+  const saltBuf = Buffer.from(salt, 'base64');
+  if (saltBuf.length < 16) {
+    throw new Error('Security Error: Invalid vault envelope salt (must be at least 16 bytes).');
+  }
   return crypto.scryptSync(raw, saltBuf, 32);
 }
 
@@ -69,7 +153,7 @@ export function encryptStorageState(plaintextJson, secretMaterial, options = {})
   JSON.parse(plaintextJson);
 
   const salt = crypto.randomBytes(16).toString('base64');
-  const key = deriveVaultKey(secretMaterial, salt);
+  const key = deriveVaultKey(secretMaterial, salt, { enforceMinLength: true });
   const iv = crypto.randomBytes(12);
   const aad = Buffer.from(`cortex-auth-v1:${personaId}:${expiresAt.toISOString()}`, 'utf8');
   const cipher = crypto.createCipheriv('aes-256-gcm', key, iv);
@@ -102,7 +186,7 @@ export function decryptStorageState(envelope, secretMaterial, options = {}) {
     throw new Error(`Auth state for persona '${personaId}' expired at ${envelope.expiresAt}. Run 'npx cortex auth push --persona ${personaId}' to refresh.`);
   }
 
-  const key = deriveVaultKey(secretMaterial, envelope.salt || null);
+  const key = deriveVaultKey(secretMaterial, envelope.salt, { enforceMinLength: false });
   const iv = Buffer.from(envelope.iv, 'base64');
   const authTag = Buffer.from(envelope.authTag, 'base64');
   const ciphertext = Buffer.from(envelope.ciphertext, 'base64');
@@ -131,17 +215,20 @@ function resolveVaultTarget(vaultUri, personaId, cwd) {
   const uri = String(vaultUri || process.env.CORTEX_AUTH_VAULT || 'file://.cortex-vault').trim();
   if (uri.startsWith('aws-sm://')) {
     const prefix = uri.slice('aws-sm://'.length).replace(/\/+$/, '');
-    if (!prefix || prefix.includes('..')) {
-      throw new Error(`Invalid aws-sm vault URI: ${uri}`);
+    const secretId = `${prefix}/${safePersona}`;
+    if (!prefix || prefix.includes('..') || !SAFE_AWS_SECRET_ID_RE.test(secretId)) {
+      throw new Error(`Security Error: Invalid aws-sm vault URI: ${uri}`);
     }
-    return { backend: 'aws-sm', secretId: `${prefix}/${safePersona}` };
+    return { backend: 'aws-sm', secretId };
   }
   const rawDir = uri.startsWith('file://') ? uri.slice('file://'.length) : uri;
-  const dirPath = path.isAbsolute(rawDir) ? rawDir : path.resolve(cwd, rawDir);
+  const candidateDir = path.isAbsolute(rawDir) ? rawDir : path.resolve(cwd, rawDir);
+  const dirPath = assertConfinedDirPath(cwd, candidateDir, 'vault directory');
+  const filePath = assertConfinedDirPath(dirPath, path.join(dirPath, `${safePersona}.auth.enc.json`), 'vault envelope file');
   return {
     backend: 'file',
     dirPath,
-    filePath: path.join(dirPath, `${safePersona}.auth.enc.json`),
+    filePath,
   };
 }
 
@@ -150,30 +237,33 @@ export function writeEnvelopeToVault(envelope, { vaultUri, cwd = process.cwd() }
   const serialized = JSON.stringify(envelope, null, 2);
 
   if (target.backend === 'aws-sm') {
-    const put = spawnSync(
-      'aws',
-      ['secretsmanager', 'put-secret-value', '--secret-id', target.secretId, '--secret-string', serialized],
-      { encoding: 'utf8' }
-    );
-    if (put.status === 0) return { backend: 'aws-sm', location: target.secretId };
-    const create = spawnSync(
-      'aws',
-      ['secretsmanager', 'create-secret', '--name', target.secretId, '--secret-string', serialized],
-      { encoding: 'utf8' }
-    );
-    if (create.status !== 0) {
-      throw new Error(`AWS Secrets Manager push failed: ${create.stderr || put.stderr || 'aws CLI unavailable'}`);
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'cortex-vault-sm-'));
+    const tmpSecret = path.join(tmpDir, 'envelope.json');
+    try {
+      fs.chmodSync(tmpDir, 0o700);
+      fs.writeFileSync(tmpSecret, serialized, { encoding: 'utf8', mode: 0o600, flag: 'wx' });
+      const secretArg = `file://${tmpSecret}`;
+      const put = spawnSync(
+        'aws',
+        ['secretsmanager', 'put-secret-value', '--secret-id', target.secretId, '--secret-string', secretArg],
+        { encoding: 'utf8', shell: false }
+      );
+      if (put.status === 0) return { backend: 'aws-sm', location: target.secretId };
+      const create = spawnSync(
+        'aws',
+        ['secretsmanager', 'create-secret', '--name', target.secretId, '--secret-string', secretArg],
+        { encoding: 'utf8', shell: false }
+      );
+      if (create.status !== 0) {
+        throw new Error(`AWS Secrets Manager push failed: ${create.stderr || put.stderr || 'aws CLI unavailable'}`);
+      }
+      return { backend: 'aws-sm', location: target.secretId };
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
     }
-    return { backend: 'aws-sm', location: target.secretId };
   }
 
-  fs.mkdirSync(target.dirPath, { recursive: true, mode: 0o700 });
-  fs.writeFileSync(target.filePath, serialized, { encoding: 'utf8', mode: 0o600 });
-  try {
-    fs.chmodSync(target.filePath, 0o600);
-  } catch {
-    /* non-posix fs */
-  }
+  writeFileAtomicPrivate(target.filePath, serialized);
   return { backend: 'file', location: target.filePath };
 }
 
@@ -183,7 +273,7 @@ export function readEnvelopeFromVault(personaId, { vaultUri, cwd = process.cwd()
     const res = spawnSync(
       'aws',
       ['secretsmanager', 'get-secret-value', '--secret-id', target.secretId, '--query', 'SecretString', '--output', 'text'],
-      { encoding: 'utf8' }
+      { encoding: 'utf8', shell: false }
     );
     if (res.status !== 0 || !res.stdout) {
       throw new Error(`AWS Secrets Manager pull failed for '${target.secretId}': ${res.stderr || 'not found'}`);
@@ -191,17 +281,29 @@ export function readEnvelopeFromVault(personaId, { vaultUri, cwd = process.cwd()
     return JSON.parse(res.stdout.trim());
   }
 
+  assertNotSymlink(target.dirPath, 'vault directory');
+  assertNotSymlink(target.filePath, 'vault envelope file');
   if (!fs.existsSync(target.filePath)) {
     throw new Error(`No vaulted auth state found for persona '${personaId}' at ${target.filePath}`);
+  }
+  const st = fs.lstatSync(target.filePath);
+  if (!st.isFile()) {
+    throw new Error(`Security Error: Refusing non-regular vault file: ${target.filePath}`);
   }
   return JSON.parse(fs.readFileSync(target.filePath, 'utf8'));
 }
 
 export function pushAuthState({ personaId, inputPath, vaultUri, ttl, secretMaterial, cwd = process.cwd() }) {
   const safePersona = assertSafePersonaId(personaId);
-  const resolvedInput = path.resolve(cwd, inputPath || path.join('.auth', `${safePersona}.json`));
+  const authRoot = path.resolve(cwd, '.auth');
+  const candidateInput = path.resolve(cwd, inputPath || path.join('.auth', `${safePersona}.json`));
+  const resolvedInput = assertConfinedDirPath(authRoot, candidateInput, '--input storageState path');
   if (!fs.existsSync(resolvedInput)) {
     throw new Error(`Input storageState file not found: ${resolvedInput}`);
+  }
+  const st = fs.lstatSync(resolvedInput);
+  if (st.isSymbolicLink() || !st.isFile()) {
+    throw new Error(`Security Error: Refusing symlinked or non-regular input file: ${resolvedInput}`);
   }
   const plaintext = fs.readFileSync(resolvedInput, 'utf8');
   const envelope = encryptStorageState(plaintext, secretMaterial, { personaId: safePersona, ttl });
@@ -218,14 +320,10 @@ export function pullAuthState({ personaId, outputPath, vaultUri, secretMaterial,
   const safePersona = assertSafePersonaId(personaId);
   const envelope = readEnvelopeFromVault(safePersona, { vaultUri, cwd });
   const decrypted = decryptStorageState(envelope, secretMaterial, { now });
-  const resolvedOut = path.resolve(cwd, outputPath || path.join('.auth', `${safePersona}.json`));
-  fs.mkdirSync(path.dirname(resolvedOut), { recursive: true, mode: 0o700 });
-  fs.writeFileSync(resolvedOut, decrypted.plaintext, { encoding: 'utf8', mode: 0o600 });
-  try {
-    fs.chmodSync(resolvedOut, 0o600);
-  } catch {
-    /* non-posix fs */
-  }
+  const authRoot = path.resolve(cwd, '.auth');
+  const candidateOut = path.resolve(cwd, outputPath || path.join('.auth', `${safePersona}.json`));
+  const resolvedOut = assertConfinedDirPath(authRoot, candidateOut, '--output storageState path');
+  writeFileAtomicPrivate(resolvedOut, decrypted.plaintext);
   return {
     personaId: safePersona,
     expiresAt: decrypted.expiresAt,

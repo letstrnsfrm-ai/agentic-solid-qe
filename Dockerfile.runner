@@ -1,20 +1,22 @@
 # Reference Zero-LLM-API-Key VPC Runner Image for Cortex QE Software Factory
 # Outbound pull-only worker: zero bundled LLM SDKs, zero static LLM API keys.
+# For production enterprise builds, pin the base image by digest (node:22-slim@sha256:<digest>).
 FROM node:22-slim
 
-ENV NODE_ENV=production \
-    PLAYWRIGHT_BROWSERS_PATH=/ms-playwright
+ENV PLAYWRIGHT_BROWSERS_PATH=/ms-playwright
 
 WORKDIR /workspace
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
-      git ca-certificates curl \
+      git ca-certificates \
     && rm -rf /var/lib/apt/lists/*
 
 COPY package.json package-lock.json ./
-RUN npm ci && npx playwright install --with-deps chromium
+RUN npm ci --ignore-scripts && npx playwright install --with-deps chromium
 
 COPY . .
+
+ENV NODE_ENV=production
 
 # Run as non-root user for VPC container hardening
 RUN useradd -m -u 1001 cortex && chown -R cortex:cortex /workspace /ms-playwright

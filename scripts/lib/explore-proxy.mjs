@@ -11,7 +11,7 @@ export function resolveExploreProxyUrl(env = process.env) {
   try {
     parsed = new URL(candidate);
   } catch {
-    throw new Error(`Invalid PLAYWRIGHT_PROXY URL '${candidate}'. Expected a valid http:// or https:// URL.`);
+    throw new Error('Invalid PLAYWRIGHT_PROXY URL. Expected a valid http:// or https:// URL.');
   }
   if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
     throw new Error(`Invalid PLAYWRIGHT_PROXY protocol '${parsed.protocol}'. Only http: and https: are allowed.`);
@@ -28,7 +28,12 @@ export function buildAgentBrowserNetworkFlags(env = process.env) {
   const flags = [];
   const proxyUrl = resolveExploreProxyUrl(env);
   if (proxyUrl) {
-    flags.push('--proxy', proxyUrl);
+    const parsed = new URL(proxyUrl);
+    // Avoid exposing embedded proxy credentials in process argv (/proc/<pid>/cmdline);
+    // credential-bearing proxies are passed via HTTP_PROXY/HTTPS_PROXY env vars instead.
+    if (!parsed.username && !parsed.password) {
+      flags.push('--proxy', proxyUrl);
+    }
   }
   if (shouldIgnoreHttpsErrors(env)) {
     flags.push('--ignore-https-errors');

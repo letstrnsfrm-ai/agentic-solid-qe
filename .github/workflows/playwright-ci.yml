@@ -315,6 +315,62 @@ jobs:
           cache: npm
       - run: npm ci --ignore-scripts
       - run: npx --no-install playwright install --with-deps chromium
+      - name: Validate Dispatch Inputs & Target Origin Policy
+        env:
+          INPUT_TARGET_URL: ${{ inputs.target_url }}
+          CONFIGURED_BASE_URL: ${{ vars.BASE_URL }}
+          ALLOWED_TARGET_HOSTS: ${{ vars.ALLOWED_TARGET_HOSTS }}
+        run: |
+          node -e '
+            const targetUrl = (process.env.INPUT_TARGET_URL || process.env.CONFIGURED_BASE_URL || "").trim();
+            if (targetUrl) {
+              if (/[\x00-\x1f\x7f\\]/.test(targetUrl) || /^https?:\/(?!\/)/i.test(targetUrl)) {
+                console.error("❌ Security Error: Malformed target_url.");
+                process.exit(1);
+              }
+              let parsed;
+              try {
+                parsed = new URL(targetUrl);
+              } catch {
+                console.error("❌ Invalid target_url URL format.");
+                process.exit(1);
+              }
+              const host = parsed.hostname.toLowerCase().replace(/\.+$/, "");
+              const bare = host.replace(/^\[|\]$/g, "");
+              if (parsed.protocol !== "https:") {
+                console.error("❌ Security Error: target_url in CI must use https://.");
+                process.exit(1);
+              }
+              if (
+                parsed.username ||
+                parsed.password ||
+                bare === "localhost" ||
+                bare.endsWith(".localhost") ||
+                bare === "::" ||
+                bare === "::1" ||
+                /^127\.|^169\.254\.|^10\.|^192\.168\.|^172\.(?:1[6-9]|2\d|3[01])\.|^100\.(?:6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.|^0\.|^192\.0\.0\.|^198\.1[89]\.|^(?:22[4-9]|2[34]\d|25[0-5])\./i.test(bare) ||
+                /^(?:0*:)*ffff:|^64:ff9b:|^2002:|^2001:0*:|^2001:db8:|^100::|^fec0:|^fe[89ab][0-9a-f]:|^f[cd][0-9a-f]{2}:|^ff[0-9a-f]{2}:|^::[0-9a-f]{1,4}(?::[0-9a-f]{1,4})?$|^metadata|^instance-data$/i.test(bare)
+              ) {
+                console.error("❌ Security Error: target_url contains forbidden loopback/private/metadata host or embedded credentials.");
+                process.exit(1);
+              }
+              const allowed = new Set(
+                (process.env.ALLOWED_TARGET_HOSTS || "")
+                  .split(",")
+                  .map((s) => s.trim().toLowerCase().replace(/\.+$/, ""))
+                  .filter(Boolean)
+              );
+              if (process.env.CONFIGURED_BASE_URL) {
+                try {
+                  allowed.add(new URL(process.env.CONFIGURED_BASE_URL).hostname.toLowerCase().replace(/\.+$/, ""));
+                } catch {}
+              }
+              if (allowed.size === 0 || !allowed.has(host)) {
+                console.error(`❌ Security Error: target_url host "${host}" is not explicitly permitted by ALLOWED_TARGET_HOSTS or BASE_URL.`);
+                process.exit(1);
+              }
+            }
+          '
       - name: Run Shadow Soak Suite (@shadow)
         env:
           BASE_URL: ${{ inputs.target_url || vars.BASE_URL }}

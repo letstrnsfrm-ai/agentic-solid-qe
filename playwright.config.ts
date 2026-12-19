@@ -42,7 +42,7 @@ function resolveSafeProxyUrl(rawProxy: string | undefined): { server: string } |
   try {
     parsed = new URL(candidate);
   } catch {
-    throw new Error(`Invalid PLAYWRIGHT_PROXY URL '${candidate}'. Expected a valid http:// or https:// URL.`);
+    throw new Error('Invalid PLAYWRIGHT_PROXY URL. Expected a valid http:// or https:// URL.');
   }
   if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
     throw new Error(`Invalid PLAYWRIGHT_PROXY protocol '${parsed.protocol}'. Only http: and https: are allowed.`);

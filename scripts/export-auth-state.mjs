@@ -93,6 +93,7 @@ export function assertSafeAuthOutputPath(outPath, root = process.cwd()) {
 }
 
 import { resolveLocalBin } from './explore-session.mjs';
+import { redactSecretsInText } from './lib/domain-learning/secret-guard.mjs';
 
 function runAgentBrowser(session, cmdArgs) {
   const safeSession = assertSafeSessionName(session);
@@ -103,7 +104,8 @@ function runAgentBrowser(session, cmdArgs) {
     shell: false,
   });
   if (res.status !== 0) {
-    throw new Error(`agent-browser ${cmdArgs.join(' ')} failed: ${res.stderr || res.stdout}`);
+    const safeErr = redactSecretsInText((res.stderr || res.stdout || '').slice(0, 500));
+    throw new Error(`agent-browser ${cmdArgs[0] || 'command'} failed: ${safeErr}`);
   }
   return (res.stdout || '').trim();
 }
@@ -161,15 +163,21 @@ function main() {
     fs.chmodSync(authDir, 0o700);
   } catch {}
   const tmpOut = `${resolvedOut}.tmp.${process.pid}.${Date.now()}`;
-  fs.writeFileSync(tmpOut, JSON.stringify(state, null, 2) + '\n', {
-    encoding: 'utf8',
-    mode: 0o600,
-    flag: 'wx',
-  });
   try {
-    fs.chmodSync(tmpOut, 0o600);
-  } catch {}
-  fs.renameSync(tmpOut, resolvedOut);
+    fs.writeFileSync(tmpOut, JSON.stringify(state, null, 2) + '\n', {
+      encoding: 'utf8',
+      mode: 0o600,
+      flag: 'wx',
+    });
+    try {
+      fs.chmodSync(tmpOut, 0o600);
+    } catch {}
+    fs.renameSync(tmpOut, resolvedOut);
+  } finally {
+    try {
+      if (fs.existsSync(tmpOut)) fs.unlinkSync(tmpOut);
+    } catch {}
+  }
   console.log(`Exported Playwright storageState (${cookies.length} cookies, ${localStorageEntries.length} localStorage keys) -> ${out}`);
 }
 
