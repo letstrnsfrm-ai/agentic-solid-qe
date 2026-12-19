@@ -16,6 +16,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { detectSecretViolation } from './lib/domain-learning/secret-guard.mjs';
 import {
   parseSolutionSquads,
   buildInheritanceMap,
@@ -508,7 +509,7 @@ function extractTagsFromAnnotations(attrBlock) {
   return [...tags];
 }
 
-const SENSITIVE_FIELD_REGEX = /password|passwd|secret|token|apikey|api_key|credential|auth/i;
+const SENSITIVE_FIELD_REGEX = /password|passwd|pwd|passphrase|private[_-]?key|bearer|cookie|jwt|secret|token|apikey|api_key|credential|auth/i;
 
 function isSensitiveFieldName(name) {
   return SENSITIVE_FIELD_REGEX.test(String(name || ''));
@@ -783,7 +784,7 @@ function extractParameterizationDatasets(content, testMethod, language) {
     const values = Object.create(null);
     rowVals.forEach((val, colIdx) => {
       const param = params[colIdx] || { name: `arg${colIdx + 1}`, sensitive: false };
-      values[param.name] = param.sensitive ? `<ENV:LEGACY_${param.name.toUpperCase()}>` : val;
+      values[param.name] = param.sensitive || Boolean(detectSecretViolation(val)) ? `<ENV:LEGACY_${param.name.toUpperCase()}>` : val;
     });
     return {
       name: `case-${idx + 1}`,
@@ -1251,13 +1252,13 @@ export function discoverLegacyTests(scanRoot) {
 }
 
 export function loadMigrationManifest(projectRoot) {
-  const manifestPath = path.join(projectRoot, MIGRATION_MANIFEST_REL_PATH);
-  if (!fs.existsSync(manifestPath)) return null;
-  try {
-    return JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
-  } catch {
-    return null;
+  const manifestPath = assertNoSymlinkEscape(projectRoot, path.join(projectRoot, MIGRATION_MANIFEST_REL_PATH), 'migration manifest');
+  let st;
+  try { st = fs.lstatSync(manifestPath); } catch (err) { if (err?.code === 'ENOENT') return null; throw err; }
+  if (st.isSymbolicLink() || !st.isFile() || st.size > MAX_SCAN_FILE_BYTES) {
+    throw new Error(`Security Error: Refusing symlinked or oversized migration manifest: ${MIGRATION_MANIFEST_REL_PATH}`);
   }
+  return JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
 }
 
 function assertNoSymlinkEscape(rootDir, targetPath, label = 'path') {
@@ -1324,7 +1325,7 @@ export function syncDiscoveryToManifest(projectRoot, discovery, legacySourceRoot
   existing.items = existing.items || {};
 
   for (const t of discovery.tests) {
-    const prev = existing.items[t.id];
+    const prev = Object.hasOwn(existing.items, t.id) ? existing.items[t.id] : undefined;
     existing.items[t.id] = {
       id: t.id,
       language: t.language,
@@ -1916,7 +1917,8 @@ export function buildLegacyMigrationPlan(scanRoot, targetIdOrFile, options = {})
     return { found: false, discovery };
   }
 
-  const fullFilePath = path.join(scanRoot, match.file);
+  const fullFilePath = path.resolve(scanRoot, match.file);
+  if (!isWithinDir(fullFilePath, path.resolve(scanRoot))) return { found: false, discovery };
   const content = readTextSafe(fullFilePath);
   const methodRegex = new RegExp(`\\b${escapeRegExp(match.testMethod)}\\s*\\([^)]*\\)\\s*(?:throws\\s+[^{]+)?\\{`);
   const methodMatch = content.match(methodRegex);
@@ -2040,32 +2042,23 @@ export function buildLegacyMigrationPlan(scanRoot, targetIdOrFile, options = {})
  * Write the draft Session Tape, scaffolded SOLID Components/Pages/Builders, and update .agents/domain/migration-manifest.json.
  */
 export function applyLegacyMigrationPlan(projectRoot, plan, legacySourceRoot = '..', options = {}) {
+  const scenarioId = String(plan.draftTape.scenarioId || '').trim();
+  if (!/^[a-z0-9][a-z0-9-]{0,127}$/.test(scenarioId)) throw new Error(`Security Error: Invalid scenarioId '${scenarioId}'.`);
   const tapeDir = path.join(projectRoot, '.exploratory/tapes');
-  const tapeRelPath = `.exploratory/tapes/${plan.draftTape.scenarioId}.json`;
-  const tapeFullPath = assertNoSymlinkEscape(projectRoot, path.join(projectRoot, tapeRelPath), 'Session Tape');
+  const tapeRelPath = `.exploratory/tapes/${scenarioId}.json`;
+  const tapeFullPath = assertNoSymlinkEscape(tapeDir, path.join(tapeDir, `${scenarioId}.json`), 'Session Tape');
   fs.mkdirSync(tapeDir, { recursive: true });
   fs.writeFileSync(tapeFullPath, JSON.stringify(plan.draftTape, null, 2) + '\n', 'utf8');
 
+  const srcDir = path.join(projectRoot, 'src');
   const writtenScaffoldFiles = [];
   for (const sf of plan.scaffoldedFiles || []) {
-    const destPath = assertNoSymlinkEscape(projectRoot, path.join(projectRoot, sf.path), sf.path);
-    if (!fs.existsSync(destPath) || options.force) {
-      fs.mkdirSync(path.dirname(destPath), { recursive: true });
-      fs.writeFileSync(destPath, sf.content, 'utf8');
-      writtenScaffoldFiles.push(sf.path);
-    }
+    const destPath = assertNoSymlinkEscape(srcDir, path.join(projectRoot, sf.path), sf.path);
+    if (!fs.existsSync(destPath) || options.force) { fs.mkdirSync(path.dirname(destPath), { recursive: true }); fs.writeFileSync(destPath, sf.content, 'utf8'); writtenScaffoldFiles.push(sf.path); }
   }
-
-  const manifest = loadMigrationManifest(projectRoot) || {
-    schemaVersion: '1.0.0',
-    legacySourceRoot,
-    stacks: [plan.legacyTest.language],
-    updatedAt: new Date().toISOString(),
-    items: {},
-  };
+  const manifest = loadMigrationManifest(projectRoot) || { schemaVersion: '1.0.0', legacySourceRoot, stacks: [plan.legacyTest.language], updatedAt: new Date().toISOString(), items: {} };
   manifest.items = manifest.items || {};
-
-  const prev = manifest.items[plan.legacyTest.id] || {
+  const prev = (Object.hasOwn(manifest.items, plan.legacyTest.id) && manifest.items[plan.legacyTest.id]) || {
     id: plan.legacyTest.id,
     language: plan.legacyTest.language,
     file: plan.legacyTest.file,
