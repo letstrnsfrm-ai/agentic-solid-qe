@@ -70,7 +70,7 @@ npx cortex orchestrate --loop --compact
 
 ### Documentation (Lazy-Loaded)
 
-- **[Human Guide & Proof](docs/GUIDE.md)** — Workflow diagram, generated SOLID spec & telemetry, 100-test OrangeHRM proof, token-efficiency benchmarks, 4 adoption tracks, and IDE prompt recipes.
+- **[Human Guide & Proof](docs/GUIDE.md)** — Workflow diagram, generated SOLID spec & telemetry, 100-test OrangeHRM proof, token-efficiency benchmarks, 4 adoption tracks, and IDE prompt recipes. See also **[Benchmarks](docs/benchmarks.md)**.
 - **[CLI & Skills Reference](docs/CLI-REFERENCE.md)** — All 28 `cortex` subcommands and the 8 progressive-disclosure skills.
 - **[Architecture & Enterprise](docs/ARCHITECTURE.md)** — Enforced SOLID/token/security guardrails, repo layout, and optional Cortex Cloud (`report`, VPC `runner`, encrypted `auth`).
 - **[OrangeHRM Case Study](case-studies/orangehrm/README.md)** — 100-test enterprise showcase, 3-run stability audit, and candid build report.
