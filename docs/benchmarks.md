@@ -29,9 +29,11 @@ Boundaries, stated plainly:
   end-to-end — "trusted to stop, not yet to repair". The heal contract,
   whole-tree assertion guard, oracle credit, scoped publisher and
   `cortex evolve` have since been fixed/merged in code and tests
-  (v0.59.0, PRs #139–#143, #152–#154) but **not yet re-proven in a live
-  OrangeHRM repeat**. Until that re-test runs, we do not claim
-  "trusted to repair".
+  (v0.59.0, PRs #139–#143, #152–#154). In the 19 Dec 2026 OrangeHRM
+  re-test, the whole-tree guard, oracle credit, and scoped publisher were
+  proven at harness level, `evolve` was partial, and `heal` stayed
+  fail-closed with no repair. Until `heal` repair (and `evolve`
+  apply/rollback) are live-proven, we do not claim "trusted to repair".
 
 ## Mealie A/B benchmark (agent cost)
 

@@ -4,7 +4,7 @@
   "releases": [
     {
       "version": "0.60.0",
-      "date": "2026-12-22",
+      "date": "2026-12-23",
       "highlights": [
         "feat(audit): harden deterministic Playwright best-practice, locator strength, duplicate symbol/filename/title, naming, business-language, assertion, and isolation gates with --json, --compact, --changed, and --files multi-agent output (#140)",
         "feat(dx,bench): Chromium-first playwright.config.ts (opt-in firefox/webkit via CROSS_BROWSER=1), live auth-session validation in init auth.setup.ts (AUTH_VERIFY_URL / AUTH_LANDING_PATH), root-cause defect filenames, and Mealie controlled A/B benchmark proof at 10 & 111 tests (#141)",
@@ -21,7 +21,7 @@
       "nextActions": [
         "Run `npx cortex upgrade` to sync v0.60.0.",
         "Review audit:solid hard-fail gates, auth-vault salt/passphrase rules, HTTPS runner URLs, and CROSS_BROWSER=1 if upgrading from v0.5x.",
-        "See `docs/benchmarks.md` for published methodology and honesty boundaries (live OrangeHRM re-proof remains the v1.0.0 exit gate)."
+        "See `docs/benchmarks.md` for published methodology and honesty boundaries (v1.0.0 exit gate: live-proven `heal` repair and `evolve` apply/rollback)."
       ]
     },
     {
