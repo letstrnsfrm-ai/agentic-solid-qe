@@ -163,7 +163,9 @@ export function rollbackRuleById(rootDir = process.cwd(), idOrPrefix, { reason =
         .split(/\r?\n/)
         .filter((line) => line.trim().toLowerCase() !== bullet);
       const hasRemainingBullets = keptLines.some((line) => /^\s*[-*]\s+\S/.test(line));
-      if (!hasRemainingBullets) {
+      const isEvolveOwned = /^\*\*Owner:\*\*\s*cortex-evolve\b/im.test(existing) || !/^\*\*Owner:\*\*/im.test(existing);
+      if (!hasRemainingBullets && isEvolveOwned) {
+        // Framework-owned override files with zero remaining rules are removed cleanly (hand-authored Owner files are preserved).
         fileAction = 'delete-file';
         if (!dryRun && fs.existsSync(absPath)) fs.unlinkSync(absPath);
       } else {

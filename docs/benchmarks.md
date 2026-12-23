@@ -47,11 +47,15 @@ churn. Full evidence and the 4 live-caught fixes are published in
 | Real `HTTP 500` backend bug | Vikunja (`POST/PUT/PATCH /api/v[12]/user/settings/general`) | **1/1 fail-closed** (`defect-logged`, `app-regression`, `Expected: 200 / Received: 500`) |
 | Tier-1 `evolve` lifecycle | Mealie (passive `needs-human-review` → `reflect --no-auto` → `apply` → hit `0 → 1` → `rollback`) | **1/1 clean** (`delete-file`, zero orphans, empty hint) |
 
-Boundary, stated plainly: no external LLM CLI seat (`claude`/`codex`/`gemini`/`copilot`)
-was installed on the proof runner, so the bounded 1-pass `agent-seat` run proves the
-full live-app + proxy + `CORTEX_AGENT_CMD` + Assertion Guard + `3/3` soak + oracle-credit
-contract using a deterministic fixture. Deterministic `heal-drift`, fail-closed `HTTP 500`
-triage, adversarial rollback, and Tier-1 `evolve` apply/rollback are live-proven end to end.
+Boundary, stated plainly: heal repair is currently live-proven for
+**deterministic synonym drift** (`confidence: 0.9`, `n=1` per app,
+proxy-mutated labels), plus fail-closed `HTTP 500` triage, adversarial
+rollback, and Tier-1 `evolve` apply/rollback. No external LLM CLI seat
+(`claude`/`codex`/`gemini`/`copilot`) was installed on the proof runner,
+so the bounded 1-pass `agent-seat` run proves the live-app + proxy +
+`CORTEX_AGENT_CMD` + Assertion Guard + `3/3` soak + oracle-credit contract
+using a deterministic fixture. **GA (`v1.0.0`) exit gate:** live novel-drift
+repair via an external logged-in LLM CLI seat.
 
 ## Mealie A/B benchmark (agent cost)
 

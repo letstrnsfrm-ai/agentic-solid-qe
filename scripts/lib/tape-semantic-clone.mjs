@@ -272,7 +272,7 @@ export function applySemanticInvariantClone(
       .replace(/[-_]+/g, ' ')
       .trim();
     if (cleanSuffix) {
-      clonedTape.title = `${srcTitle} (${cleanSuffix})`;
+      clonedTape.title = srcTitle ? `${srcTitle} (${cleanSuffix})` : cleanSuffix;
     }
   }
 

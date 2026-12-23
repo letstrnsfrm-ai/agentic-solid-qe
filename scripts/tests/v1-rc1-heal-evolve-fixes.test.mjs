@@ -249,3 +249,78 @@ test('captureHealEvolveHook records needs-human-review outcomes', () => {
     fs.rmSync(root, { recursive: true, force: true });
   }
 });
+
+test('rollbackRuleById preserves hand-authored Owner override files when stripping the last bullet', () => {
+  const root = makeTmpDir('asqe-rc1-owner-');
+  try {
+    const ovrRel = '.agents/overrides/team-rules.md';
+    fs.mkdirSync(path.join(root, '.agents', 'overrides'), { recursive: true });
+    fs.writeFileSync(
+      path.join(root, ovrRel),
+      '# Team Rules\n\n**Scope:** global\n**Owner:** platform-team\n\n- Temporary rule.\n',
+      'utf8'
+    );
+    saveEvolveLedger(root, {
+      schemaVersion: '1.0.0',
+      updatedAt: new Date().toISOString(),
+      lastHealth: null,
+      rules: [{
+        id: 'rule-owned',
+        tier: 1,
+        status: 'applied',
+        signature: 'locator-drift-owned',
+        targetPath: ovrRel,
+        ruleText: 'Temporary rule.',
+      }],
+      proposals: [],
+    });
+    const rb = rollbackRuleById(root, 'rule-owned', { reason: 'cleanup' });
+    assert.equal(rb.ok, true);
+    assert.equal(rb.fileAction, 'strip-bullet');
+    assert.equal(fs.existsSync(path.join(root, ovrRel)), true);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('generate-release-notes skips pre-release package.json cleanly with --require-manifest-sync', async () => {
+  const { spawnSync } = await import('node:child_process');
+  const srcScriptPath = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..', 'generate-release-notes.mjs');
+  const tmpRepo = makeTmpDir('asqe-rc1-rel-');
+  const scriptPath = path.join(tmpRepo, 'scripts', 'generate-release-notes.mjs');
+  const metaPath = 'release-meta.json';
+  try {
+    fs.mkdirSync(path.dirname(scriptPath), { recursive: true });
+    fs.copyFileSync(srcScriptPath, scriptPath);
+    fs.writeFileSync(path.join(tmpRepo, 'package.json'), JSON.stringify({ name: 'tmp', version: '1.0.0-rc.1' }), 'utf8');
+    spawnSync('git', ['init', '-b', 'main'], { cwd: tmpRepo, encoding: 'utf8' });
+    spawnSync('git', ['config', 'user.email', 'test@example.com'], { cwd: tmpRepo, encoding: 'utf8' });
+    spawnSync('git', ['config', 'user.name', 'Test'], { cwd: tmpRepo, encoding: 'utf8' });
+    spawnSync('git', ['add', '.'], { cwd: tmpRepo, encoding: 'utf8' });
+    spawnSync('git', ['commit', '-m', 'chore: init rc'], { cwd: tmpRepo, encoding: 'utf8' });
+    const res = spawnSync(
+      process.execPath,
+      [scriptPath, '--require-manifest-sync', '--json-meta', metaPath],
+      { cwd: tmpRepo, encoding: 'utf8', timeout: 15000 }
+    );
+    assert.equal(res.status, 0, `Expected exit 0 for prerelease skip, got ${res.status}:\n${res.stderr}\n${res.stdout}`);
+    const meta = JSON.parse(fs.readFileSync(path.join(tmpRepo, metaPath), 'utf8'));
+    assert.equal(meta.shouldRelease, false);
+    assert.match(meta.reason, /pre-release/i);
+  } finally {
+    fs.rmSync(tmpRepo, { recursive: true, force: true });
+  }
+});
+
+test('applySemanticInvariantClone avoids leading space when source title is empty', async () => {
+  const { applySemanticInvariantClone } = await import('../lib/tape-semantic-clone.mjs');
+  const root = makeTmpDir('asqe-rc1-clone-');
+  try {
+    const cloned = { title: '', scenarioId: 'checkout-neg', semanticSteps: [{ stepIndex: 1, action: 'click', pageRoute: '/checkout' }], expectedStates: [] };
+    applySemanticInvariantClone(root, cloned, { forInvariant: 'inv-requires-email', charter: 'boundary-analysis' });
+    assert.equal(cloned.title, 'requires email');
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
