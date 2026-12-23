@@ -427,7 +427,7 @@ test('Tier 1 — Feature #21: heal-drift classifies NFR regressions and shared d
   });
 });
 
-test('Tier 1 — Feature #22: audit-solid emits non-blocking locator strength advisory warning', async () => {
+test('Tier 1 — Feature #22: audit-solid enforces hard-fail Brittle Locator Ban on structural selectors', async () => {
   await withTempWorkspace('t1-f22-locator-advisory', (tmpDir) => {
     bootstrapWorkspace(tmpDir);
     writeFixtureFile(
@@ -449,15 +449,20 @@ test('Tier 1 — Feature #22: audit-solid emits non-blocking locator strength ad
     );
 
     const res = runCli('audit-solid.mjs', [], tmpDir);
-    assert.equal(
+    assert.notEqual(
       res.status,
       0,
-      `Locator strength advisory must be non-blocking (exit 0):\n${res.combined}`
+      `Brittle structural selector must hard-fail audit:solid under v0.60.0:\n${res.combined}`
+    );
+    assert.match(
+      res.combined,
+      /Brittle Locator Ban/i,
+      `Expected [Brittle Locator Ban] finding referencing brittle-card:\n${res.combined}`
     );
     assert.match(
       res.combined,
       /brittle-card\.component\.ts|nth-child/i,
-      `Expected non-blocking locator strength advisory warning referencing brittle-card:\n${res.combined}`
+      `Expected finding referencing brittle-card:\n${res.combined}`
     );
   });
 });

@@ -662,19 +662,14 @@ function main() {
   const latestTagSemver = latestTag ? parseSemver(latestTag) : null;
 
   if (options.requireManifestSync && !options.dryRun) {
-    if (latestTagSemver && compareSemver(pkgSemver, latestTagSemver) <= 0) {
-      const meta = {
-        shouldRelease: false,
-        reason: `package.json (${pkg.version}) is not ahead of latest tag ${latestTag}. Bump package.json & CHANGELOG.json in a PR to publish a new release.`,
-        existingTag: latestTag,
-      };
-      if (options.jsonMeta) {
-        fs.mkdirSync(path.dirname(options.jsonMeta), { recursive: true });
-        fs.writeFileSync(options.jsonMeta, JSON.stringify(meta, null, 2), 'utf8');
-      }
-      if (process.env.GITHUB_OUTPUT) {
-        fs.appendFileSync(process.env.GITHUB_OUTPUT, `should_release=false\n`, 'utf8');
-      }
+    const isPre = /^\d+\.\d+\.\d+-[0-9A-Za-z.-]+$/.test(String(pkg.version || '').trim());
+    if (isPre || (latestTagSemver && compareSemver(pkgSemver, latestTagSemver) <= 0)) {
+      const reason = isPre
+        ? `package.json (${pkg.version}) is a pre-release; skipping automated stable release (publish prerelease tag manually).`
+        : `package.json (${pkg.version}) is not ahead of latest tag ${latestTag}. Bump package.json & CHANGELOG.json in a PR to publish a new release.`;
+      const meta = { shouldRelease: false, reason, existingTag: latestTag };
+      if (options.jsonMeta) { fs.mkdirSync(path.dirname(options.jsonMeta), { recursive: true }); fs.writeFileSync(options.jsonMeta, JSON.stringify(meta, null, 2), 'utf8'); }
+      if (process.env.GITHUB_OUTPUT) fs.appendFileSync(process.env.GITHUB_OUTPUT, `should_release=false\n`, 'utf8');
       console.log(`⏭️  Skipping release: ${meta.reason}`);
       return;
     }

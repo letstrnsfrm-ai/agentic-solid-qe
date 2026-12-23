@@ -15,6 +15,14 @@ import { runBatchDriftHeal, formatCompactBatchHealResult } from './lib/heal-batc
 import { evaluateAssertionPreservation } from './lib/dark-factory/autonomy-governor.mjs';
 import { runFastVerify } from './verify-fast.mjs';
 import { captureHealEvolveHook } from './lib/evolve/distiller.mjs';
+import {
+  computeTokenOverlapScore,
+  extractErrorContextSpecPath,
+  extractLocatorLabelText,
+  findBestComponentLocatorMatch,
+  patchComponentLocatorLine,
+  selectBestSnapshotText,
+} from './lib/heal-locator-match.mjs';
 
 const MAX_FILE_BYTES = 1024 * 1024;
 const HIGH_CONFIDENCE_THRESHOLD = 0.65;
@@ -491,7 +499,7 @@ export function parseErrorContextArtifacts(projectRoot) {
   for (const file of errorFiles) {
     const content = readTextSafe(file);
     if (!content) continue;
-    const specMatch = content.match(/(?:Test|Spec|File):\s*([^\n]+)/i);
+    const specPath = extractErrorContextSpecPath(content);
     let mtimeMs = 0;
     try {
       mtimeMs = fs.statSync(file).mtimeMs || 0;
@@ -500,7 +508,7 @@ export function parseErrorContextArtifacts(projectRoot) {
     }
     artifacts.push({
       file: path.relative(projectRoot, file).replace(/\\/g, '/'),
-      specPath: specMatch ? specMatch[1].trim() : null,
+      specPath,
       errorText: content,
       failingLocator: extractFailingLocatorFromError(content),
       mtimeMs,
@@ -627,8 +635,9 @@ function nodeToPlaywrightExpr(node) {
  * Score YAML snapshot nodes against the failing locator and Component property name.
  */
 export function scoreSnapshotCandidates(failingLocator, propertyName, snapshotNodes) {
+  const labelText = extractLocatorLabelText(failingLocator);
   const queryTokens = new Set([
-    ...tokenize(failingLocator),
+    ...tokenize(labelText || failingLocator),
     ...tokenize(propertyName),
   ]);
   const roleHintMatch = String(failingLocator || '').match(/getByRole\(['"]([a-z]+)['"]/i);
@@ -645,27 +654,16 @@ export function scoreSnapshotCandidates(failingLocator, propertyName, snapshotNo
   const scored = [];
   for (const node of snapshotNodes) {
     const nodeTokens = new Set([...tokenize(node.name), ...tokenize(node.testId || '')]);
-    let overlap = 0;
-    for (const t of queryTokens) {
-      if (nodeTokens.has(t)) overlap++;
-      else {
-        for (const nt of nodeTokens) {
-          if (nt.includes(t) || t.includes(nt)) {
-            overlap += 0.6;
-            break;
-          }
-        }
-      }
-    }
-
-    const tokenScore = queryTokens.size > 0 ? Math.min(1, overlap / Math.max(1, Math.min(queryTokens.size, nodeTokens.size || 1))) : 0;
-    const roleScore = roleHint && node.role === roleHint ? 0.35 : roleHint ? 0 : 0.15;
+    const roleMatches = Boolean(roleHint && node.role === roleHint);
+    const { tokenScore, synonymHits } = computeTokenOverlapScore(queryTokens, nodeTokens, roleMatches);
+    const roleScore = roleMatches ? 0.35 : roleHint ? 0 : 0.15;
     const confidence = Number(Math.min(0.99, tokenScore * 0.65 + roleScore).toFixed(2));
     const { expr, locatorContract } = nodeToPlaywrightExpr(node);
 
     scored.push({
       node,
       confidence,
+      synonymMatched: synonymHits > 0,
       suggestedExpr: expr,
       suggestedLocatorContract: locatorContract,
     });
@@ -675,7 +673,7 @@ export function scoreSnapshotCandidates(failingLocator, propertyName, snapshotNo
   return scored;
 }
 
-function findMatchingComponentProperty(projectRoot, failingLocator, specPath) {
+function findMatchingComponentProperty(projectRoot, failingLocator, specPath = '', errorText = '') {
   const componentFiles = [
     ...walkFiles(path.join(projectRoot, 'src/components'), (n) => n.endsWith('.component.ts') || n.endsWith('.step.ts')),
     ...walkFiles(path.join(projectRoot, 'src/pages'), (n) => n.endsWith('.page.ts')),
@@ -683,64 +681,19 @@ function findMatchingComponentProperty(projectRoot, failingLocator, specPath) {
     ...walkFiles(path.join(projectRoot, 'src/shared/components'), (n) => n.endsWith('.component.ts') || n.endsWith('.ts')),
     ...walkFiles(path.join(projectRoot, 'src/domains'), (n) => n.endsWith('.component.ts') || n.endsWith('.step.ts') || n.endsWith('.page.ts')),
   ];
-
-  const locTokens = tokenize(failingLocator);
-  for (const file of componentFiles) {
-    const content = readTextSafe(file);
-    if (!content) continue;
-    const lines = content.split('\n');
-    for (let i = 0; i < lines.length; i++) {
-      const m = lines[i].match(/^\s*this\.([a-zA-Z0-9_]+)\s*=\s*(this\.root\.|this\.page\.|page\.)(.+);\s*$/);
-      if (!m) continue;
-      const propName = m[1];
-      const basePrefix = m[2];
-      const rhs = m[3];
-      const exactMatch = failingLocator && rhs.includes(failingLocator);
-      const tokenMatch =
-        locTokens.length > 0 &&
-        locTokens.every((t) => rhs.toLowerCase().includes(t) || propName.toLowerCase().includes(t));
-
-      if (exactMatch || tokenMatch) {
-        let framePrefix = '';
-        if (rhs.startsWith('frameLocator(')) {
-          let i = 'frameLocator('.length;
-          let depth = 1;
-          let quote = null;
-          while (i < rhs.length && depth > 0) {
-            const ch = rhs[i];
-            if (quote) {
-              if (ch === '\\') {
-                i += 2;
-                continue;
-              }
-              if (ch === quote) quote = null;
-            } else if (ch === "'" || ch === '"' || ch === '`') {
-              quote = ch;
-            } else if (ch === '(') {
-              depth++;
-            } else if (ch === ')') {
-              depth--;
-            }
-            i++;
-          }
-          if (depth === 0 && rhs[i] === '.') {
-            framePrefix = rhs.slice(0, i + 1);
-          }
-        }
-        const prefix = framePrefix ? `${basePrefix}${framePrefix}` : basePrefix;
-        return {
-          filePath: file,
-          relPath: path.relative(projectRoot, file).replace(/\\/g, '/'),
-          propertyName: propName,
-          lineIndex: i,
-          currentExpr: rhs,
-          prefix,
-          basePrefix,
-        };
-      }
+  return findBestComponentLocatorMatch(
+    componentFiles,
+    projectRoot,
+    failingLocator,
+    readTextSafe,
+    tokenize,
+    (root, file) => path.relative(root, file).replace(/\\/g, '/'),
+    {
+      specPath,
+      errorText,
+      getAffectedSpecs: (relPath) => getFileImpact(projectRoot, relPath)?.affectedSpecs || [],
     }
-  }
-  return null;
+  );
 }
 
 function findMatchingTape(projectRoot, specPath, failingLocator) {
@@ -879,11 +832,21 @@ export function analyzeAndHealDrift(projectRoot, options = {}) {
   const failingLocator = options.locator || extractFailingLocatorFromError(errorText) || activeArtifact.failingLocator || '';
 
   const snapshotFile = findLatestSnapshot(projectRoot, options.snapshot);
-  let snapshotText = options.snapshotText || primaryRec.snapshotText || (snapshotFile ? readTextSafe(snapshotFile) : '');
-  if (!snapshotText && errorText) {
-    const embeddedYaml = errorText.match(/# Page snapshot[\s\S]*?```yaml\r?\n([\s\S]*?)```/i);
-    if (embeddedYaml) snapshotText = embeddedYaml[1];
-  }
+  const { snapshotText, source: snapshotSource } = selectBestSnapshotText({
+    optionsSnapshotText: options.snapshotText || '',
+    hasExplicitSnapshot: Boolean(options.snapshot),
+    explicitSnapshotFileText: options.snapshot && snapshotFile ? readTextSafe(snapshotFile) : '',
+    primaryRecSnapshotText: primaryRec.snapshotText || '',
+    artifactErrorText: activeArtifact.errorText || '',
+    fallbackErrorText: errorText,
+    latestDirSnapshotText: snapshotFile ? readTextSafe(snapshotFile) : '',
+  });
+  const snapshotUsed =
+    snapshotSource === 'option-file' || snapshotSource === 'snapshot-dir'
+      ? (snapshotFile ? path.relative(projectRoot, snapshotFile).replace(/\\/g, '/') : null)
+      : snapshotSource === 'error-context' || snapshotSource === 'telemetry'
+        ? (primaryRec.errorContextPath || activeArtifact.file || 'error-context.md')
+        : null;
   const snapshotNodes = parsePlaywrightSnapshotYaml(snapshotText);
   const effectiveConsoleErrors = options.consoleErrors?.length ? options.consoleErrors : primaryRec.consoleErrors || [];
   const effectiveHttpStatuses = options.httpStatuses?.length ? options.httpStatuses : primaryRec.httpStatuses || [];
@@ -899,7 +862,7 @@ export function analyzeAndHealDrift(projectRoot, options = {}) {
     specPath,
   });
 
-  const componentMatch = findMatchingComponentProperty(projectRoot, failingLocator, specPath);
+  const componentMatch = findMatchingComponentProperty(projectRoot, failingLocator, specPath, errorText);
   const tapeMatch = findMatchingTape(projectRoot, specPath, failingLocator);
   const blastRadius = componentMatch ? getFileImpact(projectRoot, componentMatch.relPath, { sharedThreshold: options.sharedThreshold }) : null;
   const ontologyContext = resolveHealOntologyContext(projectRoot, { componentMatch, specPath, tapeMatch, rootCause, errorText, recordContradiction: options.recordContradiction });
@@ -915,7 +878,7 @@ export function analyzeAndHealDrift(projectRoot, options = {}) {
     rootCause,
     specPath: specPath || null,
     failingLocator: failingLocator || null,
-    snapshotUsed: snapshotFile ? path.relative(projectRoot, snapshotFile).replace(/\\/g, '/') : null,
+    snapshotUsed,
     componentMatch: componentMatch ? { file: componentMatch.relPath, property: componentMatch.propertyName, currentExpr: componentMatch.currentExpr } : null,
     blastRadius,
     ...(ontologyContext ? { ontologyContext } : {}),
@@ -1001,11 +964,7 @@ export function analyzeAndHealDrift(projectRoot, options = {}) {
     assertNoSymlinkEscape(projectRoot, componentMatch.filePath, 'component file');
     const beforeContent = fs.readFileSync(componentMatch.filePath, 'utf8');
     const compLines = beforeContent.split('\n');
-    const effectivePrefix =
-      cleanExpr.startsWith('frameLocator(') && componentMatch.basePrefix
-        ? componentMatch.basePrefix
-        : componentMatch.prefix;
-    compLines[componentMatch.lineIndex] = `    this.${componentMatch.propertyName} = ${effectivePrefix}${cleanExpr};`;
+    compLines[componentMatch.lineIndex] = patchComponentLocatorLine(componentMatch, cleanExpr);
     const nextContent = compLines.join('\n');
     const guard = evaluateAssertionPreservation(beforeContent, nextContent);
     if (!guard.ok) {
@@ -1091,7 +1050,15 @@ export async function healDriftWithGuardrail(projectRoot, options = {}) {
     verifyRes =
       typeof options.verifyFn === 'function'
         ? await options.verifyFn({ rootDir: projectRoot, specs: targetSpecs, applied })
-        : await runFastVerify({ rootDir: projectRoot, fast: true, specs: targetSpecs, noAffected: true, quiet: true, compact: true });
+        : await runFastVerify({
+            rootDir: projectRoot,
+            fast: true,
+            specs: targetSpecs,
+            noAffected: true,
+            quiet: true,
+            compact: true,
+            ...(options.extraEnv ? { extraEnv: options.extraEnv } : {}),
+          });
   } catch (err) {
     verifyRes = { ok: false, error: String(err?.message || err) };
   }

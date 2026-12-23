@@ -81,7 +81,10 @@ export async function captureMutationReceipt<T = Record<string, unknown>>(
     matcher.timeoutMs ? { timeout: matcher.timeoutMs } : undefined
   );
 
-  const [response] = await Promise.all([responsePromise, triggerFn()]);
+  // Prevent unhandledRejection if triggerFn() throws (e.g. locator drift) before waitForResponse settles
+  responsePromise.catch(() => undefined);
+  await triggerFn();
+  const response = await responsePromise;
   const latencyMs = Math.max(0, Date.now() - startedAt);
 
   let body: T | null = null;

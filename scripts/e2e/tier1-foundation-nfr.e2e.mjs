@@ -124,6 +124,7 @@ test('Tier 1 — Feature #3: verify-fast --help & execution contract for --repea
   await withTempWorkspace('t1-f3-repeat-nfr', (tmpDir) => {
     bootstrapWorkspace(tmpDir);
     fs.rmSync(path.join(tmpDir, 'tsconfig.json'), { force: true });
+    writeFixtureFile(tmpDir, '.env', 'BASE_URL=http://localhost:3000\nTEST_PASSWORD=ci-dummy-pw\n');
 
     const pwShimPath = writeFixtureFile(
       tmpDir,

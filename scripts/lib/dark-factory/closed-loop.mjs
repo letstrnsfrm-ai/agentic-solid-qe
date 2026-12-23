@@ -11,6 +11,7 @@ import { healDriftWithGuardrail } from '../../heal-drift.mjs';
 import { evaluateAssertionPreservation } from './autonomy-governor.mjs';
 import { isDefectLoggableCategory } from '../triage-classifiers.mjs';
 import { guardTreeChanges, restoreTree, snapshotTree } from './tree-guard.mjs';
+import { captureHealEvolveHook } from '../evolve/distiller.mjs';
 
 export { guardTreeChanges, restoreTree, snapshotTree };
 
@@ -254,11 +255,16 @@ export function normalizeHealResult(res) {
 }
 
 export function createDefaultGoalHealRunner({ healImpl = healDriftWithGuardrail } = {}) {
-  return async function defaultGoalHealRunner({ rootDir, matchedSpecs = [], verifyResult = {} } = {}) {
+  return async function defaultGoalHealRunner({ rootDir, workOrder = {}, matchedSpecs = [], verifyResult = {} } = {}) {
     const healedSpecs = [];
     const defectsFiled = [];
     let isAppBug = false;
     let summary = '';
+    const rawUrl = workOrder?.payload?.deployedUrl;
+    const extraEnv =
+      typeof rawUrl === 'string' && /^https?:\/\//i.test(rawUrl.trim())
+        ? { BASE_URL: rawUrl.trim() }
+        : undefined;
 
     for (const specPath of matchedSpecs) {
       try {
@@ -268,7 +274,9 @@ export function createDefaultGoalHealRunner({ healImpl = healDriftWithGuardrail 
           apply: true,
           verifyAffected: true,
           logDefect: false,
+          ...(extraEnv ? { extraEnv } : {}),
         });
+        captureHealEvolveHook(rootDir, raw);
         const res = normalizeHealResult(raw);
         if (res.defectPath) defectsFiled.push(res.defectPath);
         if (isDefectLoggableCategory(res.category)) {

@@ -159,13 +159,21 @@ export function rollbackRuleById(rootDir = process.cwd(), idOrPrefix, { reason =
     } else if (fs.existsSync(absPath) && target.ruleText) {
       const existing = fs.readFileSync(absPath, 'utf8');
       const bullet = `- ${target.ruleText}`.toLowerCase();
-      const filtered = existing
+      const keptLines = existing
         .split(/\r?\n/)
-        .filter((line) => line.trim().toLowerCase() !== bullet)
-        .join('\n');
-      fileAction = 'strip-bullet';
-      if (!dryRun) {
-        writeSafeWorkspaceFile(rootDir, target.targetPath, filtered.endsWith('\n') ? filtered : `${filtered}\n`, target.targetPath);
+        .filter((line) => line.trim().toLowerCase() !== bullet);
+      const hasRemainingBullets = keptLines.some((line) => /^\s*[-*]\s+\S/.test(line));
+      const isEvolveOwned = /^\*\*Owner:\*\*\s*cortex-evolve\b/im.test(existing) || !/^\*\*Owner:\*\*/im.test(existing);
+      if (!hasRemainingBullets && isEvolveOwned) {
+        // Framework-owned override files with zero remaining rules are removed cleanly (hand-authored Owner files are preserved).
+        fileAction = 'delete-file';
+        if (!dryRun && fs.existsSync(absPath)) fs.unlinkSync(absPath);
+      } else {
+        const filtered = keptLines.join('\n');
+        fileAction = 'strip-bullet';
+        if (!dryRun) {
+          writeSafeWorkspaceFile(rootDir, target.targetPath, filtered.endsWith('\n') ? filtered : `${filtered}\n`, target.targetPath);
+        }
       }
     }
   }

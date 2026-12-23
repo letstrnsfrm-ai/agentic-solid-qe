@@ -148,6 +148,17 @@ export async function runEvolveCli(argv = [], rootDir = process.cwd()) {
       emit({ ok: true, alreadyApplied: true, rule }, [`APPLY  | ${rule.id} is already applied.`]);
       return 0;
     }
+    if (!rule.topic || !rule.targetPath?.startsWith('.agents/overrides/')) {
+      console.error(`❌ Rule '${rule.id}' is not a Tier-1 local override (target=${rule.targetPath || 'unknown'}).`);
+      return 1;
+    }
+    const fsMod = await import('node:fs');
+    const pathMod = await import('node:path');
+    const { assertSafeWritePath } = await import('./domain-learning/secret-guard.mjs');
+    const absTarget = assertSafeWritePath(rootDir, pathMod.join(rootDir, rule.targetPath), rule.targetPath);
+    const rollbackSnapshot = fsMod.existsSync(absTarget)
+      ? { existed: true, previousContent: fsMod.readFileSync(absTarget, 'utf8') }
+      : { existed: false, previousContent: null };
     const today = new Date().toISOString().slice(0, 10);
     const ovr = appendTeamOverride(rootDir, {
       topic: rule.topic,
@@ -164,6 +175,9 @@ export async function runEvolveCli(argv = [], rootDir = process.cwd()) {
     rule.status = 'applied';
     rule.appliedAt = new Date().toISOString();
     rule.lastVerified = today;
+    rule.rollbackSnapshot = rollbackSnapshot;
+    delete rule.rolledBackAt;
+    delete rule.rollbackReason;
     saveEvolveLedger(rootDir, loaded.ledger, { dryRun });
     emit({ ok: true, rule, override: ovr }, [`APPLY  | ${rule.id} -> ${rule.targetPath}${dryRun ? ' (dry-run)' : ''}`]);
     return 0;

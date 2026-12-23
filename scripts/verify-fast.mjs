@@ -71,7 +71,10 @@ export async function runFastVerify({
 } = {}) {
   const tStart = performance.now();
   const baseEnv = extraEnv && typeof extraEnv === 'object' ? { ...process.env, ...extraEnv } : process.env;
-  const pwEnv = noWriteReports ? { ...baseEnv, ASQE_SKIP_SYSTEM_MAP: '1', CORTEX_NO_WRITE_REPORTS: '1' } : baseEnv;
+  const resultsJsonPath = path.join(rootDir, 'playwright-report', 'results.json');
+  const pwEnv = noWriteReports
+    ? { ...baseEnv, ASQE_SKIP_SYSTEM_MAP: '1', CORTEX_NO_WRITE_REPORTS: '1' }
+    : { ...baseEnv, PLAYWRIGHT_JSON_OUTPUT_NAME: resultsJsonPath };
   const repeatCount = parseRepeatCount(repeat);
   const safeSpecs = sanitizeSpecList(specs, rootDir);
   const explicitWorkers = resolveExplicitWorkers(workers);
@@ -249,7 +252,11 @@ export async function runFastVerify({
         grep: effectiveSpecs.length === 0 ? '@smoke|@p0' : String(grep || ''),
         workerArgs,
         captureTests,
+        writeJsonReport: !noWriteReports,
       });
+      if (!noWriteReports && captureTests) {
+        fs.mkdirSync(path.dirname(resultsJsonPath), { recursive: true });
+      }
       const pwRes = await spawnAsync(pwBin.command, pwArgs, {
         cwd: rootDir,
         env: pwEnv,
@@ -367,7 +374,6 @@ export async function runFastVerify({
   let repeatSummary = null;
   let stability = null;
   const perRunReports = [];
-  const resultsJsonPath = path.join(rootDir, 'playwright-report', 'results.json');
   const collectRunStability = () => parsePlaywrightJsonResults(resultsJsonPath);
   const recordStabilityAlerts = (st) => {
     if (!st) return;
