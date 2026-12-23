@@ -427,14 +427,13 @@ function generateMarkdown({
   sections.push('```');
   sections.push('');
 
+  const changelogNote = `**Upgrade Notes & Breaking Changes:** [\`CHANGELOG.json\`](https://github.com/${repoSlug}/blob/${nextTag}/CHANGELOG.json)`;
   if (previousTag) {
-    sections.push(
-      `**Full Changelog:** [\`${previousTag}...${nextTag}\`](https://github.com/${repoSlug}/compare/${previousTag}...${nextTag})`
-    );
+    sections.push(`${changelogNote} · **Full Changelog:** [\`${previousTag}...${nextTag}\`](https://github.com/${repoSlug}/compare/${previousTag}...${nextTag})`);
   } else if (compareBaseRef) {
-    sections.push(
-      `**Full Changelog:** [\`${compareBaseRef.slice(0, 7)}...${nextTag}\`](https://github.com/${repoSlug}/compare/${compareBaseRef}...${nextTag})`
-    );
+    sections.push(`${changelogNote} · **Full Changelog:** [\`${compareBaseRef.slice(0, 7)}...${nextTag}\`](https://github.com/${repoSlug}/compare/${compareBaseRef}...${nextTag})`);
+  } else {
+    sections.push(changelogNote);
   }
 
   return {
