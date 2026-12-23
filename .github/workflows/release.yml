@@ -90,7 +90,7 @@ jobs:
           NEXT_TAG: ${{ needs.prepare-release.outputs.next_tag }}
           RELEASE_TITLE: ${{ needs.prepare-release.outputs.release_title }}
         run: |
-          if [[ ! "$NEXT_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+          if [[ ! "$NEXT_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?$ ]]; then
             echo "❌ Security Error: Unsafe NEXT_TAG format: $NEXT_TAG"
             exit 1
           fi
@@ -98,10 +98,14 @@ jobs:
             echo "❌ Security Error: Missing or symlinked release notes artifact."
             exit 1
           fi
+          RELEASE_FLAG="--latest"
+          if [[ "$NEXT_TAG" == *-* ]]; then
+            RELEASE_FLAG="--prerelease"
+          fi
           gh release create \
             --repo "$REPO_SLUG" \
             --target "$TARGET_SHA" \
             --title "$RELEASE_TITLE" \
             --notes-file "release-bundle/release-notes-artifact.md" \
-            --latest \
+            "$RELEASE_FLAG" \
             -- "$NEXT_TAG"

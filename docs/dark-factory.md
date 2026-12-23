@@ -1,4 +1,4 @@
-# Dark Factory Operator Manual (v0.59)
+# Dark Factory Operator Manual
 
 Complete operator reference for `npx cortex goal`, `npx cortex promote`, and closed-loop Dark Factory execution. The compact agent-facing quick-card lives in [`.agents/skills/agentic-solid-qe/references/dark-factory.md`](../.agents/skills/agentic-solid-qe/references/dark-factory.md).
 
