@@ -141,6 +141,34 @@ test('Tier 9 E2E: full recursive self-improvement lifecycle (record -> hint -> r
 
     // 10. Clean state again -> zero EVOLVE hint noise
     assert.equal(formatCompactEvolveHint(root), '');
+
+    // 11. Explicit human-gated lifecycle: reflect --no-auto -> apply -> verify -> rollback leaves zero orphan files
+    const rNoAuto = runCortex(root, [
+      'evolve', 'record', '--source', 'verify', '--kind', 'locator-drift',
+      '--route', '/recipes', '--summary', 'Recipe modal overlay blocks Add Dish',
+      '--rule', 'Close modal backdrop before clicking Add Dish on /recipes.',
+    ]);
+    assert.equal(rNoAuto.status, 0, rNoAuto.stderr);
+    const rNoAuto2 = runCortex(root, [
+      'evolve', 'record', '--source', 'heal', '--kind', 'locator-drift',
+      '--route', '/recipes', '--summary', 'Recipe modal overlay blocks Add Dish',
+      '--rule', 'Close modal backdrop before clicking Add Dish on /recipes.',
+    ]);
+    assert.equal(rNoAuto2.status, 0, rNoAuto2.stderr);
+    const refPending = runCortex(root, ['evolve', 'reflect', '--no-auto', '--json']);
+    assert.equal(refPending.status, 0, refPending.stderr);
+    const pendingRule = JSON.parse(refPending.stdout).appliedRules[0];
+    assert.equal(pendingRule.status, 'pending');
+    assert.equal(fs.existsSync(path.join(root, pendingRule.targetPath)), false);
+
+    const applyRes = runCortex(root, ['evolve', 'apply', pendingRule.id, '--json']);
+    assert.equal(applyRes.status, 0, applyRes.stderr);
+    assert.ok(fs.existsSync(path.join(root, pendingRule.targetPath)));
+    assert.equal(collectOverrides(root, { route: '/recipes', recordHits: true }).length, 1);
+
+    const rbRes = runCortex(root, ['evolve', 'rollback', pendingRule.id, '--reason', 'tier9-clean-revert', '--json']);
+    assert.equal(rbRes.status, 0, rbRes.stderr);
+    assert.equal(fs.existsSync(path.join(root, pendingRule.targetPath)), false);
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }

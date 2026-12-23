@@ -90,7 +90,14 @@ export function captureHealEvolveHook(rootDir = process.cwd(), res = {}) {
   const passed = status === 'healed' || status === 'dry-run' || status === 'batch-healed';
   const frictionSignals = [];
   const failureSummary = res.rootCause?.summary || res.message || `Heal outcome '${status}'`;
-  if (!passed && (status === 'rolled-back-regression' || status === 'blocked-shared-blast-radius' || status === 'failed' || status === 'unhealed')) {
+  if (
+    !passed &&
+    (status === 'rolled-back-regression' ||
+      status === 'blocked-shared-blast-radius' ||
+      status === 'needs-human-review' ||
+      status === 'failed' ||
+      status === 'unhealed')
+  ) {
     frictionSignals.push({
       kind: status === 'rolled-back-regression' ? 'heal-retry' : 'locator-drift',
       skill: '03-drift-healer',

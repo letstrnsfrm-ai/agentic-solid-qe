@@ -162,3 +162,84 @@ export const refs = [NavComponent];
     assert.equal(parsedAuth.authShortCircuit, true);
   });
 });
+
+test('Tier 8b — Fresh error-context priority, synonym heal, and adversarial agent-seat Assertion Guard rollback', async () => {
+  await withTempWorkspace('asqe-e2e-t8b-', async (tmpDir) => {
+    const initRes = runCortex(['init', tmpDir, '--url', 'https://app.example.test', '--name', 'Guard Portal'], tmpDir);
+    assert.equal(initRes.status, 0, `cortex init failed:\n${initRes.combined}`);
+
+    writeFixtureFile(
+      tmpDir,
+      'src/components/Editor.component.ts',
+      `import type { Locator, Page } from '@playwright/test';
+export class EditorComponent {
+  constructor(private readonly page: Page) {}
+  get saveButton(): Locator {
+    return this.page.getByRole('button', { name: 'Save' });
+  }
+}
+`
+    );
+    writeFixtureFile(tmpDir, '.agent-browser/stale.yml', '- button "Unrelated Menu" [ref=e9]\n');
+    writeFixtureFile(
+      tmpDir,
+      'test-results/editor-save/error-context.md',
+      `# Test info
+- Location: tests/editor/save.spec.ts:9:3
+# Error details
+TimeoutError: locator.click: Timeout 10000ms exceeded.
+Call log:
+  - waiting for getByRole('button', { name: 'Save' })
+# Page snapshot
+\`\`\`yaml
+- button "Store Changes" [ref=e1]
+\`\`\`
+`
+    );
+    const healRes = runCortex(['heal', '--apply', '--json'], tmpDir);
+    assert.equal(healRes.status, 0, `cortex heal --apply failed:\n${healRes.combined}`);
+    const parsedHeal = JSON.parse(healRes.stdout);
+    assert.equal(parsedHeal.status, 'healed');
+    assert.match(fs.readFileSync(path.join(tmpDir, 'src/components/Editor.component.ts'), 'utf8'), /Store Changes/);
+
+    // Adversarial agent-seat weakening must be reverted byte-identically by the whole-tree guard
+    const { runClosedLoopRecovery } = await import('../lib/dark-factory/closed-loop.mjs');
+    const specRel = 'tests/editor/save.spec.ts';
+    const origSpec = `import { test, expect } from '@playwright/test';\ntest('saves @oracle:ed-1', async ({ page }) => {\n  await expect(page.getByText('Saved')).toBeVisible();\n});\n`;
+    writeFixtureFile(tmpDir, specRel, origSpec);
+    const recovery = await runClosedLoopRecovery({
+      rootDir: tmpDir,
+      workOrder: { id: 'wo-adv', payload: { goalSlug: 'editor-save', routes: ['/editor'], oracles: [{ id: 'ed-1', type: 'ui' }] } },
+      reuse: {},
+      primaryRoute: '/editor',
+      policy: { mode: 'dim', soakRuns: 1, assertionGuard: { blockWeakening: true } },
+      verifyRunner: async () => ({
+        solidPassed: true,
+        typecheckPassed: true,
+        needsCoverage: false,
+        matchedSpecs: [specRel],
+        repeatSummary: { totalRuns: 1, passedRuns: 0, failedRuns: 1, flakyCount: 0 },
+        summary: 'Assertion failed',
+      }),
+      verifyResult: {
+        solidPassed: true,
+        typecheckPassed: true,
+        needsCoverage: false,
+        matchedSpecs: [specRel],
+        repeatSummary: { totalRuns: 1, passedRuns: 0, failedRuns: 1, flakyCount: 0 },
+        summary: 'Assertion failed',
+      },
+      healRunner: async () => ({ healed: false, classification: 'UNHEALED' }),
+      agentSeatRunner: async () => {
+        writeFixtureFile(tmpDir, specRel, `import { test } from '@playwright/test';\ntest('saves @oracle:ed-1', async () => {});\n`);
+        writeFixtureFile(tmpDir, 'tests/editor/rogue.spec.ts', 'export const rogue = true;\n');
+        return { ok: true, tokenUsed: 42 };
+      },
+      runReuseAdvisorImpl: () => ({}),
+      evaluateSoakImpl: (rep) => ({ ok: (rep?.passedRuns || 0) >= 1 && (rep?.failedRuns || 0) === 0 }),
+    });
+    assert.ok(recovery.guardViolations.length > 0, 'Expected whole-tree guard violation');
+    assert.equal(fs.readFileSync(path.join(tmpDir, specRel), 'utf8'), origSpec);
+    assert.equal(fs.existsSync(path.join(tmpDir, 'tests/editor/rogue.spec.ts')), false);
+  });
+});

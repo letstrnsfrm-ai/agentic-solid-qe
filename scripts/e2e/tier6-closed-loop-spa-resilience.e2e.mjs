@@ -50,7 +50,7 @@ test('Tier 6 — Closed-Loop SPA Authoring, Passive Ontology Distillation, Gover
       const draftTape = {
         schemaVersion: '1.0.0',
         scenarioId: 'directory-spa-filter',
-        title: 'Filter directory with live-sampled title and custom portal dropdown',
+        title: 'Filter directory with live-sampled title and job role selection',
         charter: 'happy-path-baseline',
         tags: ['@p0', '@regression'],
         baseUrl: app.baseUrl,

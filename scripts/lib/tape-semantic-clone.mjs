@@ -263,6 +263,19 @@ export function applySemanticInvariantClone(
     };
   }
 
+  // Differentiate cloned title when caller omitted --title so compile --into-spec avoids duplicate test titles
+  const srcTitle = String(clonedTape.title || '').trim();
+  const suffixSource = forInvariant || charter || clonedTape.scenarioId || '';
+  if (suffixSource && !srcTitle.toLowerCase().includes(String(suffixSource).toLowerCase())) {
+    const cleanSuffix = String(suffixSource)
+      .replace(/^inv-/i, '')
+      .replace(/[-_]+/g, ' ')
+      .trim();
+    if (cleanSuffix) {
+      clonedTape.title = `${srcTitle} (${cleanSuffix})`;
+    }
+  }
+
   return {
     layer,
     truncatedFrom: steps.length,

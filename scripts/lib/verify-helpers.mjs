@@ -357,6 +357,7 @@ export function buildPlaywrightArgs({
   grep = '',
   workerArgs = [],
   captureTests = false,
+  writeJsonReport = true,
 } = {}) {
   const pwArgs = [...prefixArgs, 'test'];
   if (specs.length > 0) {
@@ -368,7 +369,7 @@ export function buildPlaywrightArgs({
   }
   pwArgs.push('--pass-with-no-tests');
   if (captureTests) {
-    pwArgs.push('--reporter=line');
+    pwArgs.push(writeJsonReport === false ? '--reporter=line' : '--reporter=line,json');
   }
   return pwArgs;
 }

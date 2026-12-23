@@ -1,7 +1,22 @@
 {
   "schemaVersion": "1.0.0",
-  "latestVersion": "0.60.0",
+  "latestVersion": "1.0.0-rc.1",
   "releases": [
+    {
+      "version": "1.0.0-rc.1",
+      "date": "2026-12-23",
+      "highlights": [
+        "feat(heal,evolve): cross-app live proof across Docker Vikunja v2.9.1 and Mealie v2.8.0 (case-studies/v1-rc1-live-proof/REPORT.md, docs/benchmarks.md) — deterministic heal-drift (2/2 healed, confidence 0.9), fail-closed HTTP 500 triage, adversarial whole-tree Assertion Guard rollback, and full Tier-1 evolve record/reflect/apply/hit/rollback lifecycle",
+        "fix(heal): extract modular scripts/lib/heal-locator-match.mjs — prefer fresh error-context.md YAML snapshots over stale .agent-browser/*.yml, support Playwright 1.64 bare fenced yaml blocks and Location: headers, disambiguate duplicate component locators via error stack/class/getFileImpact, match getter/method/readonly locators preserving .first()/.last(), and add role-locked action-synonym scoring",
+        "fix(shared,dark-factory): await triggerFn() before responsePromise in captureMutationReceipt so waitForResponse timeouts do not mask UI locator drift; forward deployedUrl as extraEnv.BASE_URL in createDefaultGoalHealRunner and healDriftWithGuardrail; emit --reporter=line,json with PLAYWRIGHT_JSON_OUTPUT_NAME in verify-fast so real cortex goal run passes credit @oracle:<id>",
+        "fix(evolve): capture rollbackSnapshot on explicit cortex evolve apply, unlink empty orphan override files on rollback, and record needs-human-review heal outcomes as friction signals",
+        "fix(tape,e2e): auto-differentiate cloned tape titles in applySemanticInvariantClone when --title is omitted; restore full test:e2e suite to 53/53 green under v0.60.0 audit:solid/envPreflight gates"
+      ],
+      "nextActions": [
+        "Review case-studies/v1-rc1-live-proof/REPORT.md and docs/benchmarks.md for methodology and honesty boundaries (bounded 1-pass agent-seat proof used a scripted agent-cmd fixture; external LLM CLI seats were not installed on the proof runner).",
+        "Tag v1.0.0-rc.1 after merging and optionally validate CORTEX_AGENT_CMD with a logged-in CLI coding agent seat before v1.0.0 GA."
+      ]
+    },
     {
       "version": "0.60.0",
       "date": "2026-12-23",

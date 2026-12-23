@@ -109,6 +109,17 @@ const wantsDriftHtml = FAULT_MODE === 'drift' || FAULT_MODE === 'mixed';
 const DRIFT_SCRIPT = wantsDriftHtml ? buildDriftScript(FAULT_MODE) : '';
 
 const server = http.createServer((clientReq, clientRes) => {
+  const pathOnly = (clientReq.url || '').split('?')[0];
+  if (clientReq.method === 'GET' && pathOnly === '/__fault-proxy/status') {
+    const body = JSON.stringify({ mode: FAULT_MODE, upstream: UPSTREAM_URL.origin, port: PROXY_PORT });
+    clientRes.writeHead(200, {
+      'content-type': 'application/json',
+      'content-length': Buffer.byteLength(body)
+    });
+    clientRes.end(body);
+    return;
+  }
+
   const bugPayload = getInjectedBug(clientReq);
   if (bugPayload) {
     const payload = JSON.stringify(bugPayload);

@@ -12,6 +12,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
+import { extractEmbeddedSnapshotYaml } from './heal-locator-match.mjs';
 
 export const FAILURE_TELEMETRY_REL = 'reports/.failure-telemetry.json';
 const MAX_FAILURES = 200;
@@ -285,7 +286,7 @@ function parseErrorContextMarkdown(projectRoot, filePath) {
   if (!raw) return null;
   const specMatch = raw.match(/(?:tests|e2e)[/\\][^\s:)]+\.spec\.ts/i);
   const urlMatch = raw.match(/(?:Page URL|URL)\s*:\s*(https?:\/\/[^\s\r\n]+)/i);
-  const snapMatch = raw.match(/# Page snapshot[\s\S]*?```yaml\r?\n([\s\S]*?)```/i);
+  const snapshotText = extractEmbeddedSnapshotYaml(raw);
   const titleMatch = raw.match(/^\s*-\s*Name:\s*(.+)$/m);
   const dir = path.dirname(filePath);
   const traceCandidate = path.join(dir, 'trace.zip');
@@ -302,7 +303,7 @@ function parseErrorContextMarkdown(projectRoot, filePath) {
     status: 'failed',
     retry: 0,
     errorText: stripAnsi(raw).slice(0, MAX_ERROR_CHARS),
-    snapshotText: snapMatch ? snapMatch[1] : '',
+    snapshotText,
     snapshotUrl: urlMatch ? urlMatch[1].trim() : '',
     consoleErrors: [],
     httpStatuses: [],
@@ -319,8 +320,8 @@ function enrichRecordFromAttachments(projectRoot, rec) {
     const ecFull = path.resolve(projectRoot, enriched.errorContextPath);
     const ecRaw = readTextSafe(ecFull);
     if (ecRaw) {
-      const snapMatch = ecRaw.match(/# Page snapshot[\s\S]*?```yaml\r?\n([\s\S]*?)```/i);
-      if (snapMatch) enriched.snapshotText = snapMatch[1];
+      const snap = extractEmbeddedSnapshotYaml(ecRaw);
+      if (snap) enriched.snapshotText = snap;
       if (!enriched.snapshotUrl) {
         const urlMatch = ecRaw.match(/(?:Page URL|URL)\s*:\s*(https?:\/\/[^\s\r\n]+)/i);
         if (urlMatch) enriched.snapshotUrl = urlMatch[1].trim();

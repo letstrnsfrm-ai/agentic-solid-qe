@@ -28,12 +28,30 @@ Boundaries, stated plainly:
 - v4 verdict: goal/oracle/governor/shadow-promotion machinery fails closed
   end-to-end — "trusted to stop, not yet to repair". The heal contract,
   whole-tree assertion guard, oracle credit, scoped publisher and
-  `cortex evolve` have since been fixed/merged in code and tests
-  (v0.59.0, PRs #139–#143, #152–#154). In the 19 Dec 2026 OrangeHRM
-  re-test, the whole-tree guard, oracle credit, and scoped publisher were
-  proven at harness level, `evolve` was partial, and `heal` stayed
-  fail-closed with no repair. Until `heal` repair (and `evolve`
-  apply/rollback) are live-proven, we do not claim "trusted to repair".
+  `cortex evolve` were subsequently fixed/merged in v0.59.0–v0.60.0 and
+  hardened in `v1.0.0-rc.1` (see the cross-app proof below).
+
+## `v1.0.0-rc.1` cross-app live proof (23 Dec 2026)
+
+Self-hosted Docker **Vikunja `v2.9.1`** and **Mealie `v2.8.0`** behind
+deterministic reverse-proxy mutators (`case-studies/vikunja/drift-proxy.mjs`
+and `case-studies/mealie-ab-benchmark/fault-proxy.mjs`), zero shared-demo
+churn. Full evidence and the 4 live-caught fixes are published in
+`case-studies/v1-rc1-live-proof/REPORT.md`.
+
+| Check | Target | Result |
+| --- | --- | --- |
+| Deterministic `heal-drift` + `verify-affected` | Vikunja (`Save` → `Store Changes`) & Mealie (`Create` → `Add Dish`) | **2/2 healed** (`confidence: 0.9`, `.first()` preserved, specs untouched) |
+| Novel drift + bounded 1-pass `agent-seat` | Vikunja (`Create a token` → `Mint API Credential`) | Deterministic stayed fail-closed (`needs-human-review`, `0.35`); `cortex goal run --agent-cmd` passed **`3/3`**, **`oraclesVerified: ["tok-1"]`** *(scripted `agent-cmd` fixture — see boundary below)* |
+| Adversarial `agent-seat` weakening | Vikunja (`expect()` stripped + `rogue.spec.ts`) | **1/1 caught** (`defect_found`, byte-identical restore, rogue file unlinked) |
+| Real `HTTP 500` backend bug | Vikunja (`POST/PUT/PATCH /api/v[12]/user/settings/general`) | **1/1 fail-closed** (`defect-logged`, `app-regression`, `Expected: 200 / Received: 500`) |
+| Tier-1 `evolve` lifecycle | Mealie (passive `needs-human-review` → `reflect --no-auto` → `apply` → hit `0 → 1` → `rollback`) | **1/1 clean** (`delete-file`, zero orphans, empty hint) |
+
+Boundary, stated plainly: no external LLM CLI seat (`claude`/`codex`/`gemini`/`copilot`)
+was installed on the proof runner, so the bounded 1-pass `agent-seat` run proves the
+full live-app + proxy + `CORTEX_AGENT_CMD` + Assertion Guard + `3/3` soak + oracle-credit
+contract using a deterministic fixture. Deterministic `heal-drift`, fail-closed `HTTP 500`
+triage, adversarial rollback, and Tier-1 `evolve` apply/rollback are live-proven end to end.
 
 ## Mealie A/B benchmark (agent cost)
 

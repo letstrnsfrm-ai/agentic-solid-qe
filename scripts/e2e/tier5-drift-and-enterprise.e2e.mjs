@@ -144,7 +144,7 @@ test.describe('Records @smoke', () => {
         teardownEndpoint: '/api/records/:id',
       });
       expect(handle.id.length).toBeGreaterThan(0);
-      await expect(page).toHaveURL(/.*/);
+      await expect(page).toHaveURL(/\/records/);
     });
   });
 });
