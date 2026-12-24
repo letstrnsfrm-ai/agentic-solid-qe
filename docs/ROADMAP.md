@@ -1,6 +1,6 @@
 # `agentic-solid-qe` Roadmap (Post-`v1.0.0-rc.1`)
 
-**Date:** 23 December 2026  
+**Date:** 24 December 2026  
 **Scope:** `agentic-solid-qe` core only (`v1.0.0-rc.1` baseline)  
 **Target Reader:** Engineering leaders / CTOs evaluating ROI, risk reduction, and maintenance TCO  
 **Strategic Wedge:** Enterprise maintenance & self-healing (50–100+ tests). Small/greenfield suite overhead (e.g., Mealie 10-test `+305.6%` tokens) is documented honestly as a boundary.
@@ -13,7 +13,7 @@ All phases are **outcome-gated** (no artificial calendar dates). Living proof st
 
 - **Proven live:** Cross-app Docker proof on Vikunja `v2.9.1` and Mealie `v2.8.0` ([`case-studies/v1-rc1-live-proof/REPORT.md`](../case-studies/v1-rc1-live-proof/REPORT.md)) — 2/2 deterministic synonym heals (`confidence: 0.9`), fail-closed `HTTP 500` defect logging, adversarial Assertion Guard byte-identical rollback, Tier-1 `evolve` apply/rollback, and `test:e2e` **53/53** green.
 - **Explicit GA gap:** Scenario `V3a` (novel rename `Create a token` → `Mint API Credential`) used a scripted `CORTEX_AGENT_CMD` fixture because no external LLM CLI seat (`claude`, `codex`, `gemini`, `copilot`, `agy`) was installed on the proof runner.
-- **Environment pinning note:** [`case-studies/mealie-ab-benchmark/docker-compose.yml`](../case-studies/mealie-ab-benchmark/docker-compose.yml) pins `ghcr.io/mealie-recipes/mealie:v2.8.0` and [`case-studies/odoo/docker-compose.yml`](../case-studies/odoo/docker-compose.yml) pins `odoo:18.0`; [`case-studies/vikunja/docker-compose.yml`](../case-studies/vikunja/docker-compose.yml) currently uses `vikunja/vikunja:latest` and should be pinned to explicit `old` and `new` release tags when executing `v1.1`.
+- **Environment pinning note:** [`case-studies/mealie-ab-benchmark/docker-compose.yml`](../case-studies/mealie-ab-benchmark/docker-compose.yml) pins `ghcr.io/mealie-recipes/mealie:v2.8.0`, [`case-studies/odoo/docker-compose.yml`](../case-studies/odoo/docker-compose.yml) pins `odoo:18.0`, and [`case-studies/vikunja/docker-compose.yml`](../case-studies/vikunja/docker-compose.yml) pins `vikunja/vikunja:${VIKUNJA_VERSION:-v2.9.1}` (PR #159) so `v1.1` upgrade runs can swap explicit `old` and `new` release tags cleanly.
 - **Current cost baseline (Mealie A/B, `n=1` directional):** 10-test greenfield favors vanilla (`+305.6%` tokens); 111-test maintenance favors `agentic-solid-qe` (`−14.5%` total tokens, `−0.1%` non-cached, `+15.4%` slower wall-clock).
 
 ---
