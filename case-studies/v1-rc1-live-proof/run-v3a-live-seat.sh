@@ -15,7 +15,7 @@
 #   PROXY_PORT         Local drift-proxy port (default: 3457)
 #   VIKUNJA_USER       Existing/created QA username (default: qaadmin)
 #   VIKUNJA_PASS       QA password (if omitted, generates ephemeral password for user creation)
-#   OUT_FILE           Path to save redacted JSON verdict (default: ./v3a-live-seat-result.json)
+#   OUT_FILE           Path to save redacted JSON verdict (default: $TMPDIR/asqe-v3a-live-seat-result.json)
 #   KEEP_WORKDIR=1     Preserve temp workspace for inspection after exit
 
 set -euo pipefail
@@ -43,7 +43,7 @@ PROXY_PORT="${PROXY_PORT:-3457}"
 PROXY_URL="http://127.0.0.1:${PROXY_PORT}"
 VIKUNJA_USER="${VIKUNJA_USER:-qaadmin}"
 VIKUNJA_PASS="${VIKUNJA_PASS:-}"
-OUT_FILE="${OUT_FILE:-$SCRIPT_DIR/v3a-live-seat-result.json}"
+OUT_FILE="${OUT_FILE:-${TMPDIR:-/tmp}/asqe-v3a-live-seat-result.json}"
 AGENT_CMD="${CORTEX_AGENT_CMD:-}"
 
 require_cmd() {
@@ -170,13 +170,32 @@ curl -sf "${UPSTREAM_URL}/api/v1/info" >/dev/null || { echo "Vikunja unreachable
 
 if [[ -z "$VIKUNJA_PASS" ]]; then
   VIKUNJA_PASS="Qe!$(node -e 'console.log(require("node:crypto").randomBytes(12).toString("hex"))')9A"
-  docker exec vikunja-sut /app/vikunja/vikunja user create \
-    --username "$VIKUNJA_USER" \
-    --email "${VIKUNJA_USER}@vikunja.local" \
-    --password "$VIKUNJA_PASS" >/dev/null 2>&1 || {
-      echo "Could not create user '$VIKUNJA_USER' (already exists?); set VIKUNJA_PASS explicitly." >&2
-      exit 1
-    }
+  VIKUNJA_PASS="$VIKUNJA_PASS" VIKUNJA_USER="$VIKUNJA_USER" UPSTREAM_URL="$UPSTREAM_URL" node -e '
+    (async () => {
+      const res = await fetch(`${process.env.UPSTREAM_URL}/api/v1/register`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          username: process.env.VIKUNJA_USER,
+          email: `${process.env.VIKUNJA_USER}@vikunja.local`,
+          password: process.env.VIKUNJA_PASS,
+        }),
+      });
+      if (!res.ok) {
+        const body = await res.text().catch(() => "");
+        console.error(`HTTP ${res.status}: ${body.slice(0, 200)}`);
+        process.exit(1);
+      }
+    })().catch((err) => {
+      console.error(err.message);
+      process.exit(1);
+    });
+  ' || {
+    echo "Could not create user '$VIKUNJA_USER' (already exists or registration disabled)." >&2
+    echo "Fix: set VIKUNJA_PASS=<pass> for existing user, pick a new VIKUNJA_USER, or reset to a fresh volume:" >&2
+    echo "  docker compose -f case-studies/vikunja/docker-compose.yml down -v" >&2
+    exit 1
+  }
 fi
 
 cat > "$WORKDIR/.env" <<EOF
@@ -204,15 +223,33 @@ curl -sf "${PROXY_URL}/__drift-proxy/status" | grep -q '"novel-drift"' || {
 
 echo "=== [5/6] Running V3a live-seat goal (mode=dim, 3/3 soak) ==="
 mkdir -p "$(dirname "$OUT_FILE")"
+RAW_OUT="$WORKDIR/raw-verdict.json"
 set +e
 (cd "$WORKDIR" && BASE_URL="$PROXY_URL" FORCE_AUTH_REFRESH=1 \
   node "$REPO_ROOT/scripts/sync-skills.mjs" goal run \
     --id vikunja-api-tokens \
     --mode dim \
     --agent-cmd "$AGENT_CMD" \
-    --json) > "$OUT_FILE"
+    --json) > "$RAW_OUT"
 RUN_EXIT=$?
 set -e
+
+WORKDIR="$WORKDIR" REPO_ROOT="$REPO_ROOT" HOME_DIR="${HOME:-}" VIKUNJA_PASS="$VIKUNJA_PASS" node -e '
+const fs = require("node:fs");
+const [src, dst] = process.argv.slice(1);
+let text = fs.readFileSync(src, "utf8");
+const pairs = [
+  [process.env.VIKUNJA_PASS, "<REDACTED>"],
+  [process.env.WORKDIR, "<WORKDIR>"],
+  [process.env.REPO_ROOT, "<REPO_ROOT>"],
+  [process.env.HOME_DIR, "<HOME>"],
+];
+for (const [needle, repl] of pairs) {
+  if (needle) text = text.split(needle).join(repl);
+}
+fs.writeFileSync(dst, text, { encoding: "utf8", mode: 0o600 });
+' "$RAW_OUT" "$OUT_FILE"
+chmod 600 "$OUT_FILE"
 
 echo "=== [6/6] Result summary (saved to $OUT_FILE) ==="
 node -e '
