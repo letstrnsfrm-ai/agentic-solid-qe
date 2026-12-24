@@ -21,12 +21,12 @@ Requires Node.js `>= 20.12.0`. Merges `package.json`, `tsconfig.json`, and `.git
 
 ```bash
 # Existing repo:
-npx --yes github:letstrnsfrm-ai/agentic-solid-qe#v0.60.0 init . --url https://your-app-url.com --name "Your App"
+npx --yes github:letstrnsfrm-ai/agentic-solid-qe#v1.0.0-rc.1 init . --url https://your-app-url.com --name "Your App"
 npm install && npx playwright install chromium
 
 # Or 60s SauceDemo sandbox:
 mkdir asqe-demo && cd asqe-demo
-npx --yes github:letstrnsfrm-ai/agentic-solid-qe#v0.60.0 init . --demo
+npx --yes github:letstrnsfrm-ai/agentic-solid-qe#v1.0.0-rc.1 init . --demo
 npm install && npx playwright install chromium
 ```
 
@@ -70,11 +70,11 @@ npx cortex orchestrate --loop --compact
 
 ### Documentation (Lazy-Loaded)
 
-- **[Human Guide & Proof](docs/GUIDE.md)** — Workflow diagram, generated SOLID spec & telemetry, 100-test OrangeHRM proof, token-efficiency benchmarks, 4 adoption tracks, and IDE prompt recipes. See also **[Benchmarks](docs/benchmarks.md)**.
-- **[CLI & Skills Reference](docs/CLI-REFERENCE.md)** — All 28 `cortex` subcommands and the 8 progressive-disclosure skills.
-- **[Architecture & Enterprise](docs/ARCHITECTURE.md)** — Enforced SOLID/token/security guardrails, repo layout, and optional Cortex Cloud (`report`, VPC `runner`, encrypted `auth`).
-- **[OrangeHRM Case Study](case-studies/orangehrm/README.md)** — 100-test enterprise showcase, 3-run stability audit, and candid build report.
-- **[Mealie Controlled A/B Proof](case-studies/mealie-ab-benchmark/BENCHMARK-100-REPORT.md)** — Candid head-to-head vs. Steel-man Vanilla at [10 tests](case-studies/mealie-ab-benchmark/BENCHMARK-REPORT.md) and [111 tests](case-studies/mealie-ab-benchmark/BENCHMARK-100-REPORT.md).
+- **[Human Guide & Proof](docs/GUIDE.md)** — Workflow, SOLID spec examples, OrangeHRM proof, adoption tracks & prompts. Also: **[Benchmarks](docs/benchmarks.md)** · **[Roadmap](docs/ROADMAP.md)**.
+- **[CLI & Skills Reference](docs/CLI-REFERENCE.md)** — 28 `cortex` subcommands & 8 progressive-disclosure skills.
+- **[Architecture & Enterprise](docs/ARCHITECTURE.md)** — SOLID/token/security gates, layout & optional Cortex Cloud.
+- **[OrangeHRM Case Study](case-studies/orangehrm/README.md)** — 100-test showcase & 3-run stability audit.
+- **[Mealie Controlled A/B Proof](case-studies/mealie-ab-benchmark/BENCHMARK-100-REPORT.md)** — Head-to-head vs. Steel-man Vanilla at [10 tests](case-studies/mealie-ab-benchmark/BENCHMARK-REPORT.md) and [111 tests](case-studies/mealie-ab-benchmark/BENCHMARK-100-REPORT.md).
 
 ## License
 
