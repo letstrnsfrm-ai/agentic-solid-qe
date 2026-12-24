@@ -312,6 +312,23 @@ test('generate-release-notes skips pre-release package.json cleanly with --requi
   }
 });
 
+test('scoreSnapshotCandidates does not inflate unrelated same-role nodes via property nouns or single-word overlap', () => {
+  // Vikunja 2.9.1 organic break #1: deleteTaskButton (/^delete$/i) must NOT score >= 0.65 against "Task list"
+  const deleteNodes = [
+    { role: 'button', name: 'Task list', ref: 'e269', testId: null },
+    { role: 'button', name: 'More actions', ref: 'e394', testId: null },
+  ];
+  const delScored = scoreSnapshotCandidates("getByRole('button', { name: /^delete$/i })", 'deleteTaskButton', deleteNodes);
+  assert.ok(delScored[0].confidence < 0.65, `expected < 0.65 for unrelated Task list, got ${delScored[0].confidence}`);
+
+  // Vikunja 2.9.1 organic break #2: queryInput (/filter query/i) must NOT score >= 0.65 against description textbox
+  const filterNodes = [
+    { role: 'textbox', name: "Add a description for this filter here, hit '/' for more options…", ref: 'e266', testId: null },
+  ];
+  const fltScored = scoreSnapshotCandidates("getByRole('textbox', { name: /filter query/i })", 'queryInput', filterNodes);
+  assert.ok(fltScored[0].confidence < 0.65, `expected < 0.65 for single-word filter overlap, got ${fltScored[0].confidence}`);
+});
+
 test('applySemanticInvariantClone avoids leading space when source title is empty', async () => {
   const { applySemanticInvariantClone } = await import('../lib/tape-semantic-clone.mjs');
   const root = makeTmpDir('asqe-rc1-clone-');

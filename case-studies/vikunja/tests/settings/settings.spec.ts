@@ -27,8 +27,13 @@ test.describe('Vikunja User Settings & NFR Baselines', () => {
         await expect(settingsPage.settings.nameInput).toHaveValue(profile.displayName);
       });
     } finally {
-      await settingsPage.openGeneral();
-      await settingsPage.settings.updateDisplayName(profile.originalName);
+      // Best-effort cleanup so a teardown error never masks a primary HTTP 500 or assertion failure.
+      try {
+        await settingsPage.openGeneral();
+        await settingsPage.settings.updateDisplayName(profile.originalName);
+      } catch {
+        /* preserve original test failure for drift/defect triage */
+      }
     }
   });
 
