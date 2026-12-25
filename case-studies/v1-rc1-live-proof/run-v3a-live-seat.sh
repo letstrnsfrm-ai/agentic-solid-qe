@@ -160,7 +160,7 @@ echo "=== [3/6] Installing workspace deps & ensuring Vikunja upstream ==="
 (cd "$WORKDIR" && npm install --ignore-scripts >/dev/null && npx playwright install chromium >/dev/null)
 if ! curl -sf "${UPSTREAM_URL}/api/v1/info" >/dev/null 2>&1; then
   echo "Starting Vikunja via $VIKUNJA_DIR/docker-compose.yml..."
-  VIKUNJA_VERSION="${VIKUNJA_VERSION:-v2.9.1}" docker compose -f "$VIKUNJA_DIR/docker-compose.yml" up -d
+  VIKUNJA_VERSION="${VIKUNJA_VERSION:-2.9.1}" docker compose -f "$VIKUNJA_DIR/docker-compose.yml" up -d
   for i in $(seq 1 30); do
     if curl -sf "${UPSTREAM_URL}/api/v1/info" >/dev/null 2>&1; then break; fi
     sleep 2

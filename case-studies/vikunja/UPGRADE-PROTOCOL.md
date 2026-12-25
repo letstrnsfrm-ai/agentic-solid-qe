@@ -18,20 +18,23 @@
 
 ## 2. Environment Setup (Pinned Tags)
 
-[`docker-compose.yml`](docker-compose.yml) defaults to `vikunja/vikunja:v2.9.1` and accepts `VIKUNJA_VERSION`:
+[`docker-compose.yml`](docker-compose.yml) defaults to `vikunja/vikunja:2.9.1` and accepts `VIKUNJA_VERSION` (Docker Hub omits the leading `v`):
 
 ```bash
 # Baseline (OLD tag — matches original v0.56/v0.57 Vikunja case study)
-VIKUNJA_VERSION=v2.8.0 docker compose -f case-studies/vikunja/docker-compose.yml up -d
+VIKUNJA_VERSION=2.8.0 docker compose -f case-studies/vikunja/docker-compose.yml up -d
+
+# On a brand-new named volume, Vikunja (uid 1000) needs write ownership once:
+# docker run --rm -v vikunja_vikunja-files:/data alpine chown -R 1000:0 /data && docker restart vikunja-sut
 
 # Wait until healthy, seed the 3 QA personas (see README.md section 4),
 # and record clean green baseline on BOTH Arm A and Arm B.
 
 # Upgrade in-place to NEW tag (preserve SQLite volume to mirror real upgrades)
-VIKUNJA_VERSION=v2.9.1 docker compose -f case-studies/vikunja/docker-compose.yml up -d
+VIKUNJA_VERSION=2.9.1 docker compose -f case-studies/vikunja/docker-compose.yml up -d
 ```
 
-> **Optional wider delta:** Repeat with `OLD=v2.7.1` → `NEW=v2.9.1` (or `v2.6.0` → `v2.9.1`) if `v2.8.0` → `v2.9.1` yields limited UI/DOM churn. Record exact tags, image digests, and date in the published report.
+> **Optional wider delta:** Repeat with `OLD=2.7.1` → `NEW=2.9.1` (or `2.6.0` → `2.9.1`) if `2.8.0` → `2.9.1` yields limited UI/DOM churn. Record exact tags, image digests, and date in the published report.
 
 ---
 

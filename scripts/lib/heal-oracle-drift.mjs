@@ -58,10 +58,18 @@ function walkTsFiles(dir, out = []) {
 
 function assertInsideRoot(projectRoot, targetPath) {
   const realRoot = fs.realpathSync(projectRoot);
-  const abs = path.resolve(projectRoot, targetPath);
+  const abs = path.resolve(realRoot, targetPath);
   const rel = path.relative(realRoot, abs);
   if (rel.startsWith('..') || path.isAbsolute(rel)) {
     throw new Error(`Security Error: Refusing to modify path outside workspace (${targetPath}).`);
+  }
+  if (fs.existsSync(abs)) {
+    const realAbs = fs.realpathSync(abs);
+    const realRel = path.relative(realRoot, realAbs);
+    if (realRel.startsWith('..') || path.isAbsolute(realRel)) {
+      throw new Error(`Security Error: Refusing to modify symlink target outside workspace (${targetPath}).`);
+    }
+    return realAbs;
   }
   return abs;
 }

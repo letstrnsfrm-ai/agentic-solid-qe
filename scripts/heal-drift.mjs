@@ -636,10 +636,13 @@ function nodeToPlaywrightExpr(node) {
  */
 export function scoreSnapshotCandidates(failingLocator, propertyName, snapshotNodes) {
   const labelText = extractLocatorLabelText(failingLocator);
-  const queryTokens = new Set([
-    ...tokenize(labelText || failingLocator),
-    ...tokenize(propertyName),
-  ]);
+  const labelTokens = tokenize(labelText || '');
+  // Prefer explicit accessible label tokens so property-name nouns (e.g. `deleteTaskButton`)
+  // do not inflate unrelated snapshot nodes (e.g. `button "Task list"`).
+  const queryTokens =
+    labelTokens.length > 0
+      ? new Set(labelTokens)
+      : new Set([...tokenize(failingLocator), ...tokenize(propertyName)]);
   const roleHintMatch = String(failingLocator || '').match(/getByRole\(['"]([a-z]+)['"]/i);
   const roleHint = roleHintMatch
     ? roleHintMatch[1].toLowerCase()
@@ -657,7 +660,13 @@ export function scoreSnapshotCandidates(failingLocator, propertyName, snapshotNo
     const roleMatches = Boolean(roleHint && node.role === roleHint);
     const { tokenScore, synonymHits } = computeTokenOverlapScore(queryTokens, nodeTokens, roleMatches);
     const roleScore = roleMatches ? 0.35 : roleHint ? 0 : 0.15;
-    const confidence = Number(Math.min(0.99, tokenScore * 0.65 + roleScore).toFixed(2));
+    let rawConfidence = Math.min(0.99, tokenScore * 0.65 + roleScore);
+    // Single-word incidental overlap inside a much longer label (e.g. "filter" inside a
+    // description placeholder) must stay strictly below HIGH_CONFIDENCE_THRESHOLD.
+    if (synonymHits === 0 && tokenScore <= 0.5 && nodeTokens.size > queryTokens.size * 2) {
+      rawConfidence = Math.min(rawConfidence, HIGH_CONFIDENCE_THRESHOLD - 0.06);
+    }
+    const confidence = Number(rawConfidence.toFixed(2));
     const { expr, locatorContract } = nodeToPlaywrightExpr(node);
 
     scored.push({

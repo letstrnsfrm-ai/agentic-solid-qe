@@ -16,6 +16,7 @@ export class LoginFormComponent implements IdentifiableComponent, ErrorBannerCon
     this.usernameInput = this.page.getByRole('textbox', { name: /username or email/i });
     this.passwordInput = this.page.getByRole('textbox', { name: /^password$/i });
     this.submitButton = this.page.getByRole('button', { name: /^login$/i });
+    // @locator-fallback: Vikunja auth errors sometimes render Bulma notification banners without role="alert"
     this.errorBanner = this.page.getByRole('alert').or(this.page.locator('.message.danger, .notification.is-danger')).first();
     this.createAccountLink = this.page.getByRole('link', { name: /create account/i });
   }

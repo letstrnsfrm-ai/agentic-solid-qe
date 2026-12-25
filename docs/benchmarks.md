@@ -57,6 +57,30 @@ so the bounded 1-pass `agent-seat` run proves the live-app + proxy +
 using a deterministic fixture. **GA (`v1.0.0`) exit gate:** live novel-drift
 repair via an external logged-in LLM CLI seat.
 
+## Vikunja real app-upgrade proof — Arm A only, NOT an A/B result (24 Dec 2026, draft)
+
+> **Status: Arm A baseline only (`n=1`). Arm B (steel-man vanilla Playwright) and LLM token/`$/run` deltas are `TBD`.** Do not quote this section as an A/B comparison until Arm B is published.
+
+In-place Docker upgrade from **`vikunja/vikunja:2.8.0`** → **`2.9.1`**
+preserving the SQLite volume (`case-studies/vikunja/UPGRADE-REPORT.md`).
+No synthetic proxy mutator was used for the organic upgrade checks;
+supplemental `FAULT_MODE=bug` checks are reported separately.
+
+| Check | Result | Notes |
+| --- | --- | --- |
+| Baseline (`2.8.0`, `--workers=1 --retries=0`) | **`53/53 passed`** (`35.6s`) | `--workers=4` hit SQLite `database is locked` HTTP `500` + token-refresh HTTP `429` |
+| Organic in-place upgrade (`2.9.1`) | **`50/53 passed, 3 failed`** (`1.1m`) | 2 real UI redesigns: `/filters/new` tabbed Simple/Advanced builder (`filters.spec.ts` ×2) and task detail `Delete` moved behind `"More actions"` (`tasks.spec.ts:163`) |
+| False-heal / false-green rate | **`0%`** (0/3 organic, 0/1 supplemental) | Zero bad patches committed; zero assertions weakened |
+| Supplemental `FAULT_MODE=bug` (`HTTP 500`) | **`100%` defect yield** *(post-fix)* | Guarding `finally` cleanup turned `0/1` masked `needs-human-review` into `defect-logged` (`DEFECT-2026-12-25T00-50-21-settings.md`) |
+
+Boundary, stated plainly: **Arm A only (`n=1`, draft)** — Arm B
+(steel-man vanilla Playwright) and LLM token/`$/run` deltas are not yet
+measured (no external CLI seat installed on the proof runner). Three real
+bugs surfaced during the drill (same-role `0.68` scoring, unguarded
+`finally` masking `HTTP 500`, and Docker Hub `v`-prefix tags) plus a
+macOS `realpathSync` bug in `generate-release-notes.mjs` were fixed
+locally with regression tests.
+
 ## Mealie A/B benchmark (agent cost)
 
 Identical suites, same model/runtime both arms; Arm A with

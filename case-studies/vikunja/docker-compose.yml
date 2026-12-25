@@ -1,6 +1,6 @@
 services:
   vikunja:
-    image: vikunja/vikunja:${VIKUNJA_VERSION:-v2.9.1}
+    image: vikunja/vikunja:${VIKUNJA_VERSION:-2.9.1}
     container_name: vikunja-sut
     ports:
       - "3456:3456"

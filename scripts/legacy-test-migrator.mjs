@@ -212,9 +212,13 @@ export function assertSafeLegacyScanRoot(
     '/Library/',
   ];
 
+  const isDarwinTmpSubdir =
+    process.platform === 'darwin' &&
+    /^\/(?:private\/)?var\/folders\/[^/]+\/[^/]+\/T\/[^/]+/.test(normalizedTarget);
+
   if (
     forbiddenExact.has(normalizedTarget) ||
-    forbiddenPrefixes.some((prefix) => normalizedTarget.startsWith(prefix)) ||
+    (!isDarwinTmpSubdir && forbiddenPrefixes.some((prefix) => normalizedTarget.startsWith(prefix))) ||
     isProtectedUserHomeOrDotPath(normalizedTarget)
   ) {
     throw new Error(
