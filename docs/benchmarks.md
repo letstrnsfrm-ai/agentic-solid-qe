@@ -57,7 +57,9 @@ so the bounded 1-pass `agent-seat` run proves the live-app + proxy +
 using a deterministic fixture. **GA (`v1.0.0`) exit gate:** live novel-drift
 repair via an external logged-in LLM CLI seat.
 
-## Vikunja real app-upgrade proof — Arm A baseline (24 Dec 2026, draft)
+## Vikunja real app-upgrade proof — Arm A only, NOT an A/B result (24 Dec 2026, draft)
+
+> **Status: Arm A baseline only (`n=1`). Arm B (steel-man vanilla Playwright) and LLM token/`$/run` deltas are `TBD`.** Do not quote this section as an A/B comparison until Arm B is published.
 
 In-place Docker upgrade from **`vikunja/vikunja:2.8.0`** → **`2.9.1`**
 preserving the SQLite volume (`case-studies/vikunja/UPGRADE-REPORT.md`).
