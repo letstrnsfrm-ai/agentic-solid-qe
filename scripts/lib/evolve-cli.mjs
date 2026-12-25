@@ -7,6 +7,8 @@
  *
  * Pure Node.js ESM, zero runtime dependencies, <= 500 lines.
  */
+import fs from 'node:fs';
+import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { capToTokens } from './cli-output.mjs';
 import { appendTeamOverride } from './domain-learning/override-writer.mjs';
@@ -240,7 +242,15 @@ export async function runEvolveCli(argv = [], rootDir = process.cwd()) {
   return 1;
 }
 
-if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
+const isDirectRun = (() => {
+  if (!process.argv[1]) return false;
+  try {
+    return fs.realpathSync(process.argv[1]) === fs.realpathSync(fileURLToPath(import.meta.url));
+  } catch {
+    return path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url));
+  }
+})();
+if (isDirectRun) {
   const code = await runEvolveCli(process.argv.slice(2), process.cwd());
   process.exit(code);
 }

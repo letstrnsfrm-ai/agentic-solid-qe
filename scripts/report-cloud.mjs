@@ -672,8 +672,7 @@ Environment:
   console.log(`📡 Uploaded Cortex report (${payload.repositoryName}@${payload.branch}, Stage ${payload.maturityStage}) -> id=${data.id || 'ok'}`);
 }
 
-const isDirectExecution =
-  process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+const isDirectExecution = (() => { try { return Boolean(process.argv[1]) && fs.realpathSync(process.argv[1]) === fs.realpathSync(__filename); } catch { return Boolean(process.argv[1]) && path.resolve(process.argv[1]) === __filename; } })();
 if (isDirectExecution) {
   main().catch((err) => {
     console.error(`❌ Cortex report failed: ${err?.message || err}`);
