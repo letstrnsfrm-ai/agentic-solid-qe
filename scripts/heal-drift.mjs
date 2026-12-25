@@ -661,9 +661,9 @@ export function scoreSnapshotCandidates(failingLocator, propertyName, snapshotNo
     const { tokenScore, synonymHits } = computeTokenOverlapScore(queryTokens, nodeTokens, roleMatches);
     const roleScore = roleMatches ? 0.35 : roleHint ? 0 : 0.15;
     let rawConfidence = Math.min(0.99, tokenScore * 0.65 + roleScore);
-    // Single-word incidental overlap (e.g. "filter" in a description placeholder) must not
-    // cross HIGH_CONFIDENCE_THRESHOLD (0.65) without synonym or stronger multi-token match.
-    if (synonymHits === 0 && tokenScore <= 0.5) {
+    // Single-word incidental overlap inside a much longer label (e.g. "filter" inside a
+    // description placeholder) must not cross HIGH_CONFIDENCE_THRESHOLD (0.65).
+    if (synonymHits === 0 && tokenScore <= 0.5 && nodeTokens.size > queryTokens.size * 2) {
       rawConfidence = Math.min(rawConfidence, 0.59);
     }
     const confidence = Number(rawConfidence.toFixed(2));
