@@ -26,6 +26,6 @@ export class TaskQuickAddComponent implements IdentifiableComponent {
   }
 
   taskCheckbox(title: string): Locator {
-    return this.root.locator('li, tr, .task').filter({ hasText: title }).getByRole('checkbox').first();
+    return this.root.getByRole('listitem').or(this.root.getByRole('row')).filter({ hasText: title }).getByRole('checkbox').first();
   }
 }

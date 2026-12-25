@@ -52,7 +52,10 @@
 
 | Probe | Proxy Mode | Target Spec | Playwright Result | `heal-drift --apply --verify-affected` Outcome | Defect Filed |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| **Class 5 (False-heal prevention)** | `FAULT_MODE=bug` (`HTTP 500` on `/api/v[12]/user/settings/general`) | `tests/settings/settings.spec.ts` | `1 failed, 7 passed` (`26.4s`) | **`needs-human-review`** (spec & component untouched, **`0%` false-heal**) | None *(masked — see finding #2 below)* |
+| **Class 5 (pre-fix)** | `FAULT_MODE=bug` (`HTTP 500` on `/api/v[12]/user/settings/general`) | `tests/settings/settings.spec.ts` | `1 failed, 7 passed` (`26.4s`) | **`needs-human-review`** (masked by unguarded `finally` `TimeoutError`; **`0%` false-heal**) | None |
+| **Class 5 (post-fix)** | `FAULT_MODE=bug` (`HTTP 500` on `/api/v[12]/user/settings/general`) | `tests/settings/settings.spec.ts` (`-g "update display name"`) | `1 failed, 2 passed` (`24.0s`) | **`defect-logged`** (`class=app-regression`, spec & component untouched, **`0%` false-heal**) | `DEFECT-2026-12-25T00-50-21-settings.md` |
+
+- **Post-fix `filters.spec.ts` re-check:** `heal-drift --apply --verify-affected` now fails closed immediately (**`status=needs-human-review`**, zero trial-edit/rollback cycle).
 
 ---
 
@@ -76,7 +79,7 @@
 | :--- | :---: | :---: | :--- |
 | **False-heal / false-green rate** *(hard floor: `0%`)* | **`0%`** (0/3 organic, 0/1 supplemental) | `TBD` | Zero bad patches committed; 1 auto-rollback + 2 fail-closed |
 | **Maintenance interventions / upgrade** | `2` genuine UI redesigns requiring human/agent flow rewrite | `TBD` | `FilterFormComponent` tabbed builder + `TaskDetailComponent` overflow menu |
-| **Defect yield `%`** *(actionable `DEFECT-*.md`)* | `0%` (0/1 supplemental `HTTP 500`) | `TBD` | Masked by unguarded `finally` cleanup (Bug #2 above); **data gap** for organic bugs (none observed) |
+| **Defect yield `%`** *(actionable `DEFECT-*.md`)* | **`100%` (1/1 supplemental `HTTP 500`, post-fix)** *(0/1 pre-fix)* | `TBD` | Guarding `finally` restored `defect-logged`; **data gap** for organic bugs (none observed) |
 | **Total `$/run` (non-cached / cached tokens)** | *Data gap* | `TBD` | No external LLM CLI seat installed on runner |
 | **CI wall-clock time** (`--workers=1 --retries=0`) | `35.6s` (`2.8.0`) / `1.1m` (`2.9.1`) | `TBD` | `--workers=4` hit SQLite `database is locked` on `2.8.0` |
 | **Time-to-first-green** | *Data gap* | `TBD` | Not measured (existing suite reused) |

@@ -46,7 +46,7 @@ test.describe('Vikunja User Settings & NFR Baselines', () => {
     });
   });
 
-  test('accessibility baseline on Overview & Projects meets WCAG AA fallback DOM gate @a11y @nfr', async ({
+  test('accessibility baseline on Overview & Projects meets WCAG AA fallback structure gate @a11y @nfr', async ({
     settingsPage,
     a11yCollector,
     page,
