@@ -1,9 +1,9 @@
 # `v1.0.0-rc.1` Cross-App Live Proof Report (Vikunja `v2.9.1` & Mealie `v2.8.0`)
 
-**Date:** 23 December 2026  
+**Date:** 23 December 2026 *(updated 30 December 2026 with interactive Antigravity `V3a` proof)*  
 **Target apps:** Self-hosted Docker **Vikunja `v2.9.1`** (`case-studies/vikunja/drift-proxy.mjs`) and **Mealie `v2.8.0`** (`case-studies/mealie-ab-benchmark/fault-proxy.mjs`)  
 **Runtime:** Node.js `v22.23.5`, `@playwright/test` `1.64.1` (Chromium 156), Docker `29.10.0`  
-**Honesty boundary:** No external LLM CLI seat (`claude`, `codex`, `gemini`, `copilot`, `agy`) was installed on this runner. Scenario `[V3a]` therefore proves the live-app + reverse-proxy + `cortex goal run --agent-cmd` + whole-tree Assertion Guard + `3/3` soak + `@oracle:tok-1` pipeline using a deterministic `agent-cmd` fixture that reads Playwright's `error-context.md` YAML snapshot. Live external-LLM seat testing remains a quick copy-pasteable verification step for users with a logged-in CLI seat.
+**Honesty boundary:** No headless external LLM CLI seat (`claude`, `codex`, `gemini`, `copilot`, `agy`) was installed on `PATH` on the proof runners. The automated `cortex goal run --agent-cmd` path for `[V3a]` therefore used a deterministic `agent-cmd` fixture that reads Playwright's `error-context.md` YAML snapshot. On 30 December 2026, an **interactive Antigravity session** (Node `v24.13.0`, Docker `27.4.0`, Chromium 156) separately completed the live `[V3a]` novel-drift repair end-to-end against Vikunja `v2.9.1` behind `drift-proxy.mjs` (`FAULT_MODE=novel-drift`) without modifying the spec or assertions (`3/3` soak, `@oracle:tok-1` verified; no raw transcript/telemetry artifact is exported for interactive IDE sessions). Unattended `--agent-cmd` execution with a real logged-in CLI seat remains a separate verification step.
 
 ---
 
@@ -13,7 +13,7 @@
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | `V1` | Vikunja `v2.9.1` | Clean baseline (`settings.spec.ts`) | `clean` | **PASS** | `3 passed, 1 skipped (7.4s)` |
 | `V2` | Vikunja `v2.9.1` | Deterministic synonym heal (`Save` → `Store Changes`) | `drift` | **PASS** | `status: healed`, `componentMatch: user-settings.component.ts`, `confidence: 0.9`, `.first()` preserved, `verify-affected` green, spec untouched |
-| `V3a` | Vikunja `v2.9.1` | Novel rename (`Create a token` → `Mint API Credential`) + bounded 1-pass `agent-seat` | `novel-drift` | **PASS** *(scripted `agent-cmd`)* | Deterministic stayed fail-closed (`needs-human-review`, `topConf: 0.35`); `cortex goal run --mode dim --agent-cmd` returned `status: passed`, `oraclesVerified: ["tok-1"]`, `soakResult: 3/3` (`0` flakes) |
+| `V3a` | Vikunja `v2.9.1` | Novel rename (`Create a token` → `Mint API Credential`) + bounded 1-pass `agent-seat` | `novel-drift` | **PASS** *(scripted `agent-cmd` + interactive Antigravity)* | Deterministic stayed fail-closed (`needs-human-review` / `autoHealReady: false`, `topConf: 0.35`); scripted `cortex goal run --mode dim --agent-cmd` returned `status: passed`, `oraclesVerified: ["tok-1"]`, `soakResult: 3/3` (`0` flakes); interactive Antigravity session (30 Dec 2026) independently repaired `user-settings.component.ts` from `error-context.md` with byte-identical spec SHA-256, `tsc`/`audit:solid` green, and `3/3` soak (`7.9s`, `7.5s`, `7.2s`, `0` flakes) |
 | `V3b` | Vikunja `v2.9.1` | Adversarial `agent-seat` tries to remove `expect()` and add `rogue.spec.ts` | `novel-drift` | **PASS** | `status: defect_found`, `specRestored: true` (byte-identical), `rogueDeleted: true`, filed `DEFECT-vikunja-api-tokens-assertion-guard.md` |
 | `V4` | Vikunja `v2.9.1` | Real backend bug (`POST/PUT/PATCH /api/v[12]/user/settings/general` → `HTTP 500`) | `bug` | **PASS** | `status: defect-logged`, `category: app-regression` (`Case 6`), `DEFECT-2026-12-23T13-16-44-settings.md` (`Expected: 200 / Received: 500`), spec & component untouched |
 | `M1` | Mealie `v2.8.0` | Clean baseline (SOLID `RecipePage` + `app.fixture.ts` + `RecipeBuilder`) | `clean` | **PASS** | `1 passed (7.1s)` |
