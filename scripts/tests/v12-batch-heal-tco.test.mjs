@@ -101,3 +101,82 @@ test('v1.2 batch-heal TCO: verbose=true preserves full affectedTests list', () =
   assert.equal(clusters[0].affectedTests.length, 6);
   assert.equal(clusters[0].affectedTestsTruncated, undefined);
 });
+
+test('v1.2 batch-heal TCO: SHA-256 pre-analysis key prevents snapshot/console collisions and isolates cached diag', () => {
+  const prefix = '- main:\n  - heading "Settings"\n  - paragraph "Manage account"\n  - ';
+  const snapA = `${prefix}button "Alpha Action"`;
+  const snapB = `${prefix}button "Omega Action"`;
+  assert.equal(snapA.length, snapB.length);
+  assert.equal(snapA.slice(0, 64), snapB.slice(0, 64));
+
+  const records = [
+    {
+      specPath: 'tests/settings.spec.ts',
+      testTitle: 'A',
+      errorText: "TimeoutError: waiting for getByRole('button', { name: 'Save' })",
+      snapshotText: snapA,
+      httpStatuses: [200],
+      consoleErrors: ['err-alpha'],
+    },
+    {
+      specPath: 'tests/settings.spec.ts',
+      testTitle: 'B',
+      errorText: "TimeoutError: waiting for getByRole('button', { name: 'Save' })",
+      snapshotText: snapB,
+      httpStatuses: [200],
+      consoleErrors: ['err-omega'],
+    },
+  ];
+
+  let calls = 0;
+  const { clusters } = clusterFailureRecords('/tmp/mock', records, {
+    analyzeRecord: (rec) => {
+      calls += 1;
+      const isAlpha = rec.snapshotText.includes('Alpha Action');
+      return {
+        rootCause: { category: 'locator-drift', summary: isAlpha ? 'Alpha' : 'Omega' },
+        specPath: rec.specPath,
+        componentMatch: {
+          file: isAlpha ? 'src/alpha.component.ts' : 'src/omega.component.ts',
+          property: 'saveButton',
+        },
+        autoHealReady: false,
+        candidates: [{ name: isAlpha ? 'Alpha Action' : 'Omega Action', confidence: 0.5 }],
+      };
+    },
+  });
+
+  assert.equal(calls, 2, 'Same-length/prefix snapshots differing after char 64 must not collide');
+  assert.equal(clusters.length, 2);
+});
+
+test('v1.2 batch-heal TCO: aggregates httpStatuses across all records in a cluster', () => {
+  const records = [
+    {
+      specPath: 'tests/a.spec.ts',
+      testTitle: 't1',
+      errorText: 'Error: expected 200',
+      httpStatuses: [500],
+      consoleErrors: [],
+    },
+    {
+      specPath: 'tests/b.spec.ts',
+      testTitle: 't2',
+      errorText: 'Error: expected 200',
+      httpStatuses: [502],
+      consoleErrors: [],
+    },
+  ];
+
+  const { clusters } = clusterFailureRecords('/tmp/mock', records, {
+    analyzeRecord: (rec) => ({
+      rootCause: { category: 'app-regression', summary: 'API failure' },
+      specPath: rec.specPath,
+      autoHealReady: false,
+      candidates: [],
+    }),
+  });
+
+  assert.equal(clusters.length, 1);
+  assert.deepEqual(clusters[0].httpStatuses, [500, 502]);
+});

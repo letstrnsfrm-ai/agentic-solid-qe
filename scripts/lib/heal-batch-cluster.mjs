@@ -9,6 +9,7 @@
  *   3. api-contract-drift / route-drift / aria-snapshot-drift (GATE-REQUIRED)
  *   4. app-regression / nfr-regression (deduplicated defect logging, never weakened)
  */
+import crypto from 'node:crypto';
 import { collectFailureRecords } from './heal-telemetry-ingest.mjs';
 import { buildOracleDriftGateOptions, isOracleDriftCategory } from './heal-oracle-drift.mjs';
 
@@ -60,18 +61,32 @@ function computeClusterKey(diag, rec) {
 const DEFAULT_MAX_AFFECTED_TESTS = 3;
 
 function computePreAnalysisKey(rec) {
-  const sig = normalizeErrorSignature(rec.errorText);
+  const hash = crypto.createHash('sha256');
   const statuses = Array.isArray(rec.httpStatuses)
-    ? [...new Set(rec.httpStatuses.map((s) => Number(s)).filter((n) => Number.isFinite(n)))].sort((a, b) => a - b).join(',')
-    : '';
-  const snapHash = rec.snapshotText ? `snap:${rec.snapshotText.length}:${rec.snapshotText.slice(0, 64)}` : 'nosnap';
-  const consoleKey = Array.isArray(rec.consoleErrors) ? rec.consoleErrors.length : 0;
-  return `${rec.specPath || ''}|${sig}|${statuses}|${rec.snapshotUrl || ''}|${consoleKey}|${snapHash}`;
+    ? [...new Set(rec.httpStatuses.map((s) => Number(s)).filter((n) => Number.isFinite(n)))].sort((a, b) => a - b)
+    : [];
+  const consoleErrors = Array.isArray(rec.consoleErrors) ? rec.consoleErrors.map((c) => String(c)) : [];
+  const networkEvents = Array.isArray(rec.networkEvents)
+    ? rec.networkEvents.map((e) => `${e?.method || ''}:${e?.status || ''}:${e?.url || ''}`).sort()
+    : [];
+  hash.update(
+    JSON.stringify({
+      specPath: rec.specPath || '',
+      errorText: String(rec.errorText || ''),
+      snapshotText: String(rec.snapshotText || ''),
+      snapshotUrl: String(rec.snapshotUrl || ''),
+      httpStatuses: statuses,
+      consoleErrors,
+      networkEvents,
+    })
+  );
+  return hash.digest('hex');
 }
 
 /**
  * Cluster normalized failure records into priority-ordered root-cause groups.
- * Deduplicates identical failure signatures before invoking `analyzeRecord`.
+ * Deduplicates exact failure signatures (SHA-256) before invoking `analyzeRecord`,
+ * cloning cached diagnoses so downstream mutations never leak across clusters.
  */
 export function clusterFailureRecords(projectRoot, records, { analyzeRecord, verbose = false }) {
   const byKey = new Map();
@@ -79,10 +94,13 @@ export function clusterFailureRecords(projectRoot, records, { analyzeRecord, ver
 
   for (const rec of records) {
     const cacheKey = computePreAnalysisKey(rec);
-    let diag = analysisCache.get(cacheKey);
-    if (!diag) {
+    const cached = analysisCache.get(cacheKey);
+    let diag;
+    if (cached) {
+      diag = structuredClone(cached);
+    } else {
       diag = analyzeRecord(rec);
-      analysisCache.set(cacheKey, diag);
+      analysisCache.set(cacheKey, structuredClone(diag));
     }
     const key = computeClusterKey(diag, rec);
     const cat = diag.rootCause?.category || 'app-regression';
@@ -99,11 +117,18 @@ export function clusterFailureRecords(projectRoot, records, { analyzeRecord, ver
         representativeRecord: rec,
         affectedSpecs: new Set(),
         affectedTests: [],
+        httpStatusesSet: new Set(),
         failureCount: 0,
       });
     }
     const cluster = byKey.get(key);
     cluster.failureCount += 1;
+    if (Array.isArray(rec.httpStatuses)) {
+      for (const s of rec.httpStatuses) {
+        const n = Number(s);
+        if (Number.isFinite(n)) cluster.httpStatusesSet.add(n);
+      }
+    }
     if (rec.specPath) cluster.affectedSpecs.add(rec.specPath);
     else if (diag.specPath) cluster.affectedSpecs.add(diag.specPath);
     cluster.affectedTests.push({
@@ -155,7 +180,7 @@ export function clusterFailureRecords(projectRoot, records, { analyzeRecord, ver
       failingLocator: c.representative.failingLocator || null,
       oracleDiff: c.representative.rootCause?.oracleDiff || null,
       topCandidate: c.representative.candidates?.[0] || null,
-      httpStatuses: Array.isArray(c.representativeRecord?.httpStatuses) ? [...new Set(c.representativeRecord.httpStatuses)] : [],
+      httpStatuses: [...c.httpStatusesSet].sort((a, b) => a - b),
       gateOptions,
       representative: c.representative,
       representativeRecord: c.representativeRecord,
