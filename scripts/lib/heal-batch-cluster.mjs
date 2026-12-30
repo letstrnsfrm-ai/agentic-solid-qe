@@ -57,14 +57,33 @@ function computeClusterKey(diag, rec) {
   return `${cat}::${normalizeErrorSignature(rec.errorText)}`;
 }
 
+const DEFAULT_MAX_AFFECTED_TESTS = 3;
+
+function computePreAnalysisKey(rec) {
+  const sig = normalizeErrorSignature(rec.errorText);
+  const statuses = Array.isArray(rec.httpStatuses)
+    ? [...new Set(rec.httpStatuses.map((s) => Number(s)).filter((n) => Number.isFinite(n)))].sort((a, b) => a - b).join(',')
+    : '';
+  const snapHash = rec.snapshotText ? `snap:${rec.snapshotText.length}:${rec.snapshotText.slice(0, 64)}` : 'nosnap';
+  const consoleKey = Array.isArray(rec.consoleErrors) ? rec.consoleErrors.length : 0;
+  return `${rec.specPath || ''}|${sig}|${statuses}|${rec.snapshotUrl || ''}|${consoleKey}|${snapHash}`;
+}
+
 /**
  * Cluster normalized failure records into priority-ordered root-cause groups.
+ * Deduplicates identical failure signatures before invoking `analyzeRecord`.
  */
-export function clusterFailureRecords(projectRoot, records, { analyzeRecord }) {
+export function clusterFailureRecords(projectRoot, records, { analyzeRecord, verbose = false }) {
   const byKey = new Map();
+  const analysisCache = new Map();
 
   for (const rec of records) {
-    const diag = analyzeRecord(rec);
+    const cacheKey = computePreAnalysisKey(rec);
+    let diag = analysisCache.get(cacheKey);
+    if (!diag) {
+      diag = analyzeRecord(rec);
+      analysisCache.set(cacheKey, diag);
+    }
     const key = computeClusterKey(diag, rec);
     const cat = diag.rootCause?.category || 'app-regression';
     if (!byKey.has(key)) {
@@ -116,6 +135,8 @@ export function clusterFailureRecords(projectRoot, records, { analyzeRecord }) {
           clusterId: id,
         })
       : [];
+    const visibleAffectedTests = verbose ? c.affectedTests : c.affectedTests.slice(0, DEFAULT_MAX_AFFECTED_TESTS);
+    const affectedTestsTruncated = verbose ? 0 : Math.max(0, c.affectedTests.length - visibleAffectedTests.length);
     return {
       id,
       key: c.key,
@@ -127,12 +148,14 @@ export function clusterFailureRecords(projectRoot, records, { analyzeRecord }) {
       fanIn: c.fanIn,
       failureCount: c.failureCount,
       affectedSpecs: specs,
-      affectedTests: c.affectedTests,
+      affectedTests: visibleAffectedTests,
+      ...(affectedTestsTruncated > 0 ? { affectedTestsTruncated } : {}),
       summary: c.representative.rootCause?.summary || '',
       componentMatch: c.representative.componentMatch || null,
       failingLocator: c.representative.failingLocator || null,
       oracleDiff: c.representative.rootCause?.oracleDiff || null,
       topCandidate: c.representative.candidates?.[0] || null,
+      httpStatuses: Array.isArray(c.representativeRecord?.httpStatuses) ? [...new Set(c.representativeRecord.httpStatuses)] : [],
       gateOptions,
       representative: c.representative,
       representativeRecord: c.representativeRecord,
@@ -182,6 +205,7 @@ export async function runBatchDriftHeal(projectRoot, options = {}, { analyzeAndH
   }
 
   const { clusters, authShortCircuit } = clusterFailureRecords(projectRoot, records, {
+    verbose: Boolean(options.verbose),
     analyzeRecord: (rec) =>
       analyzeAndHealDrift(projectRoot, {
         spec: rec.specPath,
@@ -408,7 +432,13 @@ export function formatCompactBatchHealResult(res) {
         ? `${c.oracleDiff.expected} -> ${c.oracleDiff.observed}`
         : c.failingLocator || c.affectedSpecs[0] || c.category;
     const statusTag = out ? out.status : c.gateRequired ? 'gate-required' : c.autoHealReady ? 'auto-heal-ready' : 'review';
-    const extra = out?.defectFile ? ` (${out.defectFile})` : out?.rolledBack ? ' [ROLLED BACK]' : '';
+    const topHint =
+      statusTag === 'review' && c.topCandidate?.name
+        ? ` [top=${String(c.topCandidate.name).slice(0, 28)}@${c.topCandidate.confidence}]`
+        : '';
+    const httpErr = Array.isArray(c.httpStatuses) ? c.httpStatuses.find((s) => Number(s) >= 400) : undefined;
+    const httpHint = !out?.defectFile && httpErr ? ` [http=${httpErr}]` : '';
+    const extra = out?.defectFile ? ` (${out.defectFile})` : out?.rolledBack ? ' [ROLLED BACK]' : `${topHint}${httpHint}`;
     lines.push(`  [${c.id}] ${c.category} | specs=${c.affectedSpecs.length} | ${statusTag} | ${String(target).slice(0, 72)}${extra}`);
   }
   if ((res.clusters || []).length > 8) {
