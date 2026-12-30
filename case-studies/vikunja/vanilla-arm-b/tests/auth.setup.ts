@@ -20,8 +20,17 @@ async function saveSession(page: Page, authFile: string, username: string, passw
   await Promise.race([
     passInput.waitFor({ state: 'hidden', timeout: 10_000 }),
     page.waitForURL((url) => url.href !== preLoginUrl, { timeout: 10_000 }),
-  ]).catch(() => undefined);
+  ]);
   await page.waitForLoadState('networkidle', { timeout: 5_000 }).catch(() => undefined);
+
+  const state = await page.context().storageState();
+  const hasCookies = state.cookies.length > 0;
+  const hasToken = state.origins.some((o) =>
+    o.localStorage.some((kv) => /token|auth|session|jwt/i.test(kv.name) && Boolean(kv.value))
+  );
+  if (page.url().includes('/login') || (!hasCookies && !hasToken)) {
+    throw new Error(`Login did not produce an authenticated session for '${username}' (url=${page.url()}).`);
+  }
 
   await page.context().storageState({ path: authFile });
   try {
@@ -35,8 +44,9 @@ setup('authenticate standard persona', async ({ page }) => {
   const username = process.env.TEST_USERNAME;
   const password = process.env.TEST_PASSWORD;
   if (!username || !password) {
-    setup.skip(true, 'Set TEST_USERNAME and TEST_PASSWORD in .env');
-    return;
+    throw new Error(
+      'Missing TEST_USERNAME or TEST_PASSWORD in .env. Required to mint .auth/standard.json for the chromium project.'
+    );
   }
   await saveSession(page, '.auth/standard.json', username, password);
 });

@@ -1,9 +1,9 @@
 # `v1.0.0-rc.1` Cross-App Live Proof Report (Vikunja `v2.9.1` & Mealie `v2.8.0`)
 
-**Date:** 23 December 2026  
+**Date:** 23 December 2026 *(updated 30 December 2026 with interactive Antigravity `V3a` proof)*  
 **Target apps:** Self-hosted Docker **Vikunja `v2.9.1`** (`case-studies/vikunja/drift-proxy.mjs`) and **Mealie `v2.8.0`** (`case-studies/mealie-ab-benchmark/fault-proxy.mjs`)  
 **Runtime:** Node.js `v22.23.5`, `@playwright/test` `1.64.1` (Chromium 156), Docker `29.10.0`  
-**Honesty boundary:** No headless external LLM CLI seat (`claude`, `codex`, `gemini`, `copilot`, `agy`) was installed on `PATH` on the proof runners. The automated `cortex goal run --agent-cmd` path for `[V3a]` therefore used a deterministic `agent-cmd` fixture that reads Playwright's `error-context.md` YAML snapshot. On 30 December 2026, an **interactive Antigravity session** (Node `v24.13.0`, Docker `27.4.0`, Chromium 156) separately completed the live `[V3a]` novel-drift repair end-to-end against Vikunja `v2.9.1` behind `drift-proxy.mjs` (`FAULT_MODE=novel-drift`) without modifying the spec or assertions (`3/3` soak, `@oracle:tok-1` verified). Unattended `--agent-cmd` execution with a real logged-in CLI seat remains a separate verification step.
+**Honesty boundary:** No headless external LLM CLI seat (`claude`, `codex`, `gemini`, `copilot`, `agy`) was installed on `PATH` on the proof runners. The automated `cortex goal run --agent-cmd` path for `[V3a]` therefore used a deterministic `agent-cmd` fixture that reads Playwright's `error-context.md` YAML snapshot. On 30 December 2026, an **interactive Antigravity session** (Node `v24.13.0`, Docker `27.4.0`, Chromium 156) separately completed the live `[V3a]` novel-drift repair end-to-end against Vikunja `v2.9.1` behind `drift-proxy.mjs` (`FAULT_MODE=novel-drift`) without modifying the spec or assertions (`3/3` soak, `@oracle:tok-1` verified; no raw transcript/telemetry artifact is exported for interactive IDE sessions). Unattended `--agent-cmd` execution with a real logged-in CLI seat remains a separate verification step.
 
 ---
 

@@ -15,15 +15,15 @@ export function requireEnv(name: string): string {
 
 export function standardUser(): { username: string; password: string } {
   return {
-    username: process.env.TEST_USERNAME ?? 'qaadmin',
+    username: requireEnv('TEST_USERNAME'),
     password: requireEnv('TEST_PASSWORD'),
   };
 }
 
 export function colleagueUser(): { username: string; password: string } {
   return {
-    username: process.env.ADMIN_USERNAME ?? 'qacolleague',
-    password: process.env.ADMIN_PASSWORD ?? requireEnv('TEST_PASSWORD'),
+    username: requireEnv('ADMIN_USERNAME'),
+    password: requireEnv('ADMIN_PASSWORD'),
   };
 }
 
