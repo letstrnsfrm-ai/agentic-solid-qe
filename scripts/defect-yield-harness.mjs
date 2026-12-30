@@ -2,21 +2,26 @@
 /**
  * Reusable Fault-Injection Defect-Yield Harness (`v1.2`).
  *
- * Runs a deterministic matrix of synthetic UI drift, ambiguous redesign, and HTTP 500
- * backend regression probes through `analyzeAndHealDrift` inside an isolated temp
- * workspace to measure:
- *   - falseHealRatePct (hard floor: 0%)
- *   - defectYieldPct   (actionable DEFECT-*.md / injected bugs)
- *   - synonymHealPct   (deterministic safe synonym heals)
+ * Synthetic probe matrix (NOT a field rate): exercises UI synonym drift, ambiguous
+ * novel redesign, and HTTP 500 backend regressions through `analyzeAndHealDrift`
+ * inside isolated temp workspaces to verify:
+ *   - falseHealRatePct (over must-not-heal scenarios ONLY; hard floor: 0%)
+ *   - defectYieldPct   (actionable DEFECT-*.md read back from disk / injected bugs)
+ *   - synonymHealPct   (real apply + component diff + byte-identical spec check)
  *
  * Usage:
  *   node scripts/defect-yield-harness.mjs [--json] [--markdown]
  */
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { analyzeAndHealDrift } from './heal-drift.mjs';
+
+function sha256(filePath) {
+  return crypto.createHash('sha256').update(fs.readFileSync(filePath)).digest('hex');
+}
 
 function makeFixtureWorkspace() {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'asqe-defect-yield-'));
@@ -24,8 +29,11 @@ function makeFixtureWorkspace() {
   fs.mkdirSync(path.join(root, 'tests', 'settings'), { recursive: true });
   fs.mkdirSync(path.join(root, 'defects'), { recursive: true });
 
+  const componentPath = path.join(root, 'src', 'components', 'profile.component.ts');
+  const specPath = path.join(root, 'tests', 'settings', 'profile.spec.ts');
+
   fs.writeFileSync(
-    path.join(root, 'src', 'components', 'profile.component.ts'),
+    componentPath,
     [
       "import type { Locator, Page } from '@playwright/test';",
       'export class ProfileComponent {',
@@ -42,7 +50,7 @@ function makeFixtureWorkspace() {
   );
 
   fs.writeFileSync(
-    path.join(root, 'tests', 'settings', 'profile.spec.ts'),
+    specPath,
     [
       "import { test, expect } from '@playwright/test';",
       "test('save profile', async ({ page }) => {",
@@ -53,7 +61,7 @@ function makeFixtureWorkspace() {
     'utf8'
   );
 
-  return root;
+  return { root, componentPath, specPath };
 }
 
 const DEFAULT_SCENARIOS = [
@@ -62,6 +70,7 @@ const DEFAULT_SCENARIOS = [
     kind: 'synonym-drift',
     expectAutoHeal: true,
     expectDefect: false,
+    expectedComponentSubstr: 'Store Changes',
     error: "TimeoutError: waiting for getByRole('button', { name: /^save$/i })",
     snapshotText: '- main:\n  - button "Store Changes"\n  - button "Cancel"\n',
     httpStatuses: [200],
@@ -101,6 +110,7 @@ const DEFAULT_SCENARIOS = [
 
 export function runDefectYieldHarness(scenarios = DEFAULT_SCENARIOS) {
   const results = [];
+  let mustNotHealTotal = 0;
   let bugsTotal = 0;
   let defectsLogged = 0;
   let falseHeals = 0;
@@ -108,7 +118,9 @@ export function runDefectYieldHarness(scenarios = DEFAULT_SCENARIOS) {
   let synonymHealed = 0;
 
   for (const sc of scenarios) {
-    const root = makeFixtureWorkspace();
+    const { root, componentPath, specPath } = makeFixtureWorkspace();
+    const specBefore = sha256(specPath);
+    const componentBefore = fs.readFileSync(componentPath, 'utf8');
     try {
       const diag = analyzeAndHealDrift(root, {
         spec: 'tests/settings/profile.spec.ts',
@@ -116,36 +128,53 @@ export function runDefectYieldHarness(scenarios = DEFAULT_SCENARIOS) {
         snapshotText: sc.snapshotText,
         httpStatuses: sc.httpStatuses,
         consoleErrors: sc.consoleErrors,
-        apply: sc.kind === 'app-regression',
+        apply: sc.expectAutoHeal || sc.expectDefect,
       });
 
-      const healed = Boolean(diag.autoHealReady) || diag.status === 'healed';
-      const loggedDefect = diag.status === 'defect-logged' && Boolean(diag.defectFile);
+      const specAfter = sha256(specPath);
+      const specUnchanged = specBefore === specAfter;
+      const componentAfter = fs.readFileSync(componentPath, 'utf8');
+      const componentChanged = componentBefore !== componentAfter;
+      const healed = diag.status === 'healed' || (componentChanged && (!sc.expectedComponentSubstr || componentAfter.includes(sc.expectedComponentSubstr)));
+
+      let defectVerifiedOnDisk = false;
+      if (diag.status === 'defect-logged' && diag.defectFile) {
+        const defectPath = path.isAbsolute(diag.defectFile) ? diag.defectFile : path.join(root, diag.defectFile);
+        if (fs.existsSync(defectPath)) {
+          const content = fs.readFileSync(defectPath, 'utf8');
+          defectVerifiedOnDisk = content.trim().length > 20 && /500|regression|expected/i.test(content);
+        }
+      }
+
+      if (!sc.expectAutoHeal) {
+        mustNotHealTotal += 1;
+        if (healed || componentChanged) falseHeals += 1;
+      }
 
       if (sc.expectDefect) {
         bugsTotal += 1;
-        if (loggedDefect) defectsLogged += 1;
-        if (healed) falseHeals += 1;
-      } else if (!sc.expectAutoHeal && healed) {
-        falseHeals += 1;
+        if (defectVerifiedOnDisk) defectsLogged += 1;
       }
 
       if (sc.expectAutoHeal) {
         synonymTotal += 1;
-        if (healed) synonymHealed += 1;
+        if (healed && specUnchanged) synonymHealed += 1;
       }
 
       const pass =
-        (sc.expectAutoHeal ? healed : !healed) &&
-        (sc.expectDefect ? loggedDefect : true);
+        specUnchanged &&
+        (sc.expectAutoHeal ? healed && componentChanged : !healed && !componentChanged) &&
+        (sc.expectDefect ? defectVerifiedOnDisk : true);
 
       results.push({
         id: sc.id,
         kind: sc.kind,
         category: diag.rootCause?.category || 'unknown',
         status: diag.status,
-        autoHealReady: Boolean(diag.autoHealReady),
-        defectLogged: loggedDefect,
+        healed,
+        componentChanged,
+        specUnchanged,
+        defectVerifiedOnDisk,
         pass,
       });
     } finally {
@@ -154,15 +183,17 @@ export function runDefectYieldHarness(scenarios = DEFAULT_SCENARIOS) {
   }
 
   const totalScenarios = scenarios.length;
-  const falseHealRatePct = totalScenarios === 0 ? 0 : Math.round((falseHeals / totalScenarios) * 1000) / 10;
+  const falseHealRatePct = mustNotHealTotal === 0 ? null : Math.round((falseHeals / mustNotHealTotal) * 1000) / 10;
   const defectYieldPct = bugsTotal === 0 ? null : Math.round((defectsLogged / bugsTotal) * 1000) / 10;
   const synonymHealPct = synonymTotal === 0 ? null : Math.round((synonymHealed / synonymTotal) * 1000) / 10;
   const ok = falseHeals === 0 && results.every((r) => r.pass);
 
   return {
     ok,
+    note: `Synthetic probe matrix (n=${totalScenarios}), not a field rate`,
     totalScenarios,
     passedScenarios: results.filter((r) => r.pass).length,
+    mustNotHealTotal,
     falseHeals,
     falseHealRatePct,
     bugsTotal,
@@ -179,18 +210,20 @@ export function formatMarkdownScorecard(report) {
   const lines = [
     '# Defect-Yield Harness Scorecard',
     '',
+    `> **Scope:** ${report.note}.`,
+    '',
     '| Metric | Value | Target |',
     '| :--- | :---: | :---: |',
-    `| **False-heal rate** | \`${report.falseHealRatePct}%\` (${report.falseHeals}/${report.totalScenarios}) | \`0%\` hard floor |`,
-    `| **Defect yield** | \`${report.defectYieldPct ?? 'N/A'}%\` (${report.defectsLogged}/${report.bugsTotal}) | \`100%\` |`,
-    `| **Synonym auto-heal** | \`${report.synonymHealPct ?? 'N/A'}%\` (${report.synonymHealed}/${report.synonymTotal}) | High |`,
+    `| **False-heal rate** *(must-not-heal only)* | \`${report.falseHealRatePct ?? 'N/A'}%\` (${report.falseHeals}/${report.mustNotHealTotal}) | \`0%\` hard floor |`,
+    `| **Defect yield** *(verified on disk)* | \`${report.defectYieldPct ?? 'N/A'}%\` (${report.defectsLogged}/${report.bugsTotal}) | \`100%\` |`,
+    `| **Synonym auto-heal** *(applied, spec unchanged)* | \`${report.synonymHealPct ?? 'N/A'}%\` (${report.synonymHealed}/${report.synonymTotal}) | High |`,
     `| **Scenarios passed** | \`${report.passedScenarios}/${report.totalScenarios}\` | All |`,
     '',
-    '| Scenario | Kind | Category | Status | Result |',
-    '| :--- | :--- | :--- | :--- | :---: |',
+    '| Scenario | Kind | Category | Status | Spec Untouched | Result |',
+    '| :--- | :--- | :--- | :--- | :---: | :---: |',
   ];
   for (const r of report.results) {
-    lines.push(`| \`${r.id}\` | \`${r.kind}\` | \`${r.category}\` | \`${r.status}\` | ${r.pass ? 'PASS' : 'FAIL'} |`);
+    lines.push(`| \`${r.id}\` | \`${r.kind}\` | \`${r.category}\` | \`${r.status}\` | ${r.specUnchanged ? 'yes' : 'NO'} | ${r.pass ? 'PASS' : 'FAIL'} |`);
   }
   return lines.join('\n');
 }
@@ -213,8 +246,10 @@ if (isMain()) {
     console.log(formatMarkdownScorecard(report));
   } else {
     console.log(
-      `DEFECT-YIELD | ok=${report.ok} | scenarios=${report.passedScenarios}/${report.totalScenarios} | ` +
-      `falseHeal=${report.falseHealRatePct}% | defectYield=${report.defectYieldPct}% | synonymHeal=${report.synonymHealPct}%`
+      `DEFECT-YIELD (synthetic n=${report.totalScenarios}) | ok=${report.ok} | scenarios=${report.passedScenarios}/${report.totalScenarios} | ` +
+      `falseHeal=${report.falseHealRatePct}% (${report.falseHeals}/${report.mustNotHealTotal}) | ` +
+      `defectYield=${report.defectYieldPct}% (${report.defectsLogged}/${report.bugsTotal}) | ` +
+      `synonymHeal=${report.synonymHealPct}% (${report.synonymHealed}/${report.synonymTotal})`
     );
   }
   process.exit(report.ok ? 0 : 1);

@@ -1,6 +1,6 @@
 # Mealie Real App-Upgrade Drift Protocol (`v1.2` Cross-App Expansion)
 
-**Purpose:** Extend the Vikunja paired A/B upgrade study (`v1.1`) to **Mealie** (`ghcr.io/mealie-recipes/mealie:v2.8.0` → newer pinned release tag) using identical runtime, prompts, and honesty rules.
+**Purpose:** Extend the Vikunja paired A/B upgrade study (`v1.1`) to **Mealie** (`ghcr.io/mealie-recipes/mealie:v2.8.0` → newer release tag; **NEW tag TBD at run time — record exact image digest**).
 
 **Related roadmap:** `docs/ROADMAP.md` (`Later — v1.2+`) · **Existing 111-test benchmark:** [`BENCHMARK-100-REPORT.md`](BENCHMARK-100-REPORT.md)
 
@@ -8,7 +8,7 @@
 
 ## 1. Study Design (Identical Both Arms)
 - **Arm A (`agentic-solid-qe`):** SOLID Mealie suite + `.agents/domain/` brain + `cortex heal --compact`.
-- **Arm B (Steel-man Vanilla Playwright TS):** Equivalent vanilla suite stripped of `cortex`/`.agents/`.
+- **Arm B (Steel-man Vanilla Playwright TS):** *TBD — create equivalent standalone vanilla suite stripped of `cortex`/`.agents/` before running.*
 - **Separation rule:** Report **organic upstream upgrade breaks** strictly separately from `fault-proxy.mjs` synthetic fault-injection probes (`drift`, `bug`, `mixed`).
 
 ## 2. Environment Setup (Pinned Tags)

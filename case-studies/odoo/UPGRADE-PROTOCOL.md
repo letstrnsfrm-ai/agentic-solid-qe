@@ -1,6 +1,6 @@
 # Odoo Real App-Upgrade Drift Protocol (`v1.2` Cross-App Expansion)
 
-**Purpose:** Validate enterprise ERP maintenance & self-healing across a real **Odoo** version jump (`odoo:18.0` → newer pinned release tag) using the same paired A/B rules as Vikunja (`v1.1`) and Mealie (`v1.2`).
+**Purpose:** Validate enterprise ERP maintenance & self-healing across a real **Odoo** version jump (`odoo:18.0` → newer release tag; **NEW tag TBD at run time — record exact image digest**).
 
 **Related roadmap:** `docs/ROADMAP.md` (`Later — v1.2+`) · **Odoo setup:** [`README.md`](README.md)
 
