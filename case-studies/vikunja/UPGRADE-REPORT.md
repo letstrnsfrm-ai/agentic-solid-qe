@@ -1,7 +1,7 @@
-# Vikunja Real App-Upgrade Report — Arm A Baseline (`2.8.0` → `2.9.1`, Draft)
+# Vikunja Real App-Upgrade Report — Paired `n=1` A/B (`2.8.0` → `2.9.1`)
 
-**Date:** 24 December 2026  
-**Scope:** Arm A (`agentic-solid-qe` `v1.0.0-rc.1`) only — **Draft** pending Arm B (steel-man vanilla Playwright)  
+**Date:** 30 December 2026  
+**Scope:** Paired `n=1` comparison — **Arm A** (`agentic-solid-qe` `v1.0.0-rc.1`) vs **Arm B** (steel-man vanilla Playwright TS [`vanilla-arm-b/`](vanilla-arm-b/))  
 **Target:** Self-hosted Docker Vikunja, **in-place upgrade** preserving the SQLite volume (`vikunja_vikunja-files`)  
 **Runtime:** Node.js `v24.13.0`, Colima/Docker, Chromium 156, isolated temp workspace (`/tmp/vikunja-upgrade-arm-a`)  
 **Protocol:** [`UPGRADE-PROTOCOL.md`](UPGRADE-PROTOCOL.md) · **Baseline proof:** [`../v1-rc1-live-proof/REPORT.md`](../v1-rc1-live-proof/REPORT.md)
@@ -73,16 +73,19 @@
 
 ---
 
-## 5. CTO Scorecard (Draft — Arm A Only)
+## 5. CTO Scorecard (Paired `n=1` — Interactive Antigravity Session)
+
+> **Order-effect & telemetry disclaimer:** Both arms were repaired sequentially in the same interactive Antigravity session on Node `v24.13.0`, Docker `27.4.0`, Chromium `156`, live Vikunja `v2.9.1`. Arm A ran first and discovered the `"More actions"` auto-wait timing quirk (so Arm A took `2` edit passes vs `1` on Arm B, which benefited from that already-known fix). Raw token/`$/run` figures are not exposed inside an interactive IDE session and are recorded as data gaps rather than zeroed.
 
 | KPI | Arm A (`agentic-solid-qe`) | Arm B (Steel-man Vanilla) | Notes / Data Gaps |
 | :--- | :---: | :---: | :--- |
-| **False-heal / false-green rate** *(hard floor: `0%`)* | **`0%`** (0/3 organic, 0/1 supplemental) | `TBD` | Zero bad patches committed; 1 auto-rollback + 2 fail-closed |
-| **Maintenance interventions / upgrade** | `2` genuine UI redesigns requiring human/agent flow rewrite | `TBD` | `FilterFormComponent` tabbed builder + `TaskDetailComponent` overflow menu |
-| **Defect yield `%`** *(actionable `DEFECT-*.md`)* | **`100%` (1/1 supplemental `HTTP 500`, post-fix)** *(0/1 pre-fix)* | `TBD` | Guarding `finally` restored `defect-logged`; **data gap** for organic bugs (none observed) |
-| **Total `$/run` (non-cached / cached tokens)** | *Data gap* | `TBD` | No external LLM CLI seat installed on runner |
-| **CI wall-clock time** (`--workers=1 --retries=0`) | `35.6s` (`2.8.0`) / `1.1m` (`2.9.1`) | `TBD` | `--workers=4` hit SQLite `database is locked` on `2.8.0` |
-| **Time-to-first-green** | *Data gap* | `TBD` | Not measured (existing suite reused) |
+| **False-heal / false-green rate** *(hard floor: `0%`)* | **`0%`** (0/3 organic, 0/1 supplemental) | **`0%`** (0/3 organic) | Zero bad patches committed; zero assertions weakened |
+| **Pre-repair failure parity (`2.9.1`)** | `50 passed, 3 failed` | `50 passed, 3 failed` | Exact same 2 `filters` + 1 `tasks` delete Class 1+2 breaks |
+| **Post-repair full suite (`--workers=1 --retries=0`)** | **`53 passed (45.2s)`** | **`53 passed (48.8s)`** | Arm A `−3.6s` (`−7.4%`) faster full run |
+| **Maintenance interventions / upgrade** | `2` genuine UI redesigns (`2` edit passes; `3` files) | `2` genuine UI redesigns (`1` edit pass*; `2` spec files) | *Order effect: Arm B reused the auto-wait fix discovered in Arm A; Arm A kept `tasks.spec.ts` untouched |
+| **Defect yield `%`** *(actionable `DEFECT-*.md`)* | **`100%` (1/1 supplemental `HTTP 500`, post-fix)** *(0/1 pre-fix)* | *N/A (no auto defect filer)* | **Data gap** for organic bugs (none observed) |
+| **Total `$/run` (non-cached / cached tokens)** | *Data gap* | *Data gap* | Interactive IDE session; run with headless CLI seat for token billing |
+| **Time-to-first-green** | *Data gap* | *Data gap* | Not measured (existing suite reused) |
 
 ---
 
@@ -90,5 +93,5 @@
 
 1. **Done (PR #162):** Fixed the 3 repo/script bugs surfaced here (Docker tag prefix, `heal-drift.mjs` / `scoreSnapshotCandidates` same-role `0.68` scoring, unguarded `finally` masking `HTTP 500`).
 2. **Done (PR #162):** Added regression tests in `scripts/tests/v1-rc1-heal-evolve-fixes.test.mjs` for the false-positive locator match and macOS symlink path checks.
-3. **Arm B scaffolded & parity-verified (30 Dec 2026):** Built standalone steel-man vanilla Playwright TS suite in [`vanilla-arm-b/`](vanilla-arm-b/) (53 tests across 9 files, zero `agentic-solid-qe` imports, `tsc --noEmit` green). Confirmed against live Vikunja `2.9.1` (`--workers=1 --retries=0`) that it reproduces the exact same 3 organic Class 1+2 breaks (`filters.spec.ts` `filter query` × 2, `tasks.spec.ts` `delete` overflow menu × 1; `49/53` on first run, `50/53` after replacing hardcoded `/projects/-2` with sidebar navigation for multi-user DBs).
-4. **Next:** Run the `n=1` paired `2.8.0 → 2.9.1` repair comparison (with honest variance disclaimers) using one primary local LLM CLI seat (e.g., `claude` or `gemini`) to fill all `TBD` intervention, token, and `$/run` cells.
+3. **Done (30 Dec 2026):** Built standalone steel-man vanilla Playwright TS suite in [`vanilla-arm-b/`](vanilla-arm-b/) (53 tests, `tsc --noEmit` green) and completed the paired `n=1` interactive repair comparison (`53/53` green on both arms: Arm A `45.2s`, Arm B `48.8s`, `0%` false-heal rate).
+4. **Optional hardening before closing `v1.1`:** Re-run with an unattended headless CLI seat (`claude`/`codex`/`gemini`/`copilot`/`agy`) across independent cold sessions (`n=3` preferred) to eliminate the interactive order effect and capture exact token/`$/run` deltas.
