@@ -1,6 +1,6 @@
 # `agentic-solid-qe` Roadmap (Post-`v1.0.0-rc.1`)
 
-**Date:** 24 December 2026  
+**Date:** 30 December 2026  
 **Scope:** `agentic-solid-qe` core only (`v1.0.0-rc.1` baseline)  
 **Target Reader:** Engineering leaders / CTOs evaluating ROI, risk reduction, and maintenance TCO  
 **Strategic Wedge:** Enterprise maintenance & self-healing (50–100+ tests). Small/greenfield suite overhead (e.g., Mealie 10-test `+305.6%` tokens) is documented honestly as a boundary.
@@ -24,9 +24,9 @@ All phases are **outcome-gated** (no artificial calendar dates). Living proof st
 
 | Work Item | Target | Status / Exit Criteria |
 | :--- | :--- | :--- |
-| Fix pre-release tag handling in release workflow | [`.github/workflows/release.yml`](../.github/workflows/release.yml) | Accepts valid SemVer pre-release tags safely and uses `--prerelease` instead of `--latest` for pre-releases (`generate-release-notes.mjs` continues skipping automatic pre-release publishing unless opted in) |
-| Sync stale version pins & doc headers | [`README.md`](../README.md), [`docs/dark-factory.md`](dark-factory.md) | Install pins aligned to `v1.0.0-rc.1` now (bump to `v1.0.0` at GA); evergreen manual title |
-| Live `V3a` novel-drift repair with ≥1 real LLM CLI seat (`claude`/`codex`/`gemini`/`copilot`) | [`case-studies/v1-rc1-live-proof/REPORT.md`](../case-studies/v1-rc1-live-proof/REPORT.md), [`docs/benchmarks.md`](benchmarks.md) | **Pending external CLI seat:** `cortex goal run --mode dim` passes `3/3` soak with `oraclesVerified: ["tok-1"]`, zero assertion weakening, and raw transcript/telemetry recorded |
+| Fix pre-release tag handling in release workflow | [`.github/workflows/release.yml`](../.github/workflows/release.yml) | **Done (PR #158):** Accepts valid SemVer pre-release tags safely and uses `--prerelease` instead of `--latest` for pre-releases (`generate-release-notes.mjs` continues skipping automatic pre-release publishing unless opted in) |
+| Sync stale version pins & doc headers | [`README.md`](../README.md), [`docs/dark-factory.md`](dark-factory.md) | **Done (PR #158):** Install pins aligned to `v1.0.0-rc.1` (bump to `v1.0.0` at GA); evergreen manual title |
+| Live `V3a` novel-drift repair with 1 primary local LLM CLI seat (e.g. `claude` or `gemini`) | [`case-studies/v1-rc1-live-proof/REPORT.md`](../case-studies/v1-rc1-live-proof/REPORT.md), [`docs/benchmarks.md`](benchmarks.md) | **Pending local CLI seat:** `cortex goal run --mode dim` passes `3/3` soak with `oraclesVerified: ["tok-1"]`, zero assertion weakening, and raw transcript/telemetry recorded |
 | Cut `v1.0.0` GA release | GitHub tag + release notes | All deterministic checks (`typecheck`, `audit:solid`, `validate:tapes`, `test:engine`, `test:e2e`) green; GA tag published with honest boundaries preserved |
 
 ---
@@ -46,8 +46,9 @@ All phases are **outcome-gated** (no artificial calendar dates). Living proof st
 - **Feature freeze:** No new top-level features; maintain the script tier inventory below to prepare pruning in `Later`.
 - **Executive-ready report format:** Combine [`scripts/effectiveness-report.mjs`](../scripts/effectiveness-report.mjs) and [`scripts/time-to-first-green.mjs`](../scripts/time-to-first-green.mjs) output into a single CTO summary inside `case-studies/vikunja/` with methodology, variance, and limits.
 
-### Exit Criteria (`v1.1`)
-- Paired A/B report published in `case-studies/vikunja/` and summarized in [`docs/benchmarks.md`](benchmarks.md) (baseline `n=1` with variance disclaimers if run once; `n=3` preferred when budget allows).
+### Current Progress & Exit Criteria (`v1.1`)
+- **Arm A baseline complete (PR #162):** Vikunja `2.8.0 → 2.9.1` in-place upgrade ran in [`case-studies/vikunja/UPGRADE-REPORT.md`](../case-studies/vikunja/UPGRADE-REPORT.md) with `0%` false-heal rate and all 3 discovered repo/suite bugs fixed + regression-tested.
+- **Remaining:** Paired `n=1` Arm B (steel-man vanilla Playwright) vs Arm A re-run using the same single primary local LLM CLI seat (with honest variance disclaimers), published in `case-studies/vikunja/` and summarized in [`docs/benchmarks.md`](benchmarks.md).
 - **False-heal / false-green rate = `0%`** across all intentional regression checks.
 - **Documented intervention delta:** Exact count of manual/agent interventions, wall-clock time, and total `$` (cached + non-cached tokens) for `agentic-solid-qe` vs. steel-man vanilla Playwright across all 5 failure classes.
 - Any real bugs discovered in `agentic-solid-qe` during the upgrade fixed with deterministic CI regression tests.
@@ -56,11 +57,11 @@ All phases are **outcome-gated** (no artificial calendar dates). Living proof st
 
 ## 4. Later — `v1.2+` (Cross-App Depth, Cost/Speed & Compounding)
 
-Sequenced **after** `v1.1` lands:
+Sequenced **after** `v1.1` lands (**lead milestone: #1** — 50–100+ test TCO & speed optimization):
 
-1. **Cross-app upgrade-drift expansion:** Repeat the paired upgrade protocol on **Mealie** (`v2.8.0` → newer tag) and **Odoo** (`18.0` → newer tag).
-2. **Mutation / fault-injection defect-yield harness:** Reusable suite systematically injecting UI drift and backend/logic regressions to measure defect yield `%` and false-green `%` reproducibly.
-3. **50–100+ test cost & speed optimization:** Attack the Mealie 111-test gap (`−0.1%` non-cached tokens, `+15.4%` wall-clock slower than vanilla) so TCO wins on non-cached spend and CI runtime too.
+1. **50–100+ test cost & speed optimization (Lead `v1.2` milestone):** Attack the Mealie 111-test gap (`−0.1%` non-cached tokens, `+15.4%` wall-clock slower than vanilla) so TCO wins on non-cached spend and CI runtime too.
+2. **Cross-app upgrade-drift expansion:** Repeat the paired upgrade protocol on **Mealie** (`v2.8.0` → newer tag) and **Odoo** (`18.0` → newer tag).
+3. **Mutation / fault-injection defect-yield harness:** Reusable suite systematically injecting UI drift and backend/logic regressions to measure defect yield `%` and false-green `%` reproducibly.
 4. **Tier-2 `cortex evolve` compounding proof:** Multi-session live proof demonstrating measurable retry/token/intervention reduction over time (with rollback safety).
 5. **CLI & skill surface pruning:** Consolidate or deprecate low-value scripts from the 28-script inventory below.
 6. **npm registry publishing:** Move off `github:` tag installs with a clean SemVer upgrade path (post-`v1.1`).

@@ -88,6 +88,6 @@
 
 ## 6. Recommended Next Steps to Complete `v1.1`
 
-1. Fix the 3 repo/script bugs surfaced here (Docker tag prefix, `heal-locator-match.mjs` same-role `0.68` scoring, unguarded `finally` masking `HTTP 500`).
-2. Add regression tests for the `0.68` false-positive locator match and `finally`-masked `HTTP 500` error.
-3. Build Arm B (steel-man vanilla Playwright) and re-run `2.8.0 → 2.9.1` with an installed LLM CLI seat (`claude`/`codex`/`gemini`/`copilot`) to fill all `TBD` / data-gap cells.
+1. **Done (PR #162):** Fixed the 3 repo/script bugs surfaced here (Docker tag prefix, `heal-drift.mjs` / `scoreSnapshotCandidates` same-role `0.68` scoring, unguarded `finally` masking `HTTP 500`).
+2. **Done (PR #162):** Added regression tests in `scripts/tests/v1-rc1-heal-evolve-fixes.test.mjs` for the false-positive locator match and macOS symlink path checks.
+3. **Next:** Build Arm B (steel-man vanilla Playwright) and run an `n=1` paired `2.8.0 → 2.9.1` comparison (with honest variance disclaimers) using one primary local LLM CLI seat (e.g., `claude` or `gemini`) to fill all `TBD` / data-gap cells.
