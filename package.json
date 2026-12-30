@@ -79,6 +79,7 @@
     "coverage:gaps": "node scripts/analyze-coverage.mjs",
     "orchestrate": "node scripts/orchestrate.mjs",
     "audit:solid": "node scripts/audit-solid.mjs",
+    "audit:defect-yield": "node scripts/defect-yield-harness.mjs",
     "validate:tapes": "node scripts/validate-tapes.mjs",
     "verify:fast": "node scripts/verify-fast.mjs --fast",
     "verify": "node scripts/verify-fast.mjs --with-engine",
