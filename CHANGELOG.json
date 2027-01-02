@@ -10,11 +10,11 @@
         "feat(v1.2): reusable defect-yield harness, Mealie/Odoo upgrade protocols, and CLI/npm audit (#165)",
         "perf(heal): deduplicate batch pre-analysis, cap affectedTests, and add compact triage hints (#164)",
         "fix(heal,vikunja,cli): Vikunja 2.8.0→2.9.1 upgrade proof, heal scoring, and macOS path fixes (#162)",
-        "chore(release,docs): pre-release tag handling in release workflow, post-rc.1 roadmap, pinned Vikunja compose, and generic Cortex Cloud wording (#158, #159, #166)"
+        "chore(release,docs): pre-release tag handling in release workflow, post-rc.1 roadmap, pinned Vikunja compose, and generic Cortex Cloud wording (#158, #159, #166)",
+        "Known boundary: interactive Antigravity V3a live-seat proof is complete (#163); an unattended --agent-cmd real-seat run remains unverified as of v1.0.0."
       ],
       "nextActions": [
-        "Run `npx cortex upgrade` to sync v1.0.0.",
-        "Tag v1.0.0 after merging to publish the GA GitHub release."
+        "Run `npx cortex upgrade` to sync v1.0.0."
       ]
     },
     {

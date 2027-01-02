@@ -12,7 +12,7 @@
 | Package name & version | **Ready** | `agentic-solid-qe@1.0.0` |
 | `bin` entrypoints | **Ready** | `cortex`, `asqe`, `agentic-solid-qe` → `./scripts/sync-skills.mjs` |
 | `files` allowlist | **Ready** | Explicit allowlist; excludes `case-studies/`, tests output, and `.auth/` |
-| Tarball size | **OK** | `938.1 kB` compressed / `3.6 MB` unpacked (`309` files) |
+| Tarball size | **OK** | `943.7 kB` compressed / `3.6 MB` unpacked (`312` files, measured `2027-01-02`) |
 | `private` flag | **Not set** | Ready to publish when maintainer runs `npm publish` with npm auth token |
 | Node engine | **Ready** | `>=20.12.0` |
 
