@@ -9,7 +9,7 @@
 
 | Check | Status | Details |
 | :--- | :---: | :--- |
-| Package name & version | **Ready** | `agentic-solid-qe@1.0.0-rc.1` (bump to `1.0.0` at GA) |
+| Package name & version | **Ready** | `agentic-solid-qe@1.0.0` |
 | `bin` entrypoints | **Ready** | `cortex`, `asqe`, `agentic-solid-qe` → `./scripts/sync-skills.mjs` |
 | `files` allowlist | **Ready** | Explicit allowlist; excludes `case-studies/`, tests output, and `.auth/` |
 | Tarball size | **OK** | `938.1 kB` compressed / `3.6 MB` unpacked (`309` files) |
