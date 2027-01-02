@@ -16,11 +16,11 @@
 Paste this into Antigravity, Claude Code, Copilot, Cursor, or Windsurf:
 
 ```text
-Install and run https://github.com/letstrnsfrm-ai/agentic-solid-qe (v1.0.0).
+Install and run https://github.com/letstrnsfrm-ai/agentic-solid-qe (github:letstrnsfrm-ai/agentic-solid-qe#v1.0.0, at tag v1.0.0).
 Read its AGENTS.md, then use `npx cortex orchestrate --loop --compact` to reach the first green Playwright test.
 ```
 
-*Tip: Point it at an existing repo with `--url https://your-app.com`, or ask for `--demo` to try the 60s SauceDemo sandbox.*
+*Tip: Replace with your app URL for an existing repo, or ask to try the 60s SauceDemo sandbox.*
 
 ### Or Install from Terminal (Node `>= 20.12.0`)
 
