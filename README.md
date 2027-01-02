@@ -20,7 +20,7 @@ Install and run https://github.com/letstrnsfrm-ai/agentic-solid-qe (github:letst
 Read its AGENTS.md, then use `npx cortex orchestrate --loop --compact` to reach the first green Playwright test.
 ```
 
-*Tip: Replace with your app URL for an existing repo, or ask to try the 60s SauceDemo sandbox.*
+*Tip: Add your app URL for an existing repo, or ask to try the 60s SauceDemo sandbox.*
 
 ### Or Install from Terminal (Node `>= 20.12.0`)
 
