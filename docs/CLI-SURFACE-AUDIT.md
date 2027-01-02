@@ -28,6 +28,6 @@
 | **Proof & Diagnostics (keep)** | 4 | `defect-yield-harness`, `effectiveness-report`, `self-test`, `time-to-first-green` | Active for KPI & CI regression gates |
 | **Maintainer Release (keep)** | 1 | `generate-release-notes` | Maintainer/CI only |
 | **Frozen Legacy Migration (pruning candidate)** | 4 | `dotnet-enterprise-analyzer`, `legacy-test-migrator`, `migrate-skill`, `migration-wave-factory` | Move to optional package or `scripts/legacy/` after `v1.2` deprecation notice |
-| **Frozen Cloud / Enterprise (out-of-scope)** | 3 | `auth-vault`, `report-cloud`, `runner-daemon` | Keep frozen until `agentic-solid-qe-cloud` returns to active scope |
+| **Frozen Cloud / Enterprise (out-of-scope)** | 3 | `auth-vault`, `report-cloud`, `runner-daemon` | Keep frozen until Cortex Cloud returns to active scope |
 
 **Safe next consolidation step (non-breaking):** Keep all current `package.json` script aliases working, then introduce a single deprecation warning cycle before moving the 4 legacy migration scripts out of top-level `scripts/`.

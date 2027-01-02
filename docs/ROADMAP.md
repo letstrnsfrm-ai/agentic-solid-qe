@@ -65,7 +65,7 @@ Sequenced **after** `v1.1` lands (**lead milestone: #1** — 50–100+ test TCO 
 4. **Tier-2 `cortex evolve` compounding proof:** Multi-session live proof demonstrating measurable retry/token/intervention reduction over time (with rollback safety).
 5. **CLI & skill surface pruning:** Consolidate or deprecate low-value scripts from the 28-script inventory below.
 6. **npm registry publishing:** Move off `github:` tag installs with a clean SemVer upgrade path (post-`v1.1`).
-7. **Standalone cloud verdict upload (`cortex goal report`):** Add when `agentic-solid-qe-cloud` returns to active scope (currently `runner-daemon.mjs`-only).
+7. **Standalone cloud verdict upload (`cortex goal report`):** Add when Cortex Cloud returns to active scope (currently `runner-daemon.mjs`-only).
 
 ---
 
@@ -102,6 +102,6 @@ Feature-freeze classification supporting `v1.1` stability and `v1.2+` pruning. (
 | :--- | :--- | :--- |
 | Legacy migration tooling (`dotnet-enterprise-analyzer.mjs`, `legacy-test-migrator.mjs`, `migration-wave-factory.mjs`, `migrate-skill.mjs`) | **Frozen / Maintenance-only** | Keeps focus on enterprise maintenance & self-healing proof |
 | `agentic-solid-qe-benchmark` repo (`v0.44`–`v0.56` snapshot) | **Frozen / Archive (link out)** | Living proof stays consolidated in `agentic-solid-qe/case-studies/` |
-| `agentic-solid-qe-cloud` product work (Stripe, CI/CD, multi-runner) | **Out of scope** | Core reliability & proof precede scaling distribution |
+| Cortex Cloud product work (Stripe, CI/CD, multi-runner) | **Out of scope** | Core reliability & proof precede scaling distribution |
 | Small-suite (`~10` test) greenfield token optimization | **Explicit non-goal** | Honest boundary: vanilla wins greenfield; wedge is 50–100+ test maintenance |
 | Live LLM API calls inside default GitHub Actions CI | **Explicit non-goal** | Keep CI deterministic, fast, and zero-secret |
