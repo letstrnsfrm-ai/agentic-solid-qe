@@ -35,7 +35,7 @@ Earlier Phase 1–2 fixes included in this proof:
 - Fresh `error-context.md` snapshot priority over stale `.agent-browser/*.yml`, Playwright 1.64 `Location:` parsing, getter/method/`readonly` locator matching, `.first()`/`.last()` preservation, and role-locked semantic action synonyms (`scripts/lib/heal-locator-match.mjs`, `scripts/heal-drift.mjs`).
 - Forwarding `deployedUrl` as `extraEnv.BASE_URL` and calling `captureHealEvolveHook` from `createDefaultGoalHealRunner` (`scripts/lib/dark-factory/closed-loop.mjs`).
 - Capturing `rollbackSnapshot` on explicit `cortex evolve apply`, deleting empty orphan override files on rollback, and recording `needs-human-review` heals as friction (`scripts/lib/evolve-cli.mjs`, `scripts/lib/evolve/evolve-store.mjs`, `scripts/lib/evolve/hooks.mjs`).
-- Syncing `goalVerdictSchema` in `agentic-solid-qe-cloud` with optional `v0.59`/`v0.60` verdict fields (`generatedAt`, `unclaimedOracles`, `filesTouched`, `autoMergeEligible`, `gateOptions`).
+- Syncing `goalVerdictSchema` in Cortex Cloud with optional `v0.59`/`v0.60` verdict fields (`generatedAt`, `unclaimedOracles`, `filesTouched`, `autoMergeEligible`, `gateOptions`).
 
 ---
 

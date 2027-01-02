@@ -1,6 +1,6 @@
 {
   "name": "agentic-solid-qe",
-  "version": "1.0.0-rc.1",
+  "version": "1.0.0",
   "description": "Zero-API-key agent skill framework bridging Autonomous Exploratory Testing (agent-browser) and SOLID Playwright TypeScript Architecture.",
   "license": "MIT",
   "type": "module",
